@@ -15,7 +15,7 @@
 - [x] 4 уютных фоновых узора: дом, кухня, задачи, финансы (+ генератор `build_backgrounds.py`)
 - [x] Превью узоров на макетах экранов: `docs/assets/backgrounds/backgrounds-sheet.png`
 - [x] 8 палитр + Nothing Mono, лист `docs/assets/tokens/palettes.png`
-- [ ] **Ответ пользователя**: утвердить визуальный стиль или запросить правки
+- [ ] **Ответ пользователя**: утвердить визуальный стиль или запросить правки (превью: `docs/assets/duo-design-sheet.png`)
 
 ## 🧱 Фаза 0 — Фундамент, CI/CD, двойной движок тем, переключатель иконок
 - [x] Gradle Kotlin DSL, Version Catalog, wrapper 8.14.3, AGP 8.12 / Kotlin 2.2.10
@@ -36,6 +36,7 @@
 - [x] CI `android-ci.yml`: тесты + debug APK; `release.yml`: подписанный APK + Release
 - [x] `README.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `docs/DESIGN.md`, `docs/SETUP.md`, `LICENSE`
 - [x] Unit-тесты: контраст всех палитр, AMOLED = чёрный, логика иконки под тему
+- [x] **CI зелёный**: debug APK 36 МБ собран на GitHub Actions, тесты прошли
 - [ ] Экран входа/приглашения в UI (логика готова; экран — в начале Фазы 1 вместе с онбордингом)
 
 ## 1️⃣ Фаза 1 — Дашборд «Сегодня»

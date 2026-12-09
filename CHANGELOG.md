@@ -47,6 +47,9 @@
 - Debug-сборка получает `applicationIdSuffix=".debug"` — стоит рядом с релизом.
 
 ### Fixed
+- Сборка на CI: `java.util.Base64` в Kotlin DSL, импорт `FirebaseClient`,
+  опечатка `COAZY` в ветках иконок — теперь `Android CI` зелёный (debug APK 36 МБ).
+- Превью-рендерер теперь честно рисует `evenOdd` — сердце-вырез в монохроме видно.
 - Дуги в VectorDrawable (флаги `large-arc`/`sweep`) и скругление крыши через
   `rounded_polygon` — иконки больше не «ломаются» в разных рендерерах.
 - `android:fillColor` больше не конфликтует с `<aapt:attr>`-градиентом.
