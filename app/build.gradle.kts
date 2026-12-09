@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -36,7 +37,7 @@ val releaseStoreFile = signingValue("KEYSTORE_FILE", "storeFile")
     ?: System.getenv("KEYSTORE_BASE64")?.let { base64 ->
         val target = rootProject.layout.buildDirectory.file("release-keystore.jks").get().asFile
         target.parentFile.mkdirs()
-        target.writeBytes(java.util.Base64.getDecoder().decode(base64))
+        target.writeBytes(Base64.getDecoder().decode(base64))
         target.absolutePath
     }
 
