@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import app.duo.home.core.util.BuildInfo
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -165,6 +166,15 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                     textAlign = TextAlign.Center,
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            val placeholder = remember { BuildInfo.isFirebasePlaceholder }
+            Text(
+                text = if (placeholder) "⚠️ Сборка без Firebase — вход не заработает. Скачайте свежий APK." else BuildInfo.summary,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (placeholder) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(24.dp))
         }
 

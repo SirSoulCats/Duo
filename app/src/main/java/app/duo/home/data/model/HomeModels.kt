@@ -129,7 +129,16 @@ data class Promocode(
     val used: Boolean = false,
     val sourcePackage: String = "",
     val createdAt: Long = 0L,
-)
+) {
+    companion object {
+        /** Детерминированный id: один и тот же код с двух телефонов не задвоится. */
+        fun hashId(shop: String, code: String): String {
+            val raw = (shop.trim().lowercase() + "|" + code.trim().uppercase()).toByteArray()
+            val digest = java.security.MessageDigest.getInstance("SHA-1").digest(raw)
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+    }
+}
 
 /** `parcels/{parcelId}` */
 data class Parcel(

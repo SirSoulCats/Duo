@@ -67,3 +67,7 @@ Kotlin 2.1 · Jetpack Compose (BOM 2025.06) · Material 3 · MVVM + Clean Archit
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
+
+## Версии и релизы
+
+Схема версий (фаза = minor, фиксы = patch, Фаза 11 = 1.0.0), разница между скользящей `test-latest` и релизами `vX.Y.Z`, порядок выпуска — в [`docs/RELEASING.md`](docs/RELEASING.md). История изменений — [`CHANGELOG.md`](CHANGELOG.md).

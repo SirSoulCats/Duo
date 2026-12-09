@@ -3,6 +3,8 @@ package app.duo.home.data.repository
 import app.duo.home.core.util.Dates
 import app.duo.home.core.util.InviteCodes
 import app.duo.home.data.firestore.FirestorePaths
+import app.duo.home.data.firestore.toMemberOrNull
+import app.duo.home.data.firestore.toObjectOrNull
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.domain.repository.FamilyRepository
@@ -34,7 +36,7 @@ class FamilyRepositoryImpl @Inject constructor(
                 trySend(null)
                 return@addSnapshotListener
             }
-            trySend(snapshot?.takeIf { it.exists() }?.toObject(Family::class.java))
+            trySend(snapshot?.takeIf { it.exists() }?.toObjectOrNull<Family>())
         }
         awaitClose { reg.remove() }
     }
@@ -45,7 +47,7 @@ class FamilyRepositoryImpl @Inject constructor(
                 trySend(emptyList())
                 return@addSnapshotListener
             }
-            trySend(snapshot?.documents?.mapNotNull { it.toObject(Member::class.java) }.orEmpty())
+            trySend(snapshot?.documents?.mapNotNull { it.toMemberOrNull() }.orEmpty())
         }
         awaitClose { reg.remove() }
     }
@@ -76,11 +78,11 @@ class FamilyRepositoryImpl @Inject constructor(
             .get()
             .await()
         snapshot.documents
-            .mapNotNull { it.toObject(Family::class.java) }
+            .mapNotNull { it.toObjectOrNull<Family>() }
             .filter { excludeUid !in it.memberUids }
             .map { family ->
                 val founderUid = family.memberUids.firstOrNull() ?: family.createdByUid
-                val founder = runCatching { memberDoc(family.id, founderUid).get().await().toObject(Member::class.java) }.getOrNull()
+                val founder = runCatching { memberDoc(family.id, founderUid).get().await().toMemberOrNull() }.getOrNull()
                 OpenFamily(family, founder)
             }
     }
@@ -94,18 +96,18 @@ class FamilyRepositoryImpl @Inject constructor(
             .await()
             .documents
             .firstOrNull()
-            ?.toObject(Family::class.java)
+            ?.toObjectOrNull<Family>()
     }
 
     override suspend fun getFamily(familyId: String): Result<Family?> = runCatching {
-        familyDoc(familyId).get().await().toObject(Family::class.java)
+        familyDoc(familyId).get().await().toObjectOrNull<Family>()
     }
 
     override suspend fun join(familyId: String, inviteCode: String, me: Member): Result<Family> = runCatching {
         val ref = familyDoc(familyId)
         val family = db.runTransaction { tx ->
             val snap = tx.get(ref)
-            val current = snap.toObject(Family::class.java) ?: throw JoinException("Такого дома уже нет 😔")
+            val current = snap.toObjectOrNull<Family>() ?: throw JoinException("Такого дома уже нет 😔")
             if (me.uid in current.memberUids) return@runTransaction current
             if (current.inviteCode != inviteCode) throw JoinException("Код приглашения не подходит. Проверьте цифры ещё раз.")
             if (current.memberCount >= 2) throw JoinException("В этом доме уже двое — Duo создан для пары ❤️")

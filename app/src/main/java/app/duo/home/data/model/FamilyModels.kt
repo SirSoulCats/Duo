@@ -37,7 +37,11 @@ data class DeviceInfo(
  * зеркало — `families/{familyId}/members/{uid}` (для чтения партнёром и правил безопасности).
  */
 data class Member(
-    @DocumentId val uid: String = "",
+    /**
+     * UID пользователя. Намеренно обычное поле, а не @DocumentId: документ `users/{uid}` хранит
+     * поле `uid` явно, а Firestore падает, если @DocumentId-свойство встречается и в данных документа.
+     */
+    val uid: String = "",
     val displayName: String = "",
     /** Как партнёр будет видеть меня в уведомлениях: «Любимый», «Солнышко». */
     val affectionateTitle: String = "",

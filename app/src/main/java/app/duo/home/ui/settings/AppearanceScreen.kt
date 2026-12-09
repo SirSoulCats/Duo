@@ -50,6 +50,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,6 +83,7 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Внешний вид", style = MaterialTheme.typography.titleLarge, rows = 8) },
@@ -180,6 +183,12 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 IconChooser(selected = if (s.iconMode == IconMode.MANUAL) s.manualIcon else null, onSelect = viewModel::setManualIcon)
+                Text(
+                    "Новая иконка появится на рабочем столе, когда вы свернёте приложение — так Android не закроет его в момент смены.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
 
                 SectionTitle("Фоновые иллюстрации")
                 SettingRow(
@@ -273,9 +282,21 @@ private fun PaletteChip(
             Box(Modifier.size(12.dp).align(Alignment.BottomEnd).clip(CircleShape).background(dark.primary).border(1.dp, dark.surface, CircleShape))
         }
         Spacer(Modifier.width(10.dp))
-        Column {
-            Text(palette.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Text(palette.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Column(Modifier.weight(1f)) {
+            Text(
+                palette.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                palette.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -350,8 +371,8 @@ private fun AnimalThemeRow(selected: AnimalTheme?, onSelect: (AnimalTheme?) -> U
             ) {
                 AppIconPreview(icon = theme.icon, size = 64.dp, selected = false)
                 Spacer(Modifier.height(8.dp))
-                Text(theme.title, style = MaterialTheme.typography.labelLarge, color = light.onPrimaryContainer, maxLines = 1)
-                Text(theme.description, style = MaterialTheme.typography.bodySmall, color = light.onPrimaryContainer.copy(alpha = 0.75f), maxLines = 2, minLines = 2)
+                Text(theme.title, style = MaterialTheme.typography.titleSmall, color = light.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(theme.description, style = MaterialTheme.typography.bodySmall, color = light.onPrimaryContainer.copy(alpha = 0.75f), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(light.primary, light.secondary, light.tertiary).forEach { c ->

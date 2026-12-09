@@ -36,6 +36,8 @@ data class ProfileUiState(
     val form: ProfileFormState = ProfileFormState(),
     val formDirty: Boolean = false,
     val partnerNickname: String = "",
+    /** Прозвище, которое партнёр дал мне (из моего документа в семье). */
+    val myNicknameFromPartner: String = "",
     val familyName: String = "",
     val relationshipStart: LocalDate? = null,
     val message: String? = null,
@@ -66,8 +68,9 @@ class ProfileViewModel @Inject constructor(
             val members = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else familyRepository.observeMembers(m!!.familyId) }
             combine(me, family, members) { m, f, list -> Triple(m, f, list) }.collect { (m, f, list) ->
                 val partner = list.firstOrNull { it.uid != m?.uid }
+                val myNickname = list.firstOrNull { it.uid == m?.uid }?.customNicknameByPartner.orEmpty()
                 _state.update { s ->
-                    var next = s.copy(me = m, family = f, partner = partner)
+                    var next = s.copy(me = m, family = f, partner = partner, myNicknameFromPartner = myNickname)
                     if (m != null && !formInitialized) {
                         formInitialized = true
                         next = next.copy(

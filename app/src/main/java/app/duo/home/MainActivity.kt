@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.ui.CrashReportDialog
 import app.duo.home.ui.navigation.DuoRoot
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -32,14 +33,24 @@ class MainActivity : ComponentActivity() {
             val current = settings ?: return@setContent
             val systemDark = isSystemInDarkTheme()
 
-            LaunchedEffect(current.themeMode, current.nothingMode, current.iconMode, current.manualIcon, systemDark) {
+            LaunchedEffect(current.themeMode, current.nothingMode, current.iconMode, current.manualIcon, current.animalTheme, systemDark) {
                 viewModel.syncAppIcon(systemDark)
             }
 
             DuoTheme(settings = current) {
                 DuoRoot(viewModel = viewModel)
+                CrashReportDialog()
             }
         }
+    }
+
+    /**
+     * Смена alias-а иконки завершает текущую задачу (система «убирает» activity выключенного компонента),
+     * поэтому применяем её только когда экран уже скрыт — пользователь ничего не заметит.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) viewModel.applyPendingIcon()
     }
 
     override fun onNewIntent(intent: Intent) {

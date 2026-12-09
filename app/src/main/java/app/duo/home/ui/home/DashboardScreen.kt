@@ -1,0 +1,552 @@
+package app.duo.home.ui.home
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoAvatar
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoLabel
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.PairAvatars
+import app.duo.home.core.designsystem.StatusDot
+import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.util.Dates
+import app.duo.home.core.util.SmartClipboard
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.PartnerStatus
+import app.duo.home.data.model.Promocode
+import app.duo.home.data.model.Task
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Дашборд «Сегодня» (Фаза 1): шапка пары, умный буфер обмена, карточки
+ * партнёр/задачи/ужин/посылки/промокоды/даты/баланс, pull-to-refresh.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DashboardScreen(
+    contentPadding: PaddingValues,
+    onOpenSettings: () -> Unit,
+    onOpenTab: (HomeTab) -> Unit,
+    viewModel: DashboardViewModel = hiltViewModel(),
+) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var dialog by remember { mutableStateOf<DashboardDialog?>(null) }
+
+    // Буфер обмена читаем только когда окно в фокусе (иначе Android 10+ вернёт пустоту).
+    val windowInfo = LocalWindowInfo.current
+    LaunchedEffect(windowInfo) {
+        snapshotFlow { windowInfo.isWindowFocused }.distinctUntilChanged().filter { it }.collect { viewModel.checkClipboard() }
+    }
+    LaunchedEffect(s.message) {
+        s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() }
+    }
+
+    DuoScreenContainer(kind = BackgroundKind.HOME) {
+        if (s.loading || s.me == null) {
+            LoadingState()
+            return@DuoScreenContainer
+        }
+        val me = s.me!!
+
+        PullToRefreshBox(
+            isRefreshing = s.refreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize().padding(contentPadding),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Spacer(Modifier.height(12.dp))
+                DashboardHeader(me = me, partner = s.partner, nickname = s.myNickname, onOpenSettings = onOpenSettings)
+                Spacer(Modifier.height(20.dp))
+
+                // --- Умный буфер обмена ---
+                AnimatedVisibility(
+                    visible = s.clipboard != null,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    s.clipboard?.let { insight ->
+                        ClipboardCard(
+                            insight = insight,
+                            onSave = {
+                                dialog = when (insight) {
+                                    is SmartClipboard.Insight.Link -> DashboardDialog.SaveLink(insight)
+                                    is SmartClipboard.Insight.Promo -> DashboardDialog.SavePromo(insight.code)
+                                }
+                            },
+                            onDismiss = { viewModel.dismissClipboard() },
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+
+                val family = s.family
+                var index = 0
+                if (family != null && !family.isComplete) {
+                    Appear(index++) { InviteCard(family = family) }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                Appear(index++) {
+                    PartnerStatusCard(
+                        partner = s.partner,
+                        partnerStatus = s.partnerStatus,
+                        myStatus = s.myStatus,
+                        onPreset = { viewModel.setMyStatus(it.emoji, it.text) },
+                        onCustom = { dialog = DashboardDialog.CustomStatus },
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
+                    TasksCard(
+                        tasks = s.todayTasks,
+                        overdue = s.overdueCount,
+                        total = s.openTasksTotal,
+                        me = me,
+                        partner = s.partner,
+                        onToggle = viewModel::toggleTask,
+                        onAdd = { dialog = DashboardDialog.QuickTask },
+                        onOpen = { onOpenTab(HomeTab.TASKS) },
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenTab(HomeTab.KITCHEN) })
+                        ParcelsCard(count = s.activeParcels.size, nearest = s.activeParcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
+                    PromocodesCard(
+                        promocodes = s.activePromocodes,
+                        onAdd = { dialog = DashboardDialog.SavePromo("") },
+                        onUsed = viewModel::markPromocodeUsed,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
+                    DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate })
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
+                    BalanceCard(monthTotal = s.monthTotal, balance = s.balance, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
+                }
+                Spacer(Modifier.height(32.dp))
+            }
+            SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    DashboardDialogs(
+        dialog = dialog,
+        me = s.me,
+        partner = s.partner,
+        onDismiss = { dialog = null },
+        onStatus = { e, t -> viewModel.setMyStatus(e, t); dialog = null },
+        onQuickTask = { title, uid, today -> viewModel.addQuickTask(title, uid, today); dialog = null },
+        onPromo = { shop, code, discount, exp -> viewModel.savePromocode(shop, code, discount, exp); dialog = null },
+        onLink = { url, cat, title -> viewModel.saveLink(url, cat, title); dialog = null },
+        onDate = { title, date, yearly -> viewModel.addImportantDate(title, date, yearly); dialog = null },
+    )
+}
+
+/** Появление карточки с задержкой по индексу — мягкий «каскад» при открытии. */
+@Composable
+private fun Appear(index: Int, content: @Composable () -> Unit) {
+    val state = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = state,
+        enter = fadeIn(tween(320, delayMillis = index * 60)) + slideInVertically(tween(320, delayMillis = index * 60)) { it / 8 },
+        exit = fadeOut(),
+    ) { content() }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Шапка
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun DashboardHeader(me: Member, partner: Member?, nickname: String, onOpenSettings: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PairAvatars(
+            meName = me.displayName,
+            meAvatar = me.avatarBase64Webp,
+            meColor = me.avatarColorHex,
+            partnerName = partner?.displayName,
+            partnerAvatar = partner?.avatarBase64Webp,
+            partnerColor = partner?.avatarColorHex,
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            DuoLabel(greeting())
+            DuoHeadline(nickname.ifBlank { me.displayName }, style = MaterialTheme.typography.headlineSmall, rows = 8, maxLines = 1)
+            Text(todayLabel(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") }
+    }
+}
+
+private fun greeting(): String = when (LocalTime.now().hour) {
+    in 5..11 -> "Доброе утро"
+    in 12..17 -> "Добрый день"
+    in 18..22 -> "Добрый вечер"
+    else -> "Доброй ночи"
+}
+
+private fun todayLabel(): String {
+    val f = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru", "RU"))
+    return java.time.LocalDate.now().format(f).replaceFirstChar { it.uppercase() }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Умный буфер обмена
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun ClipboardCard(insight: SmartClipboard.Insight, onSave: () -> Unit, onDismiss: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (insight is SmartClipboard.Insight.Link) "🔗" else "🎟️", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when (insight) {
+                        is SmartClipboard.Insight.Link -> "В буфере ссылка: ${insight.host.ifBlank { "сайт" }}"
+                        is SmartClipboard.Insight.Promo -> "Похоже на промокод: ${insight.code}"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    when (insight) {
+                        is SmartClipboard.Insight.Link -> "Сохранить в «${insight.category}» для нас двоих?"
+                        is SmartClipboard.Insight.Promo -> "Сохранить в общие промокоды?"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                )
+            }
+            IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Скрыть", tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+        }
+        TextButton(onClick = onSave, modifier = Modifier.align(Alignment.End)) { Text("Сохранить в 1 тап") }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Карточки
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun CardTitle(emoji: String, title: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(emoji, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.width(8.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun PartnerStatusCard(
+    partner: Member?,
+    partnerStatus: PartnerStatus?,
+    myStatus: PartnerStatus?,
+    onPreset: (StatusPreset) -> Unit,
+    onCustom: () -> Unit,
+) {
+    DuoCard(modifier = Modifier.fillMaxWidth()) {
+        if (partner != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DuoAvatar(name = partner.displayName, avatarBase64 = partner.avatarBase64Webp, colorHex = partner.avatarColorHex, size = 48.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(active = partnerStatus != null && Dates.now() - partnerStatus.updatedAt < 6 * 60 * 60_000L)
+                        Spacer(Modifier.width(6.dp))
+                        Text(partner.customNicknameByPartner.ifBlank { partner.displayName }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    AnimatedContent(targetState = partnerStatus, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { st ->
+                        if (st != null) {
+                            Column {
+                                Text("${st.emoji} ${st.statusText}".trim(), style = MaterialTheme.typography.bodyLarge)
+                                Hint(
+                                    buildString {
+                                        append(agoLabel(st.updatedAt))
+                                        st.batteryLevel?.let { append(" · 🔋 $it%") }
+                                        st.etaMinutes?.let { append(" · дома через $it мин") }
+                                    },
+                                )
+                            }
+                        } else {
+                            Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        } else {
+            CardTitle("💞", "Партнёр")
+            Spacer(Modifier.height(4.dp))
+            Hint("Как только партнёр присоединится, здесь появится его статус. Свой статус можно отметить уже сейчас.")
+            Spacer(Modifier.height(10.dp))
+        }
+
+        DuoLabel("Мой статус" + (myStatus?.let { ": ${it.emoji} ${it.statusText}" } ?: ""))
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPresets.forEach { p ->
+                val selected = myStatus?.statusText == p.text
+                FilterChip(selected = selected, onClick = { onPreset(p) }, label = { Text("${p.emoji} ${p.text}", maxLines = 1) })
+            }
+            FilterChip(selected = false, onClick = onCustom, label = { Text("✏️ Своё…", maxLines = 1) })
+        }
+    }
+}
+
+private fun agoLabel(at: Long): String {
+    if (at <= 0L) return "давно"
+    val min = (Dates.now() - at) / 60_000L
+    return when {
+        min < 1 -> "только что"
+        min < 60 -> "$min мин назад"
+        min < 60 * 24 -> "${min / 60} ч назад"
+        else -> "${min / (60 * 24)} дн. назад"
+    }
+}
+
+@Composable
+private fun TasksCard(
+    tasks: List<Task>,
+    overdue: Int,
+    total: Int,
+    me: Member,
+    partner: Member?,
+    onToggle: (Task) -> Unit,
+    onAdd: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
+        CardTitle("✅", "Задачи на сегодня") {
+            AnimatedContent(targetState = tasks.size, label = "count") { n ->
+                Text(if (n == 0) "" else "$n", style = MaterialTheme.typography.titleMedium, color = DuoTheme.style.accent)
+            }
+            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить задачу") }
+        }
+        if (tasks.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Hint(if (total == 0) "Задач нет — можно просто обниматься 🤗" else "На сегодня ничего не запланировано. Всего открытых: $total.")
+        } else {
+            if (overdue > 0) {
+                Text("Просрочено: $overdue", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+            }
+            tasks.take(4).forEach { task ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Checkbox(checked = task.done, onCheckedChange = { onToggle(task) })
+                    Column(Modifier.weight(1f)) {
+                        Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val who = when {
+                            task.assigneeUid == me.uid -> "Я"
+                            partner != null && task.assigneeUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+                            task.assigneeUid.isEmpty() -> "Вместе"
+                            else -> ""
+                        }
+                        if (who.isNotBlank()) Hint(who)
+                    }
+                    if (task.priority >= 3) Text("🔥", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (tasks.size > 4) Hint("и ещё ${tasks.size - 4}…")
+        }
+    }
+}
+
+@Composable
+private fun DinnerCard(title: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    DuoCard(modifier = modifier, onClick = onClick) {
+        CardTitle("🍝", "Ужин")
+        Spacer(Modifier.height(6.dp))
+        if (title != null) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        } else {
+            Hint("Не запланирован. Меню и рецепты — скоро.")
+        }
+    }
+}
+
+@Composable
+private fun ParcelsCard(count: Int, nearest: String?, modifier: Modifier = Modifier) {
+    DuoCard(modifier = modifier) {
+        CardTitle("📦", "Посылки")
+        Spacer(Modifier.height(6.dp))
+        if (count > 0) {
+            Text("$count в пути", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            nearest?.let { Hint(it) }
+        } else {
+            Hint("Ничего не ждём. Учёт посылок — Фаза 8.")
+        }
+    }
+}
+
+@Composable
+private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUsed: (Promocode) -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth()) {
+        CardTitle("🎟️", "Промокоды") {
+            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить промокод") }
+        }
+        if (promocodes.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Hint("Скопируйте промокод — Duo предложит сохранить его в 1 тап. Авто-парсер уведомлений — Фаза 7.")
+        } else {
+            promocodes.take(3).forEach { p ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${p.shop} · ${p.code}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val exp = p.expiresAt?.let { "до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" }
+                        Hint(listOfNotNull(p.discount.takeIf { it.isNotBlank() }, exp).joinToString(" · ").ifBlank { "без срока" })
+                    }
+                    TextButton(onClick = { onUsed(p) }) { Text("Использован") }
+                }
+            }
+            if (promocodes.size > 3) Hint("и ещё ${promocodes.size - 3}…")
+        }
+    }
+}
+
+@Composable
+private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth()) {
+        CardTitle("📅", "Ближайшие даты") {
+            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить дату") }
+        }
+        if (events.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Hint("Ничего важного в ближайшие 3 месяца. Добавьте дату рождения в профиле и дату начала отношений — они появятся здесь.")
+        } else {
+            events.forEach { e ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(e.emoji, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Hint(Dates.human(Dates.toIso(e.date)))
+                    }
+                    Text(
+                        when (e.daysLeft) {
+                            0L -> "сегодня!"
+                            1L -> "завтра"
+                            else -> "через ${Dates.pluralDays(e.daysLeft)}"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (e.daysLeft <= 1) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BalanceCard(monthTotal: Double, balance: Double, partner: Member?, onClick: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        CardTitle("💸", "Баланс за месяц") { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
+        Spacer(Modifier.height(6.dp))
+        if (monthTotal <= 0.0) {
+            Hint("Расходов в этом месяце пока нет. Общие траты, чеки и ЖКХ — Фаза 5.")
+        } else {
+            Text("Потрачено: ${money(monthTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            val who = partner?.customNicknameByPartner?.ifBlank { partner.displayName } ?: "партнёр"
+            Hint(
+                when {
+                    abs(balance) < 1.0 -> "Расчёт ровный 🤝"
+                    balance > 0 -> "$who должен(на) вам ${money(balance)}"
+                    else -> "Вы должны $who ${money(-balance)}"
+                },
+            )
+        }
+    }
+}
+
+private fun money(v: Double): String = "${v.roundToInt().toString().reversed().chunked(3).joinToString(" ").reversed()} ₽"

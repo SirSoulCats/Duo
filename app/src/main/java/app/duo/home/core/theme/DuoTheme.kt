@@ -137,21 +137,25 @@ val CozyTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
 )
 
-/** Nothing: заголовки собираются DotMatrixText, подписи — моноширинные в верхнем регистре. */
+/**
+ * Nothing: заголовки — точечный Handjet (как Ndot в Nothing OS), подписи — JetBrains Mono,
+ * основной текст — системный sans (читаемость важнее стилизации).
+ */
 val NothingTypography = Typography(
-    displayLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 52.sp),
-    headlineLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 32.sp),
-    headlineSmall = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.6.sp),
+    displayLarge = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.Bold, fontSize = 52.sp, lineHeight = 56.sp),
+    displayMedium = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.Bold, fontSize = 42.sp, lineHeight = 46.sp),
+    headlineLarge = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 40.sp),
+    headlineMedium = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 34.sp),
+    headlineSmall = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp),
+    titleLarge = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.15.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
     bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
     bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 1.sp),
-    labelMedium = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 1.sp),
+    labelLarge = TextStyle(fontFamily = DuoFonts.NothingMono, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp, letterSpacing = 0.3.sp),
+    labelMedium = TextStyle(fontFamily = DuoFonts.NothingMono, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
+    labelSmall = TextStyle(fontFamily = DuoFonts.NothingMono, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.5.sp),
 )
 
 // ---- Формы --------------------------------------------------------------------

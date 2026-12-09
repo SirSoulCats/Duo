@@ -24,6 +24,22 @@ val releaseKeyAlias: String? = System.getenv("KEY_ALIAS") ?: keystoreProps.getPr
 val releaseKeyPassword: String? = System.getenv("KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
 val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreFile!!).exists()
 
+// ---------------------------------------------------------------------------
+// Версия приложения (SemVer, см. docs/RELEASING.md).
+// 0.x: каждая завершённая фаза ROADMAP → +minor (Фаза 1 = 0.2.0, Фаза 2 = 0.3.0 …), фиксы между фазами → +patch,
+// Фаза 11 «Полировка и релиз» → 1.0.0. versionCode вычисляется из версии: 0.2.0 → 200, 1.0.0 → 10000.
+// ---------------------------------------------------------------------------
+val duoVersionName = "0.2.0"
+val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+
+/** Короткий хеш коммита для экрана «О приложении» (из CI или из локального git). */
+val gitSha: String = (System.getenv("GITHUB_SHA")?.take(7))
+    ?: runCatching {
+        val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD").directory(rootDir).start()
+        proc.inputStream.bufferedReader().readText().trim().ifBlank { null }
+    }.getOrNull()
+    ?: "local"
+
 android {
     namespace = "app.duo.home"
     compileSdk = 35
@@ -32,12 +48,13 @@ android {
         applicationId = "app.duo.home"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = duoVersionCode
+        versionName = duoVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         resValue("string", "app_name", "Duo")
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
     }
 
     signingConfigs {

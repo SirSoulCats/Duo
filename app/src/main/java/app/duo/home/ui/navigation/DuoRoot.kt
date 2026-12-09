@@ -23,7 +23,7 @@ import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.ui.auth.AuthScreen
-import app.duo.home.ui.home.HomeScreen
+import app.duo.home.ui.home.HomeShell
 import app.duo.home.ui.pairing.CelebrationOverlay
 import app.duo.home.ui.pairing.NewDeviceDialog
 import app.duo.home.ui.pairing.PairingScreen
@@ -31,6 +31,7 @@ import app.duo.home.ui.pairing.QrScannerScreen
 import app.duo.home.ui.profile.ProfileScreen
 import app.duo.home.ui.profile.ProfileSetupScreen
 import app.duo.home.ui.settings.AppearanceScreen
+import app.duo.home.ui.dev.DevScreen
 import app.duo.home.ui.settings.PermissionsScreen
 import app.duo.home.ui.settings.SettingsScreen
 import kotlinx.serialization.Serializable
@@ -41,6 +42,7 @@ import kotlinx.serialization.Serializable
 @Serializable object AppearanceRoute
 @Serializable object ProfileRoute
 @Serializable object PermissionsRoute
+@Serializable object DevRoute
 @Serializable object PairingRoute
 @Serializable object QrScannerRoute
 
@@ -139,7 +141,13 @@ private fun HomeNavHost() {
         popExitTransition = { slideOutHorizontally(tween(300)) { it / 4 } + fadeOut(tween(200)) },
     ) {
         composable<HomeRoute> {
-            HomeScreen(onOpenSettings = { navController.navigate(SettingsRoute) })
+            HomeShell(
+                onOpenSettings = { navController.navigate(SettingsRoute) },
+                onOpenProfile = { navController.navigate(ProfileRoute) },
+                onOpenAppearance = { navController.navigate(AppearanceRoute) },
+                onOpenPermissions = { navController.navigate(PermissionsRoute) },
+                onOpenDev = { navController.navigate(DevRoute) },
+            )
         }
         composable<SettingsRoute> {
             SettingsScreen(
@@ -147,11 +155,13 @@ private fun HomeNavHost() {
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
                 onOpenProfile = { navController.navigate(ProfileRoute) },
                 onOpenPermissions = { navController.navigate(PermissionsRoute) },
+                onOpenDev = { navController.navigate(DevRoute) },
             )
         }
         composable<AppearanceRoute> { AppearanceScreen(onBack = { navController.popBackStack() }) }
         composable<ProfileRoute> { ProfileScreen(onBack = { navController.popBackStack() }) }
         composable<PermissionsRoute> { PermissionsScreen(onBack = { navController.popBackStack() }) }
+        composable<DevRoute> { DevScreen(onBack = { navController.popBackStack() }) }
     }
 }
 

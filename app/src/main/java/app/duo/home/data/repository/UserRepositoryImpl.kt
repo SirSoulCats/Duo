@@ -2,6 +2,7 @@ package app.duo.home.data.repository
 
 import app.duo.home.core.util.Dates
 import app.duo.home.data.firestore.FirestorePaths
+import app.duo.home.data.firestore.toMemberOrNull
 import app.duo.home.data.model.DeviceInfo
 import app.duo.home.data.model.Member
 import app.duo.home.data.preferences.LocalStatePreferences
@@ -47,14 +48,14 @@ class UserRepositoryImpl @Inject constructor(
                 trySend(null)
                 return@addSnapshotListener
             }
-            trySend(snapshot?.takeIf { it.exists() }?.toObject(Member::class.java))
+            trySend(snapshot?.takeIf { it.exists() }?.toMemberOrNull())
         }
         awaitClose { registration.remove() }
     }
 
     override suspend fun getMe(): Member? {
         val uid = auth.currentUid ?: return null
-        return runCatching { userDoc(uid).get().await().toObject(Member::class.java) }.getOrNull()
+        return runCatching { userDoc(uid).get().await().toMemberOrNull() }.getOrNull()
     }
 
     override suspend fun saveProfile(member: Member): Result<Member> = runCatching {
@@ -79,6 +80,7 @@ class UserRepositoryImpl @Inject constructor(
 
     /** Поля профиля, которые зеркалятся партнёру. Прозвище от партнёра не трогаем. */
     private fun profileMirror(m: Member): Map<String, Any?> = mapOf(
+        "uid" to m.uid,
         "displayName" to m.displayName,
         "affectionateTitle" to m.affectionateTitle,
         "avatarBase64Webp" to m.avatarBase64Webp,

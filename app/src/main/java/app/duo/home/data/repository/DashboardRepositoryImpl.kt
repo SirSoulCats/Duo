@@ -1,0 +1,127 @@
+package app.duo.home.data.repository
+
+import app.duo.home.core.util.Dates
+import app.duo.home.data.dev.DevFakePartner
+import app.duo.home.data.firestore.FirestorePaths
+import app.duo.home.data.firestore.toObjectOrNull
+import app.duo.home.data.model.Expense
+import app.duo.home.data.model.ImportantDate
+import app.duo.home.data.model.MenuPlanEntry
+import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.PartnerStatus
+import app.duo.home.data.model.Promocode
+import app.duo.home.data.model.Recipe
+import app.duo.home.data.model.SavedLink
+import app.duo.home.data.model.Task
+import app.duo.home.data.preferences.DevModePreferences
+import app.duo.home.domain.repository.DashboardRepository
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.tasks.await
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class DashboardRepositoryImpl @Inject constructor(
+    private val db: FirebaseFirestore,
+    private val dev: DevModePreferences,
+) : DashboardRepository {
+
+    private fun col(familyId: String, name: String): CollectionReference =
+        db.collection(FirestorePaths.FAMILIES).document(familyId).collection(name)
+
+    /** Live-поток коллекции; ошибка (например, нет прав) превращается в пустой список, а не в падение. */
+    private inline fun <reified T : Any> Query.observe(): Flow<List<T>> = callbackFlow {
+        val reg = addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            trySend(snapshot?.documents?.mapNotNull { it.toObjectOrNull<T>() }.orEmpty())
+        }
+        awaitClose { reg.remove() }
+    }
+
+    override fun observeStatuses(familyId: String): Flow<List<PartnerStatus>> =
+        combine(col(familyId, FirestorePaths.STATUSES).observe<PartnerStatus>(), dev.state) { list, d ->
+            // Тестовая половинка «живёт» только на телефоне — подмешиваем ей статус, если настоящего нет.
+            if (d.fakePartner && list.none { it.uid == DevFakePartner.UID }) list + DevFakePartner.status() else list
+        }
+
+    override fun observeOpenTasks(familyId: String): Flow<List<Task>> =
+        col(familyId, FirestorePaths.TASKS).whereEqualTo("done", false).observe()
+
+    override fun observeMenuPlan(familyId: String, dateIso: String): Flow<List<MenuPlanEntry>> =
+        col(familyId, FirestorePaths.MENU_PLAN).whereEqualTo("date", dateIso).observe()
+
+    override fun observeRecipes(familyId: String): Flow<List<Recipe>> = col(familyId, FirestorePaths.RECIPES).observe()
+
+    override fun observeParcels(familyId: String): Flow<List<Parcel>> = col(familyId, FirestorePaths.PARCELS).observe()
+
+    override fun observePromocodes(familyId: String): Flow<List<Promocode>> = col(familyId, FirestorePaths.PROMOCODES).observe()
+
+    override fun observeImportantDates(familyId: String): Flow<List<ImportantDate>> =
+        col(familyId, FirestorePaths.IMPORTANT_DATES).observe()
+
+    override fun observeExpensesSince(familyId: String, sinceMillis: Long): Flow<List<Expense>> =
+        col(familyId, FirestorePaths.EXPENSES).whereGreaterThanOrEqualTo("date", sinceMillis).observe()
+
+    override suspend fun setMyStatus(familyId: String, uid: String, emoji: String, text: String, sourceDeviceName: String): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.STATUSES).document(uid).set(
+            mapOf(
+                "statusText" to text.trim(),
+                "emoji" to emoji,
+                "sourceDeviceName" to sourceDeviceName,
+                "updatedAt" to Dates.now(),
+            ),
+            SetOptions.merge(),
+        ).await()
+    }
+
+    override suspend fun addTask(familyId: String, task: Task): Result<Unit> = runCatching {
+        val ref = col(familyId, FirestorePaths.TASKS).document()
+        ref.set(task.copy(id = ref.id, createdAt = Dates.now())).await()
+    }
+
+    override suspend fun setTaskDone(familyId: String, taskId: String, done: Boolean, byUid: String): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.TASKS).document(taskId).set(
+            mapOf("done" to done, "doneByUid" to if (done) byUid else "", "doneAt" to if (done) Dates.now() else null),
+            SetOptions.merge(),
+        ).await()
+    }
+
+    override suspend fun savePromocode(familyId: String, promocode: Promocode): Result<Unit> = runCatching {
+        val id = promocode.id.ifBlank { Promocode.hashId(promocode.shop, promocode.code) }
+        col(familyId, FirestorePaths.PROMOCODES).document(id).set(promocode.copy(id = id, createdAt = Dates.now()), SetOptions.merge()).await()
+    }
+
+    override suspend fun setPromocodeUsed(familyId: String, id: String, used: Boolean): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.PROMOCODES).document(id).set(mapOf("used" to used), SetOptions.merge()).await()
+    }
+
+    override suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
+        val ref = col(familyId, FirestorePaths.LINKS).document()
+        ref.set(link.copy(id = ref.id, createdAt = Dates.now())).await()
+    }
+
+    override suspend fun addImportantDate(familyId: String, date: ImportantDate): Result<Unit> = runCatching {
+        val ref = col(familyId, FirestorePaths.IMPORTANT_DATES).document()
+        ref.set(date.copy(id = ref.id)).await()
+    }
+
+    override suspend fun refreshFromServer(familyId: String) {
+        listOf(
+            FirestorePaths.STATUSES, FirestorePaths.TASKS, FirestorePaths.PROMOCODES,
+            FirestorePaths.PARCELS, FirestorePaths.IMPORTANT_DATES, FirestorePaths.EXPENSES, FirestorePaths.MENU_PLAN,
+        ).forEach { name ->
+            runCatching { col(familyId, name).get(Source.SERVER).await() }
+        }
+    }
+}

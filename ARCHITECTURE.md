@@ -19,18 +19,20 @@ app.duo.home
 │   ├── designsystem/         — DuoScreenContainer, CozyBackground, DotMatrixText, DuoCard, состояния, аватарки, ColorPicker
 │   ├── icon/AppIconManager   — activity-alias переключение 4 иконок
 │   ├── haptics/DuoHaptics    — tap / success / nothingPulse / heartbeat
-│   └── util/                 — ImageCompressor (WebP), InviteCodes, QrCodeGenerator, Dates
+│   └── util/                 — ImageCompressor (WebP), InviteCodes, QrCodeGenerator, Dates, SmartClipboard, DevResetGuard, CrashReporter
 ├── data/
 │   ├── model/                — все модели Firestore (см. §3)
 │   ├── firestore/            — имена коллекций
 │   ├── preferences/          — DataStore: AppearancePreferences, LocalStatePreferences (deviceId, флаги)
-│   └── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl
+│   ├── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl, DashboardRepositoryImpl
+│   └── dev/                  — DevFakePartner + Dev-декораторы репозиториев (тестовая половинка без сервера)
 ├── domain/repository/        — интерфейсы репозиториев
 ├── notifications/            — каналы, DuoNotifier (Cozy / Nothing стиль), DuoMessagingService (FCM)
 ├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч)
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
-    ├── auth/  profile/  pairing/  home/  settings/
+    ├── auth/  profile/  pairing/  settings/  dev/
+    └── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
 ```
 
 ### Поток «ворот»

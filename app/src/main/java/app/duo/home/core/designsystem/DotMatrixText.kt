@@ -21,12 +21,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.duo.home.core.theme.DuoFonts
 import app.duo.home.core.theme.DuoTheme
+import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * Точечная матричная типографика в духе Nothing OS.
+ * Точечная матричная типографика (резервный вариант без шрифта, используется для виджета/уведомлений).
  *
  * Текст растеризуется в крошечный Bitmap (высота = [rows] ячеек) и каждая «зажжённая» ячейка
  * рисуется кружком. Работает полностью офлайн и не требует шрифтов.
@@ -70,7 +72,9 @@ fun DotMatrixText(
 }
 
 /**
- * Заголовок раздела: в Nothing-режиме — точечная матрица, иначе — обычный уютный заголовок.
+ * Заголовок раздела: в Nothing-режиме — точечный шрифт Handjet в верхнем регистре
+ * (размер берём из [style], семейство — из NothingTypography), иначе — обычный уютный заголовок.
+ * Параметр [rows] оставлен для совместимости и влияет только на [DotMatrixText].
  */
 @Composable
 fun DuoHeadline(
@@ -78,35 +82,36 @@ fun DuoHeadline(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.headlineMedium,
     color: Color = MaterialTheme.colorScheme.onSurface,
-    rows: Int = 9,
+    @Suppress("UNUSED_PARAMETER") rows: Int = 9,
     maxLines: Int = 2,
 ) {
-    if (DuoTheme.style.nothingMode) {
-        DotMatrixText(text = text, modifier = modifier, color = color, rows = rows)
-    } else {
-        Text(
-            text = text,
-            modifier = modifier,
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    val nothing = DuoTheme.style.nothingMode
+    Text(
+        text = if (nothing) text.uppercase() else text,
+        modifier = modifier,
+        style = if (nothing) style.copy(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold) else style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
-/** Небольшая подпись в Nothing-стиле (меньше точки) либо обычный label. */
+/** Небольшая капс-подпись в Nothing-стиле (моноширинная) либо обычный label. */
 @Composable
 fun DuoLabel(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    if (DuoTheme.style.nothingMode) {
-        DotMatrixText(text = text, modifier = modifier, color = color, rows = 7, dotSize = 2.dp, gap = 1.dp)
-    } else {
-        Text(text = text, modifier = modifier, style = MaterialTheme.typography.labelLarge, color = color)
-    }
+    val nothing = DuoTheme.style.nothingMode
+    Text(
+        text = if (nothing) text.uppercase() else text,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelLarge,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 class DotGrid(val cols: Int, val rows: Int, private val bits: BooleanArray) {

@@ -65,7 +65,6 @@ fun ProfileSetupScreen(viewModel: ProfileSetupViewModel = hiltViewModel()) {
                 ProfileForm(
                     state = state,
                     onName = viewModel::onName,
-                    onAffectionateTitle = viewModel::onAffectionateTitle,
                     onColor = viewModel::onColor,
                     onBirthDate = viewModel::onBirthDate,
                     onImagePicked = viewModel::onImagePicked,

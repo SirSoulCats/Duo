@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
@@ -26,7 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import app.duo.home.BuildConfig
+import app.duo.home.core.util.BuildInfo
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
@@ -41,10 +42,12 @@ fun SettingsScreen(
     onOpenAppearance: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenDev: () -> Unit,
 ) {
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Настройки", style = MaterialTheme.typography.titleLarge, rows = 8) },
@@ -83,9 +86,19 @@ fun SettingsScreen(
                         onClick = onOpenPermissions,
                     )
                 }
+                Spacer(Modifier.height(16.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+                    SettingRow(
+                        title = "Разработчику",
+                        subtitle = "Тестовая половинка для проверки с одного телефона, сброс состояния, информация о сборке, последний сбой",
+                        leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = DuoTheme.style.accent) },
+                        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        onClick = onOpenDev,
+                    )
+                }
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "Duo ${BuildConfig.VERSION_NAME} · приватное приложение для двоих",
+                    "Duo · приватное приложение для двоих\n${BuildInfo.summary}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp),

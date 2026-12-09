@@ -1,0 +1,337 @@
+package app.duo.home.ui.home
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.util.Dates
+import app.duo.home.core.util.SmartClipboard
+import app.duo.home.data.model.Expense
+import app.duo.home.data.model.Family
+import app.duo.home.data.model.ImportantDate
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.MenuPlanEntry
+import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.PartnerStatus
+import app.duo.home.data.model.Promocode
+import app.duo.home.data.model.Recipe
+import app.duo.home.data.model.SavedLink
+import app.duo.home.data.model.Task
+import app.duo.home.data.preferences.LocalStatePreferences
+import app.duo.home.domain.repository.DashboardRepository
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.UserRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.MonthDay
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import javax.inject.Inject
+
+/** Ближайшее событие для карточки «Даты». */
+data class UpcomingEvent(val emoji: String, val title: String, val date: LocalDate, val daysLeft: Long)
+
+/** Предустановленные статусы заботы (быстрые чипы). */
+data class StatusPreset(val emoji: String, val text: String)
+
+val StatusPresets = listOf(
+    StatusPreset("🏠", "Дома"),
+    StatusPreset("💼", "Работаю"),
+    StatusPreset("🚗", "Еду домой"),
+    StatusPreset("🛒", "В магазине"),
+    StatusPreset("🍳", "Готовлю"),
+    StatusPreset("😴", "Отдыхаю"),
+    StatusPreset("🏃", "На тренировке"),
+    StatusPreset("❤️", "Скучаю"),
+)
+
+data class DashboardUiState(
+    val loading: Boolean = true,
+    val me: Member? = null,
+    val partner: Member? = null,
+    val family: Family? = null,
+    val myNickname: String = "",
+    val partnerStatus: PartnerStatus? = null,
+    val myStatus: PartnerStatus? = null,
+    /** Задачи на сегодня + просроченные (сначала просроченные). */
+    val todayTasks: List<Task> = emptyList(),
+    val overdueCount: Int = 0,
+    val openTasksTotal: Int = 0,
+    val dinnerTitle: String? = null,
+    val activeParcels: List<Parcel> = emptyList(),
+    val activePromocodes: List<Promocode> = emptyList(),
+    val upcoming: List<UpcomingEvent> = emptyList(),
+    val monthTotal: Double = 0.0,
+    /** > 0 — партнёр должен мне, < 0 — я должен партнёру. */
+    val balance: Double = 0.0,
+    val clipboard: SmartClipboard.Insight? = null,
+    val refreshing: Boolean = false,
+    val message: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val dashboard: DashboardRepository,
+    private val localState: LocalStatePreferences,
+    private val haptics: DuoHaptics,
+) : ViewModel() {
+
+    private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val familyId: Flow<String?> = me.flatMapLatest { flowOf(it?.familyId?.takeIf { id -> id.isNotBlank() }) }
+
+    private fun <T> perFamily(empty: T, block: (String) -> Flow<T>): Flow<T> =
+        familyId.flatMapLatest { id -> if (id == null) flowOf(empty) else block(id) }
+
+    private val family = perFamily<Family?>(null) { familyRepository.observeFamily(it) }
+    private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
+    private val statuses = perFamily(emptyList<PartnerStatus>()) { dashboard.observeStatuses(it) }
+    private val tasks = perFamily(emptyList<Task>()) { dashboard.observeOpenTasks(it) }
+    private val menu = perFamily(emptyList<MenuPlanEntry>()) { dashboard.observeMenuPlan(it, Dates.toIso(LocalDate.now())) }
+    private val recipes = perFamily(emptyList<Recipe>()) { dashboard.observeRecipes(it) }
+    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
+    private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
+    private val dates = perFamily(emptyList<ImportantDate>()) { dashboard.observeImportantDates(it) }
+    private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, monthStartMillis()) }
+
+    private val transient = MutableStateFlow(DashboardUiState())
+
+    val state: StateFlow<DashboardUiState> = combine(
+        listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient),
+    ) { v ->
+        @Suppress("UNCHECKED_CAST")
+        val m = v[0] as Member?
+        val f = v[1] as Family?
+        val list = v[2] as List<Member>
+        val st = v[3] as List<PartnerStatus>
+        val openTasks = v[4] as List<Task>
+        val menuToday = v[5] as List<MenuPlanEntry>
+        val recipeList = v[6] as List<Recipe>
+        val parcelList = v[7] as List<Parcel>
+        val promoList = v[8] as List<Promocode>
+        val dateList = v[9] as List<ImportantDate>
+        val expenseList = v[10] as List<Expense>
+        val t = v[11] as DashboardUiState
+
+        val partner = list.firstOrNull { it.uid != m?.uid }
+        val today = LocalDate.now()
+        val todayTasks = openTasks
+            .filter { it.dueDate != null && Dates.epochMillisToLocalDate(it.dueDate) <= today }
+            .sortedWith(compareBy<Task> { it.dueDate }.thenByDescending { it.priority })
+        val overdue = todayTasks.count { Dates.epochMillisToLocalDate(it.dueDate!!) < today }
+        val dinner = menuToday.firstOrNull { it.mealType == "dinner" }?.let { entry -> recipeList.firstOrNull { it.id == entry.recipeId }?.title }
+        val now = Dates.now()
+
+        t.copy(
+            loading = m == null,
+            me = m,
+            partner = partner,
+            family = f,
+            myNickname = list.firstOrNull { it.uid == m?.uid }?.customNicknameByPartner.orEmpty(),
+            partnerStatus = st.firstOrNull { it.uid == partner?.uid },
+            myStatus = st.firstOrNull { it.uid == m?.uid },
+            todayTasks = todayTasks,
+            overdueCount = overdue,
+            openTasksTotal = openTasks.size,
+            dinnerTitle = dinner,
+            activeParcels = parcelList.filter { it.status != "забрано" },
+            activePromocodes = promoList.filter { !it.used && (it.expiresAt == null || it.expiresAt > now) }.sortedBy { it.expiresAt ?: Long.MAX_VALUE },
+            upcoming = upcomingEvents(today, m, partner, f, dateList),
+            monthTotal = expenseList.sumOf { it.amount },
+            balance = balance(expenseList, m?.uid, partner?.uid),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
+
+    // ---------------- Статус ----------------
+
+    fun setMyStatus(emoji: String, text: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        viewModelScope.launch {
+            dashboard.setMyStatus(m.familyId, m.uid, emoji, text, deviceName())
+                .onSuccess { haptics.tap() }
+                .onFailure { e -> transient.update { it.copy(message = "Не удалось обновить статус: ${e.message}") } }
+        }
+    }
+
+    private fun deviceName(): String = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+
+    // ---------------- Задачи ----------------
+
+    fun addQuickTask(title: String, assigneeUid: String, dueToday: Boolean) {
+        val m = me.value ?: return
+        if (title.isBlank() || m.familyId.isBlank()) return
+        viewModelScope.launch {
+            val task = Task(
+                title = title.trim(),
+                assigneeUid = assigneeUid,
+                dueDate = if (dueToday) LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() else null,
+                createdByUid = m.uid,
+            )
+            dashboard.addTask(m.familyId, task)
+                .onSuccess { haptics.tap(); transient.update { it.copy(message = "Задача добавлена") } }
+                .onFailure { e -> transient.update { it.copy(message = "Не удалось добавить: ${e.message}") } }
+        }
+    }
+
+    fun toggleTask(task: Task) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            dashboard.setTaskDone(m.familyId, task.id, !task.done, m.uid).onSuccess { if (!task.done) haptics.success() }
+        }
+    }
+
+    // ---------------- Промокоды, ссылки, даты ----------------
+
+    fun savePromocode(shop: String, code: String, discount: String, expires: LocalDate?) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            val promo = Promocode(
+                shop = shop.trim().ifBlank { "Магазин" },
+                code = code.trim().uppercase(),
+                discount = discount.trim(),
+                expiresAt = expires?.atTime(23, 59)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli(),
+                sourcePackage = "clipboard",
+            )
+            dashboard.savePromocode(m.familyId, promo)
+                .onSuccess { haptics.success(); transient.update { it.copy(message = "Промокод сохранён 🎟️") }; dismissClipboard(markHandled = true) }
+                .onFailure { e -> transient.update { it.copy(message = "Не удалось сохранить: ${e.message}") } }
+        }
+    }
+
+    fun markPromocodeUsed(promo: Promocode) {
+        val m = me.value ?: return
+        viewModelScope.launch { dashboard.setPromocodeUsed(m.familyId, promo.id, true).onSuccess { haptics.tap() } }
+    }
+
+    fun saveLink(url: String, category: String, title: String) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            dashboard.saveLink(m.familyId, SavedLink(url = url, category = category, title = title.trim()))
+                .onSuccess { haptics.success(); transient.update { it.copy(message = "Ссылка сохранена 🔗") }; dismissClipboard(markHandled = true) }
+                .onFailure { e -> transient.update { it.copy(message = "Не удалось сохранить: ${e.message}") } }
+        }
+    }
+
+    fun addImportantDate(title: String, date: LocalDate, yearly: Boolean) {
+        val m = me.value ?: return
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            dashboard.addImportantDate(m.familyId, ImportantDate(title = title.trim(), date = Dates.toIso(date), repeatYearly = yearly))
+                .onSuccess { haptics.tap(); transient.update { it.copy(message = "Дата добавлена 📅") } }
+                .onFailure { e -> transient.update { it.copy(message = "Не удалось добавить: ${e.message}") } }
+        }
+    }
+
+    // ---------------- Буфер обмена ----------------
+
+    /** Вызывается, когда окно получает фокус: только тогда Android отдаёт содержимое буфера. */
+    fun checkClipboard() {
+        viewModelScope.launch {
+            val insight = SmartClipboard.analyze(SmartClipboard.readText(context)) ?: return@launch
+            if (insight.hash == localState.lastClipboardHash()) return@launch
+            transient.update { it.copy(clipboard = insight) }
+        }
+    }
+
+    fun dismissClipboard(markHandled: Boolean = true) {
+        val current = transient.value.clipboard
+        transient.update { it.copy(clipboard = null) }
+        if (markHandled && current != null) viewModelScope.launch { localState.markClipboardHandled(current.hash) }
+    }
+
+    // ---------------- Pull-to-refresh ----------------
+
+    fun refresh() {
+        val m = me.value ?: return
+        if (transient.value.refreshing) return
+        viewModelScope.launch {
+            transient.update { it.copy(refreshing = true) }
+            val started = System.currentTimeMillis()
+            runCatching { userRepository.registerCurrentDevice() }
+            if (m.familyId.isNotBlank()) dashboard.refreshFromServer(m.familyId)
+            val elapsed = System.currentTimeMillis() - started
+            if (elapsed < 600) delay(600 - elapsed)
+            transient.update { it.copy(refreshing = false) }
+        }
+    }
+
+    fun consumeMessage() = transient.update { it.copy(message = null) }
+
+    // ---------------- Вычисления ----------------
+
+    private fun monthStartMillis(): Long =
+        LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    companion object {
+        /** Ближайшие события: дни рождения обоих, годовщина отношений и важные даты (до 90 дней вперёд). */
+        fun upcomingEvents(today: LocalDate, me: Member?, partner: Member?, family: Family?, dates: List<ImportantDate>): List<UpcomingEvent> {
+            val events = mutableListOf<UpcomingEvent>()
+            fun add(emoji: String, title: String, iso: String?, yearly: Boolean) {
+                val base = Dates.fromIso(iso) ?: return
+                val next = nextOccurrence(today, base, yearly) ?: return
+                val days = ChronoUnit.DAYS.between(today, next)
+                if (days <= 90) events += UpcomingEvent(emoji, title, next, days)
+            }
+            me?.let { add("🎂", "Ваш день рождения", it.birthDate, yearly = true) }
+            partner?.let { add("🎂", "День рождения: ${it.customNicknameByPartner.ifBlank { it.displayName }}", it.birthDate, yearly = true) }
+            family?.relationshipStartDate?.let { start ->
+                val base = Dates.fromIso(start)
+                if (base != null) {
+                    val next = nextOccurrence(today, base, yearly = true)
+                    if (next != null && next.year > base.year) add("💞", "Годовщина: ${next.year - base.year} ${pluralYears(next.year - base.year)} вместе", start, yearly = true)
+                }
+            }
+            dates.forEach { add("📌", it.title, it.date, it.repeatYearly) }
+            return events.sortedBy { it.daysLeft }.take(4)
+        }
+
+        fun nextOccurrence(today: LocalDate, base: LocalDate, yearly: Boolean): LocalDate? {
+            if (!yearly) return base.takeIf { !it.isBefore(today) }
+            val md = MonthDay.from(base)
+            val thisYear = md.atYear(today.year)
+            return if (thisYear.isBefore(today)) md.atYear(today.year + 1) else thisYear
+        }
+
+        fun pluralYears(n: Int): String {
+            val m10 = n % 10
+            val m100 = n % 100
+            return when {
+                m100 in 11..14 -> "лет"
+                m10 == 1 -> "год"
+                m10 in 2..4 -> "года"
+                else -> "лет"
+            }
+        }
+
+        /** Баланс пары за период: > 0 — партнёр должен мне, < 0 — я должен партнёру. */
+        fun balance(expenses: List<Expense>, myUid: String?, partnerUid: String?): Double {
+            if (myUid == null) return 0.0
+            var b = 0.0
+            expenses.forEach { e ->
+                val otherShare = e.amount * (1.0 - e.splitRatio.coerceIn(0.0, 1.0))
+                when (e.paidByUid) {
+                    myUid -> b += otherShare
+                    partnerUid -> b -= otherShare
+                }
+            }
+            return b
+        }
+    }
+}

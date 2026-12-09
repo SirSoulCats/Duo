@@ -33,6 +33,8 @@ data class MainUiState(
     val me: Member? = null,
     val family: Family? = null,
     val partner: Member? = null,
+    /** Прозвище, которое мне дал партнёр (лежит в моём документе `families/{id}/members/{uid}`). */
+    val myNickname: String = "",
     val newDeviceDialog: DeviceRegistration? = null,
     val celebrate: Boolean = false,
 )
@@ -94,9 +96,10 @@ class MainViewModel @Inject constructor(
             else -> Gate.HOME
         }
         val partner = memberList.firstOrNull { it.uid != uid }
+        val myNickname = memberList.firstOrNull { it.uid == uid }?.customNicknameByPartner.orEmpty()
         val celebrate = gate == Gate.HOME && fam != null && fam.isComplete &&
             celebrated != fam.id && dismissed != fam.id
-        MainUiState(gate = gate, me = member, family = fam, partner = partner, newDeviceDialog = dialog, celebrate = celebrate)
+        MainUiState(gate = gate, me = member, family = fam, partner = partner, myNickname = myNickname, newDeviceDialog = dialog, celebrate = celebrate)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState())
 
     init {
@@ -137,10 +140,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { localState.markCelebrated(id) }
     }
 
+    /** Запоминаем желаемую иконку; реальная смена произойдёт в фоне (см. [AppIconManager]). */
     fun syncAppIcon(systemDark: Boolean) {
         val s = settings.value ?: return
-        viewModelScope.launch { runCatching { iconManager.sync(s, systemDark) } }
+        runCatching { iconManager.sync(s, systemDark) }
     }
+
+    /** Приложение ушло в фон — безопасно переключить alias иконки. */
+    fun applyPendingIcon() = iconManager.applyPendingIfAny()
 
     fun onDeepLink(raw: String?) {
         InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it }

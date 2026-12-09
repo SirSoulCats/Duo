@@ -32,6 +32,7 @@ class LocalStatePreferences @Inject constructor(
         val CELEBRATED_FAMILY_ID = stringPreferencesKey("celebrated_family_id")
         val NEW_DEVICE_DIALOG_SHOWN_FOR_UID = stringPreferencesKey("new_device_dialog_uid")
         val ONBOARDING_INTRO_SEEN = booleanPreferencesKey("onboarding_intro_seen")
+        val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -63,6 +64,12 @@ class LocalStatePreferences @Inject constructor(
 
     suspend fun markNewDeviceDialogShown(uid: String) {
         context.deviceDataStore.edit { it[Keys.NEW_DEVICE_DIALOG_SHOWN_FOR_UID] = uid }
+    }
+
+    /** Хэш последнего содержимого буфера, которое уже предлагали сохранить (чтобы не предлагать повторно). */
+    suspend fun lastClipboardHash(): String? = context.deviceDataStore.data.map { it[Keys.LAST_CLIPBOARD_HASH] }.first()
+    suspend fun markClipboardHandled(hash: String) {
+        context.deviceDataStore.edit { it[Keys.LAST_CLIPBOARD_HASH] = hash }
     }
 
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }
