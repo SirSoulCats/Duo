@@ -1,0 +1,53 @@
+package app.duo.home.core.theme
+
+import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SchemeGeneratorTest {
+
+    @Test
+    fun `hsl round trip keeps hue`() {
+        val seed = Color(0xFFC58B5B)
+        val (h, s, l) = SchemeGenerator.colorToHsl(seed)
+        val back = SchemeGenerator.hslToColor(h, s, l)
+        assertEquals(seed.red, back.red, 0.01f)
+        assertEquals(seed.green, back.green, 0.01f)
+        assertEquals(seed.blue, back.blue, 0.01f)
+    }
+
+    @Test
+    fun `tones get lighter`() {
+        val palette = SchemeGenerator.TonalPalette(hue = 30f, saturation = 0.5f)
+        val t10 = palette.tone(10)
+        val t50 = palette.tone(50)
+        val t90 = palette.tone(90)
+        assertTrue(t10.luminance() < t50.luminance())
+        assertTrue(t50.luminance() < t90.luminance())
+    }
+
+    @Test
+    fun `light and dark schemes differ in surfaces`() {
+        val light = SchemeGenerator.fromSeed(Color(0xFF6B8F71), dark = false, amoled = false)
+        val dark = SchemeGenerator.fromSeed(Color(0xFF6B8F71), dark = true, amoled = false)
+        assertTrue(light.background.luminance() > 0.8f)
+        assertTrue(dark.background.luminance() < 0.1f)
+    }
+
+    @Test
+    fun `amoled uses pure black background`() {
+        val amoled = SchemeGenerator.fromSeed(Color(0xFF8B7BB8), dark = true, amoled = true)
+        assertEquals(Color.Black, amoled.background)
+        assertEquals(Color.Black, amoled.surface)
+    }
+
+    @Test
+    fun `nothing scheme is black with red tertiary`() {
+        val nothing = SchemeGenerator.nothing(dark = true)
+        assertEquals(Color.Black, nothing.background)
+        assertEquals(Color(0xFFFF0000), nothing.tertiary)
+    }
+
+    private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+}

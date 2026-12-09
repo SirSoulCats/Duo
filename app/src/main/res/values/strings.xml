@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name задаётся через resValue в build.gradle.kts (Duo / Duo Debug) -->
+    <string name="notification_channel_general">Общие уведомления Duo</string>
+    <string name="deep_link_host" translatable="false">join</string>
+</resources>

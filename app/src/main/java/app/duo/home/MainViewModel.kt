@@ -1,0 +1,152 @@
+package app.duo.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.icon.AppIconManager
+import app.duo.home.core.theme.AppearanceSettings
+import app.duo.home.core.util.InviteCodes
+import app.duo.home.data.model.Family
+import app.duo.home.data.model.Member
+import app.duo.home.data.preferences.AppearancePreferences
+import app.duo.home.data.preferences.LocalStatePreferences
+import app.duo.home.domain.repository.AuthRepository
+import app.duo.home.domain.repository.DeviceRegistration
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.UserRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** Куда «впускать» пользователя: экраны-ворота определяются данными, а не императивной навигацией. */
+enum class Gate { LOADING, AUTH, PROFILE_SETUP, PAIRING, HOME }
+
+data class MainUiState(
+    val gate: Gate = Gate.LOADING,
+    val me: Member? = null,
+    val family: Family? = null,
+    val partner: Member? = null,
+    val newDeviceDialog: DeviceRegistration? = null,
+    val celebrate: Boolean = false,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    private val appearance: AppearancePreferences,
+    private val auth: AuthRepository,
+    private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val localState: LocalStatePreferences,
+    private val iconManager: AppIconManager,
+) : ViewModel() {
+
+    val settings: StateFlow<AppearanceSettings?> = appearance.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** uid, для которого завершилась регистрация устройства (профиль гарантированно загружен). */
+    private val bootstrappedUid = MutableStateFlow<String?>(null)
+    private val newDeviceDialog = MutableStateFlow<DeviceRegistration?>(null)
+    private val celebrationDismissed = MutableStateFlow<String?>(null)
+
+    /** Payload из QR/deep-link `duo://join`, пришедший до входа. */
+    val pendingJoin = MutableStateFlow<InviteCodes.JoinPayload?>(null)
+
+    private val me: StateFlow<Member?> = userRepository.observeMe()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val family = me.flatMapLatest { m ->
+        val id = m?.familyId
+        if (id.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(id)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val members = me.flatMapLatest { m ->
+        val id = m?.familyId
+        if (id.isNullOrBlank()) flowOf(emptyList()) else familyRepository.observeMembers(id)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val uiState: StateFlow<MainUiState> = combine<Any?, MainUiState>(
+        auth.authState(), bootstrappedUid, me, family, members,
+        newDeviceDialog, localState.celebratedFamilyId, celebrationDismissed,
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val uid = values[0] as String?
+        val booted = values[1] as String?
+        val member = values[2] as Member?
+        val fam = values[3] as Family?
+        val memberList = values[4] as List<Member>
+        val dialog = values[5] as DeviceRegistration?
+        val celebrated = values[6] as String?
+        val dismissed = values[7] as String?
+
+        val gate = when {
+            uid == null -> Gate.AUTH
+            booted != uid -> Gate.LOADING
+            member == null || !member.isProfileComplete -> Gate.PROFILE_SETUP
+            !member.hasFamily -> Gate.PAIRING
+            else -> Gate.HOME
+        }
+        val partner = memberList.firstOrNull { it.uid != uid }
+        val celebrate = gate == Gate.HOME && fam != null && fam.isComplete &&
+            celebrated != fam.id && dismissed != fam.id
+        MainUiState(gate = gate, me = member, family = fam, partner = partner, newDeviceDialog = dialog, celebrate = celebrate)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState())
+
+    init {
+        viewModelScope.launch {
+            auth.authState().collect { uid ->
+                if (uid == null) {
+                    bootstrappedUid.value = null
+                    newDeviceDialog.value = null
+                } else {
+                    bootstrap(uid)
+                }
+            }
+        }
+    }
+
+    private suspend fun bootstrap(uid: String) {
+        val registration = userRepository.registerCurrentDevice().getOrNull()
+        bootstrappedUid.value = uid
+        if (registration != null && registration.isNewDevice) {
+            val key = "$uid:${registration.device.deviceId}"
+            if (localState.newDeviceDialogShownFor() != key) newDeviceDialog.value = registration
+        }
+    }
+
+    /** Ответ на диалог «Сделать этот смартфон основным?» */
+    fun onNewDeviceChoice(makePrimary: Boolean) {
+        val reg = newDeviceDialog.value ?: return
+        viewModelScope.launch {
+            if (makePrimary) userRepository.setPrimaryDevice(reg.device.deviceId)
+            localState.markNewDeviceDialogShown("${reg.member.uid}:${reg.device.deviceId}")
+            newDeviceDialog.value = null
+        }
+    }
+
+    fun onCelebrationFinished() {
+        val id = family.value?.id ?: return
+        celebrationDismissed.value = id
+        viewModelScope.launch { localState.markCelebrated(id) }
+    }
+
+    fun syncAppIcon(systemDark: Boolean) {
+        val s = settings.value ?: return
+        viewModelScope.launch { runCatching { iconManager.sync(s, systemDark) } }
+    }
+
+    fun onDeepLink(raw: String?) {
+        InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it }
+    }
+
+    fun consumePendingJoin() {
+        pendingJoin.value = null
+    }
+}

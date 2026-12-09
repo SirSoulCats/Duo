@@ -1,0 +1,79 @@
+package app.duo.home.data.model
+
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
+
+/**
+ * Документ `families/{familyId}`.
+ * Хранит общую информацию о «доме» пары. Участники лежат в подколлекции `members`.
+ */
+data class Family(
+    @DocumentId val id: String = "",
+    val familyName: String = "",
+    /** ISO-дата (yyyy-MM-dd) начала отношений. */
+    val relationshipStartDate: String? = null,
+    val inviteCode: String = "",
+    val createdAt: Long = 0L,
+    val createdByUid: String = "",
+    val memberUids: List<String> = emptyList(),
+    val memberCount: Int = 0,
+) {
+    @get:Exclude
+    val isComplete: Boolean get() = memberCount >= 2
+}
+
+/** Одно устройство пользователя (у парня их несколько под одним аккаунтом). */
+data class DeviceInfo(
+    val deviceId: String = "",
+    val name: String = "",
+    val fcmToken: String = "",
+    /** Только с этого устройства уходят заряд батареи и ETA «Еду домой». */
+    val isPrimaryForStatus: Boolean = false,
+    val lastActiveAt: Long = 0L,
+)
+
+/**
+ * Профиль участника. Источник правды — `users/{uid}` (нужен ещё до появления семьи),
+ * зеркало — `families/{familyId}/members/{uid}` (для чтения партнёром и правил безопасности).
+ */
+data class Member(
+    @DocumentId val uid: String = "",
+    val displayName: String = "",
+    /** Как партнёр будет видеть меня в уведомлениях: «Любимый», «Солнышко». */
+    val affectionateTitle: String = "",
+    /** Прозвище, которое партнёр задал мне со своей стороны. */
+    val customNicknameByPartner: String = "",
+    val avatarBase64Webp: String = "",
+    val avatarColorHex: String = "#C9825B",
+    /** ISO-дата (yyyy-MM-dd). */
+    val birthDate: String? = null,
+    val activeStatusDeviceId: String = "",
+    val devices: List<DeviceInfo> = emptyList(),
+    val familyId: String = "",
+    val email: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    @get:Exclude
+    val isProfileComplete: Boolean get() = displayName.isNotBlank()
+
+    @get:Exclude
+    val hasFamily: Boolean get() = familyId.isNotBlank()
+
+    @get:Exclude
+    val primaryDevice: DeviceInfo?
+        get() = devices.firstOrNull { it.deviceId == activeStatusDeviceId && activeStatusDeviceId.isNotBlank() }
+            ?: devices.firstOrNull { it.isPrimaryForStatus }
+            ?: devices.maxByOrNull { it.lastActiveAt }
+}
+
+/** `families/{familyId}/statuses/{userId}` — быстрый статус заботы. */
+data class PartnerStatus(
+    @DocumentId val uid: String = "",
+    val statusText: String = "",
+    val emoji: String = "",
+    val etaMinutes: Int? = null,
+    val batteryLevel: Int? = null,
+    val sourceDeviceName: String = "",
+    val updatedAt: Long = 0L,
+)

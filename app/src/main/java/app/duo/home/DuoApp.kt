@@ -1,0 +1,66 @@
+package app.duo.home
+
+import android.app.Application
+import android.content.res.Configuration
+import android.os.Build
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration as WorkConfiguration
+import app.duo.home.core.icon.AppIconManager
+import app.duo.home.core.theme.CozyPalette
+import app.duo.home.core.theme.ThemeMode
+import app.duo.home.data.preferences.AppearancePreferences
+import app.duo.home.notifications.DuoNotificationChannels
+import app.duo.home.sync.DeviceHeartbeatWorker
+import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltAndroidApp
+class DuoApp : Application(), WorkConfiguration.Provider {
+
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var appearance: AppearancePreferences
+    @Inject lateinit var iconManager: AppIconManager
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override val workManagerConfiguration: WorkConfiguration
+        get() = WorkConfiguration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun onCreate() {
+        super.onCreate()
+        DuoNotificationChannels.ensureCreated(this)
+        appScope.launch { initAppearanceOnFirstLaunch() }
+        DeviceHeartbeatWorker.schedule(this)
+    }
+
+    /**
+     * Первый запуск: на Nothing Phone включаем стиль Nothing OS, на остальных — уютный Material 3.
+     * Затем синхронизируем иконку рабочего стола с темой.
+     */
+    private suspend fun initAppearanceOnFirstLaunch() {
+        val current = appearance.current()
+        if (!current.initialized) {
+            val nothing = isNothingDevice()
+            appearance.update {
+                it.copy(
+                    nothingMode = nothing,
+                    themeMode = if (nothing) ThemeMode.DARK else ThemeMode.SYSTEM,
+                    dynamicColor = !nothing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    palette = if (nothing) CozyPalette.NOTHING_RED_MONO else CozyPalette.WARM_LATTE,
+                    initialized = true,
+                )
+            }
+        }
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        runCatching { iconManager.sync(appearance.current(), systemDark) }
+    }
+
+    companion object {
+        fun isNothingDevice(): Boolean =
+            Build.MANUFACTURER.equals("Nothing", ignoreCase = true) || Build.BRAND.equals("Nothing", ignoreCase = true)
+    }
+}
