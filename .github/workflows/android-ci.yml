@@ -70,6 +70,16 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            build.log
+            build-apk.log
+          if-no-files-found: ignore
+
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
