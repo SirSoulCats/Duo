@@ -47,10 +47,10 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
 
         setContent {
-            val prefs by preferencesRepository.preferences.collectAsStateWithLifecycle(
+            val prefsState = preferencesRepository.preferences.collectAsStateWithLifecycle(
                 initialValue = DuoPreferences()
             )
-            val current = prefs
+            val current = prefsState.value
 
             val authViewModel: AuthViewModel = hiltViewModel()
             val authState by authViewModel.uiState.collectAsStateWithLifecycle()

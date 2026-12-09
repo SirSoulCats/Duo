@@ -328,7 +328,7 @@ private fun CustomColorRow(
     val swatches = listOf(
         0xFF7A5C3E, 0xFF4F7A56, 0xFF6C5B8F, 0xFF3D6E9E,
         0xFFA85A62, 0xFFB07C2E, 0xFF2E7D74, 0xFF555555
-    )
+    ).map { it.toInt() }
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
