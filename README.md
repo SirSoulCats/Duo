@@ -10,6 +10,10 @@
 
 > Package: `app.duo.home` · minSdk 26 · targetSdk 35 · Kotlin 2.x · Jetpack Compose + Material 3 · Firebase (бесплатный Spark) · 0 ₽ на сторонние сервисы.
 
+## 📲 Скачать тестовую сборку
+
+Актуальный APK всегда здесь: **[Releases → test-latest](https://github.com/SirSoulCats/Duo/releases/tag/test-latest)** → `Duo-debug-latest.apk`. Пересобирается автоматически после каждого изменения. Настройка Firebase для первого запуска — в [`docs/SETUP.md`](docs/SETUP.md).
+
 ## Что это
 
 Duo — семейное приложение ровно для **двух** человек под одной крышей. Оно не публикуется в Google Play: APK собирается GitHub Actions и выкладывается в **GitHub Releases**. Данные живут в Cloud Firestore (offline-first), картинки — сжатый WebP прямо в документах, пуши — FCM. Никакого платного бэкенда.

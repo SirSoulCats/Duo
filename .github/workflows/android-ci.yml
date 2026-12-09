@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -39,11 +39,21 @@ jobs:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
-            echo "Используем google-services.json из секрета"
+            # Секрет может быть либо «сырым» JSON (скопирован из файла), либо base64.
+            case "$GOOGLE_SERVICES_JSON_BASE64" in
+              \{*) printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" > app/google-services.json ;;
+              *)   echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json ;;
+            esac
+            python3 -c "import json,sys; d=json.load(open('app/google-services.json')); pk=[c['client_info']['android_client_info']['package_name'] for c in d['client']]; print('Пакеты в google-services.json:', pk); sys.exit(0 if 'app.duo.home.debug' in pk else 1)" \
+              || echo "::warning::В google-services.json нет приложения с пакетом app.duo.home.debug — добавьте его в Firebase Console, иначе тестовая сборка не запустится"
+            echo "FIREBASE_READY=true" >> "$GITHUB_ENV"
+          elif [ -f app/google-services.json ]; then
+            echo "Используем app/google-services.json из репозитория"
+            echo "FIREBASE_READY=true" >> "$GITHUB_ENV"
           else
+            echo "FIREBASE_READY=false" >> "$GITHUB_ENV"
             cp ci/google-services.placeholder.json app/google-services.json
-            echo "::warning::Секрет GOOGLE_SERVICES_JSON_BASE64 не задан — собран APK с заглушкой Firebase (вход не заработает)"
+            echo "::warning::Нет ни секрета GOOGLE_SERVICES_JSON_BASE64, ни app/google-services.json — собран APK с заглушкой Firebase (вход не заработает)"
           fi
 
       - name: Unit tests
@@ -77,6 +87,42 @@ jobs:
           name: duo-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+
+      # Каждый push в ветку → свежая тестовая сборка в GitHub Releases (пре-релиз «test-latest»).
+      # Ссылка постоянная: https://github.com/${{ github.repository }}/releases/tag/test-latest
+      - name: Publish test build to GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          SRC=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
+          SHORT=${GITHUB_SHA::7}
+          mkdir -p out
+          cp "$SRC" "out/Duo-${VERSION}-debug-${SHORT}.apk"
+          cp "$SRC" "out/Duo-debug-latest.apk"
+          {
+            echo "## Тестовая сборка Duo"
+            echo
+            echo "- Версия: **${VERSION}-debug**, коммит \`${SHORT}\`, ветка \`${GITHUB_REF_NAME}\`"
+            echo "- Собрано: $(date -u +'%Y-%m-%d %H:%M UTC')"
+            echo "- Последний коммит: $(git log -1 --pretty=%s)"
+            echo
+            if [ "$FIREBASE_READY" = "true" ]; then
+              echo "✅ Firebase подключён (проект duohome)."
+            else
+              echo "⚠️ Firebase **не подключён**: секрет \`GOOGLE_SERVICES_JSON_BASE64\` не задан, вход и синхронизация работать не будут. См. \`docs/SETUP.md\`."
+            fi
+            echo
+            echo "### Как установить"
+            echo "1. Скачайте **Duo-debug-latest.apk** на телефон (нужно быть залогиненным в GitHub, репозиторий приватный)."
+            echo "2. Откройте файл → разрешите установку из этого источника → «Установить»."
+            echo "3. Новые сборки ставятся поверх старых, данные сохраняются."
+          } > notes.md
+          gh release delete test-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create test-latest out/*.apk \
+            --title "Тестовая сборка (${VERSION}-debug, ${SHORT})" \
+            --notes-file notes.md --prerelease --target "$GITHUB_SHA"
 
       - name: Upload test reports
         if: always()
