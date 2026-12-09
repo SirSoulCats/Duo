@@ -1,6 +1,7 @@
 package app.duo.home.data.model
 
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 
 // ---------------------------------------------------------------------------
 // Схема данных на все фазы. Модели объявлены заранее, чтобы структура Firestore
@@ -14,10 +15,17 @@ data class Subtask(val title: String = "", val done: Boolean = false)
 data class Task(
     @DocumentId val id: String = "",
     val title: String = "",
+    val notes: String = "",
+    /** uid исполнителя; пустая строка — «вместе». */
     val assigneeUid: String = "",
+    /** Срок: полночь дня в локальной зоне (epoch millis). null — без срока. */
     val dueDate: Long? = null,
-    /** Правило повтора: none / daily / weekly / monthly / rotate (чья очередь). */
+    /** Время в пределах дня «HH:mm» (необязательно). */
+    val dueTime: String = "",
+    /** Период повтора: none / daily / weekly / monthly. */
     val repeatRule: String = "none",
+    /** «Чья очередь»: при закрытии следующая копия достаётся другому партнёру. */
+    val rotate: Boolean = false,
     /** 0 — нет, 1 — низкий, 2 — средний, 3 — высокий. */
     val priority: Int = 0,
     val tags: List<String> = emptyList(),
@@ -25,9 +33,19 @@ data class Task(
     val done: Boolean = false,
     val doneByUid: String = "",
     val doneAt: Long? = null,
+    /** «Подпихнуть»: когда и кто напомнил исполнителю. */
+    val nudgedAt: Long? = null,
+    val nudgedByUid: String = "",
     val createdByUid: String = "",
     val createdAt: Long = 0L,
-)
+    val updatedAt: Long = 0L,
+) {
+    @get:Exclude
+    val isRepeating: Boolean get() = repeatRule != "none" && repeatRule.isNotBlank()
+
+    @get:Exclude
+    val subtasksDone: Int get() = subtasks.count { it.done }
+}
 
 /** `shoppingItems/{itemId}` */
 data class ShoppingItem(

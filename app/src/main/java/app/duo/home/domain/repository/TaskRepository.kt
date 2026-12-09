@@ -1,0 +1,25 @@
+package app.duo.home.domain.repository
+
+import app.duo.home.data.model.Task
+import kotlinx.coroutines.flow.Flow
+
+/** Задачи дома (Фаза 2). */
+interface TaskRepository {
+    /** Все открытые задачи + выполненные за последние [doneWithinDays] дней. */
+    fun observeTasks(familyId: String, doneWithinDays: Int = 14): Flow<List<Task>>
+
+    suspend fun add(familyId: String, task: Task): Result<Task>
+    suspend fun update(familyId: String, task: Task): Result<Unit>
+    suspend fun delete(familyId: String, taskId: String): Result<Unit>
+
+    /**
+     * Закрыть/открыть задачу. При закрытии повторяющейся задачи создаётся следующая копия
+     * (с учётом «чья очередь»); результат — созданная копия, если была.
+     */
+    suspend fun setDone(familyId: String, task: Task, done: Boolean, byUid: String, memberUids: List<String>): Result<Task?>
+
+    suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean): Result<Unit>
+
+    /** «Подпихнуть» исполнителя. */
+    suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Unit>
+}

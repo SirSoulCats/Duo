@@ -1,0 +1,144 @@
+package app.duo.home.ui.tasks
+
+import app.duo.home.data.model.Subtask
+import app.duo.home.data.model.Task
+import app.duo.home.data.repository.TaskRepositoryImpl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class TasksLogicTest {
+
+    private val today = LocalDate.of(2026, 12, 9) // среда
+    private val me = "uid-me"
+    private val partner = "uid-partner"
+    private val members = listOf(me, partner)
+
+    private fun millis(d: LocalDate): Long = d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun date(t: Task): LocalDate? = t.dueDate?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+
+    // ---------- nextOccurrence ----------
+
+    @Test
+    fun `daily repeat moves due by one day and keeps assignee without rotation`() {
+        val t = Task(id = "1", title = "Полить цветы", assigneeUid = me, repeatRule = "daily", dueDate = millis(today))
+        val next = TaskRepositoryImpl.nextOccurrence(t, members, today)
+        assertEquals(today.plusDays(1), date(next))
+        assertEquals(me, next.assigneeUid)
+        assertEquals("", next.id)
+        assertFalse(next.done)
+    }
+
+    @Test
+    fun `rotation hands the next occurrence to the other partner`() {
+        val t = Task(id = "1", title = "Мусор", assigneeUid = me, repeatRule = "weekly", rotate = true, dueDate = millis(today))
+        val next = TaskRepositoryImpl.nextOccurrence(t, members, today)
+        assertEquals(partner, next.assigneeUid)
+        assertEquals(today.plusWeeks(1), date(next))
+        // и обратно
+        val afterNext = TaskRepositoryImpl.nextOccurrence(next.copy(id = "2"), members, today)
+        assertEquals(me, afterNext.assigneeUid)
+    }
+
+    @Test
+    fun `rotation is ignored for together tasks and single member`() {
+        val together = Task(id = "1", assigneeUid = "", repeatRule = "daily", rotate = true, dueDate = millis(today))
+        assertEquals("", TaskRepositoryImpl.nextOccurrence(together, members, today).assigneeUid)
+
+        val solo = Task(id = "2", assigneeUid = me, repeatRule = "daily", rotate = true, dueDate = millis(today))
+        assertEquals(me, TaskRepositoryImpl.nextOccurrence(solo, listOf(me), today).assigneeUid)
+    }
+
+    @Test
+    fun `overdue repeat re-bases from today instead of catching up`() {
+        val t = Task(id = "1", assigneeUid = me, repeatRule = "daily", dueDate = millis(today.minusDays(10)))
+        assertEquals(today.plusDays(1), date(TaskRepositoryImpl.nextOccurrence(t, members, today)))
+
+        val w = t.copy(repeatRule = "weekly", dueDate = millis(today.minusDays(20)))
+        assertEquals(today.plusWeeks(1), date(TaskRepositoryImpl.nextOccurrence(w, members, today)))
+    }
+
+    @Test
+    fun `monthly repeat without due date starts from today and resets subtasks and nudges`() {
+        val t = Task(
+            id = "1", assigneeUid = me, repeatRule = "monthly", dueDate = null,
+            subtasks = listOf(Subtask("а", true), Subtask("б", false)),
+            nudgedAt = 123L, nudgedByUid = partner, doneByUid = me, doneAt = 5L,
+        )
+        val next = TaskRepositoryImpl.nextOccurrence(t, members, today)
+        assertEquals(today.plusMonths(1), date(next))
+        assertTrue(next.subtasks.none { it.done })
+        assertEquals(2, next.subtasks.size)
+        assertNull(next.nudgedAt)
+        assertEquals("", next.nudgedByUid)
+        assertNull(next.doneAt)
+    }
+
+    // ---------- filters ----------
+
+    @Test
+    fun `filters match by assignee, date and done state`() {
+        val mine = Task(assigneeUid = me, dueDate = millis(today))
+        val theirs = Task(assigneeUid = partner, dueDate = millis(today.minusDays(1)))
+        val together = Task(assigneeUid = "", dueDate = millis(today.plusDays(3)))
+        val done = Task(assigneeUid = me, done = true, doneAt = 1L)
+
+        fun m(t: Task, f: TaskFilter) = TasksViewModel.matches(t, f, me, partner, today)
+
+        assertTrue(m(mine, TaskFilter.ALL)); assertFalse(m(done, TaskFilter.ALL))
+        assertTrue(m(mine, TaskFilter.MINE)); assertFalse(m(theirs, TaskFilter.MINE))
+        assertTrue(m(theirs, TaskFilter.PARTNER)); assertFalse(m(together, TaskFilter.PARTNER))
+        assertTrue(m(together, TaskFilter.TOGETHER))
+        assertTrue(m(mine, TaskFilter.TODAY)); assertTrue(m(theirs, TaskFilter.TODAY)); assertFalse(m(together, TaskFilter.TODAY))
+        assertTrue(m(theirs, TaskFilter.OVERDUE)); assertFalse(m(mine, TaskFilter.OVERDUE))
+        assertTrue(m(done, TaskFilter.DONE)); assertFalse(m(mine, TaskFilter.DONE))
+    }
+
+    @Test
+    fun `partner filter is empty when there is no partner`() {
+        val t = Task(assigneeUid = partner)
+        assertFalse(TasksViewModel.matches(t, TaskFilter.PARTNER, me, null, today))
+    }
+
+    // ---------- sections ----------
+
+    @Test
+    fun `open sections are grouped and ordered by urgency`() {
+        val list = listOf(
+            Task(title = "later", dueDate = millis(today.plusDays(30)), createdAt = 1),
+            Task(title = "none", createdAt = 2),
+            Task(title = "today-low", dueDate = millis(today), priority = 1, createdAt = 3),
+            Task(title = "today-high", dueDate = millis(today), priority = 3, createdAt = 4),
+            Task(title = "overdue", dueDate = millis(today.minusDays(2)), createdAt = 5),
+            Task(title = "tomorrow", dueDate = millis(today.plusDays(1)), createdAt = 6),
+            Task(title = "week", dueDate = millis(today.plusDays(4)), createdAt = 7), // воскресенье 13.12
+        )
+        val sections = TasksViewModel.openSections(list, today)
+        assertEquals(listOf("Просрочено", "Сегодня", "Завтра", "На этой неделе", "Позже", "Без срока"), sections.map { it.title })
+        // внутри «Сегодня» — сначала высокий приоритет
+        assertEquals(listOf("today-high", "today-low"), sections[1].tasks.map { it.title })
+        assertEquals(listOf("week"), sections[3].tasks.map { it.title })
+    }
+
+    @Test
+    fun `done sections split today, yesterday and earlier`() {
+        val list = listOf(
+            Task(title = "old", done = true, doneAt = millis(today.minusDays(5)) + 1000),
+            Task(title = "t", done = true, doneAt = millis(today) + 1000),
+            Task(title = "y", done = true, doneAt = millis(today.minusDays(1)) + 1000),
+        )
+        val sections = TasksViewModel.doneSections(list, today)
+        assertEquals(listOf("Сегодня", "Вчера", "Ранее"), sections.map { it.title })
+    }
+
+    @Test
+    fun `task helpers`() {
+        assertTrue(Task(repeatRule = "weekly").isRepeating)
+        assertFalse(Task(repeatRule = "none").isRepeating)
+        assertEquals(1, Task(subtasks = listOf(Subtask("a", true), Subtask("b"))).subtasksDone)
+    }
+}

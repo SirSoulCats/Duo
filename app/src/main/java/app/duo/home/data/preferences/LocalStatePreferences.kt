@@ -33,6 +33,8 @@ class LocalStatePreferences @Inject constructor(
         val NEW_DEVICE_DIALOG_SHOWN_FOR_UID = stringPreferencesKey("new_device_dialog_uid")
         val ONBOARDING_INTRO_SEEN = booleanPreferencesKey("onboarding_intro_seen")
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
+        val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
+        val LAST_NUDGE_SEEN = stringPreferencesKey("last_nudge_seen")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -70,6 +72,18 @@ class LocalStatePreferences @Inject constructor(
     suspend fun lastClipboardHash(): String? = context.deviceDataStore.data.map { it[Keys.LAST_CLIPBOARD_HASH] }.first()
     suspend fun markClipboardHandled(hash: String) {
         context.deviceDataStore.edit { it[Keys.LAST_CLIPBOARD_HASH] = hash }
+    }
+
+    /** Записывать выполненные задачи в личный календарь (Фаза 2). Настройка на устройство. */
+    val calendarLogEnabled: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.CALENDAR_LOG] ?: false }
+    suspend fun setCalendarLogEnabled(enabled: Boolean) {
+        context.deviceDataStore.edit { it[Keys.CALENDAR_LOG] = enabled }
+    }
+
+    /** Последний показанный «подпих» (taskId:nudgedAt), чтобы не уведомлять повторно. */
+    suspend fun lastNudgeSeen(): String? = context.deviceDataStore.data.map { it[Keys.LAST_NUDGE_SEEN] }.first()
+    suspend fun markNudgeSeen(key: String) {
+        context.deviceDataStore.edit { it[Keys.LAST_NUDGE_SEEN] = key }
     }
 
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }
