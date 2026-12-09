@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration as WorkConfiguration
 import app.duo.home.core.theme.CozyPalette
+import app.duo.home.core.util.CrashReporter
 import app.duo.home.core.theme.ThemeMode
 import app.duo.home.data.preferences.AppearancePreferences
 import app.duo.home.notifications.DuoNotificationChannels
@@ -29,6 +30,7 @@ class DuoApp : Application(), WorkConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
         DuoNotificationChannels.ensureCreated(this)
         appScope.launch { initAppearanceOnFirstLaunch() }
         DeviceHeartbeatWorker.schedule(this)

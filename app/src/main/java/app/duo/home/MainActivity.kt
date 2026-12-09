@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.ui.CrashReportDialog
 import app.duo.home.ui.navigation.DuoRoot
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
             DuoTheme(settings = current) {
                 DuoRoot(viewModel = viewModel)
+                CrashReportDialog()
             }
         }
     }
