@@ -8,12 +8,56 @@ enum class ThemeMode { LIGHT, DARK, SYSTEM }
 /** Режим выбора иконки на рабочем столе. */
 enum class IconMode { AUTO, MANUAL }
 
-/** 4 иконки приложения. [aliasName] — имя activity-alias в манифесте. */
-enum class DuoIcon(val aliasName: String, val title: String) {
-    LIGHT("DuoIconLight", "Светлая"),
-    DARK("DuoIconDark", "Тёмная"),
-    NOTHING("DuoIconNothing", "Nothing"),
-    COZY("DuoIconCozy", "Уютная"),
+/**
+ * Иконки приложения. [aliasName] — имя activity-alias в манифесте, [bgArgb] — фон adaptive-иконки,
+ * [figureKey] — ключ фигуры в [AnimalFigures] (для зверо-иконок).
+ */
+enum class DuoIcon(val aliasName: String, val title: String, val bgArgb: Long, val figureKey: String? = null) {
+    LIGHT("DuoIconLight", "Светлая", 0xFFFFF4E6),
+    DARK("DuoIconDark", "Тёмная", 0xFF1B1A24),
+    NOTHING("DuoIconNothing", "Nothing", 0xFF000000),
+    COZY("DuoIconCozy", "Уютная", 0xFFF6E3D3),
+    CATS("DuoIconCats", "Два котика", 0xFFF3E9EE, "cats"),
+    DUCKS("DuoIconDucks", "Уточки", 0xFFDDEFF7, "ducks"),
+    BEARS("DuoIconBears", "Мишки", 0xFFF3E4CF, "bears"),
+    FOXES("DuoIconFoxes", "Лисички", 0xFFFFF1E3, "foxes"),
+    PENGUINS("DuoIconPenguins", "Пингвины", 0xFFDCEAF5, "penguins"),
+    BUNNIES("DuoIconBunnies", "Зайчики", 0xFFEFE7F7, "bunnies"),
+    OTTERS("DuoIconOtters", "Выдры", 0xFFD7EEEA, "otters"),
+    WHALES("DuoIconWhales", "Киты", 0xFFDCE8F7, "whales"),
+    BIRDS("DuoIconBirds", "Птички", 0xFFEAF4FF, "birds"),
+    HEDGEHOGS("DuoIconHedgehogs", "Ёжики", 0xFFEDE8DA, "hedgehogs"),
+    COFFEE("DuoIconCoffee", "Кофе на двоих", 0xFFF3E5D7, "coffee"),
+    MOON("DuoIconMoon", "Лунная ночь", 0xFF1B1A24, "moon"),
+    ;
+
+    val isAnimal: Boolean get() = figureKey != null
+}
+
+/**
+ * «Зверо-темы»: палитра + фоновый узор с парой зверят + своя иконка + эмодзи для пустых состояний.
+ * Выбор зверо-темы переопределяет уютную палитру и Material You (но не стиль Nothing OS).
+ */
+enum class AnimalTheme(
+    val title: String,
+    val description: String,
+    val seed: Color,
+    val icon: DuoIcon,
+    val emoji: String,
+) {
+    CATS("Два котика", "пепельная роза и сливки", Color(0xFFA8788A), DuoIcon.CATS, "🐱"),
+    DUCKS("Уточки", "солнечный жёлтый и вода", Color(0xFFD9A021), DuoIcon.DUCKS, "🦆"),
+    BEARS("Мишки", "мёд и какао", Color(0xFFA0673F), DuoIcon.BEARS, "🐻"),
+    FOXES("Лисички", "рыжий и крем", Color(0xFFD9772F), DuoIcon.FOXES, "🦊"),
+    PENGUINS("Пингвины", "графит и лёд", Color(0xFF4F6D8A), DuoIcon.PENGUINS, "🐧"),
+    BUNNIES("Зайчики", "лаванда и мята", Color(0xFF9A86C9), DuoIcon.BUNNIES, "🐰"),
+    OTTERS("Выдры", "речная бирюза", Color(0xFF3F9A93), DuoIcon.OTTERS, "🦦"),
+    WHALES("Киты", "глубокий синий", Color(0xFF3F6FB5), DuoIcon.WHALES, "🐳"),
+    BIRDS("Птички", "небо и персик", Color(0xFF5E9FCB), DuoIcon.BIRDS, "🐦"),
+    HEDGEHOGS("Ёжики", "лесная зелень и яблоко", Color(0xFF6F8F57), DuoIcon.HEDGEHOGS, "🦔"),
+    ;
+
+    val figureKey: String get() = icon.figureKey ?: "cats"
 }
 
 /**
@@ -47,11 +91,16 @@ data class AppearanceSettings(
     val backgroundsEnabled: Boolean = true,
     /** Прозрачность фоновых иллюстраций, 0..20 (%). */
     val backgroundOpacityPercent: Int = 8,
+    /** Выбранная зверо-тема (null — обычная уютная палитра / Material You). */
+    val animalTheme: AnimalTheme? = null,
     /** Выставляется после первого запуска, когда определили производителя устройства. */
     val initialized: Boolean = false,
 ) {
     val seedColor: Color
-        get() = if (palette == CozyPalette.CUSTOM) Color(customSeedArgb) else palette.seed
+        get() = animalTheme?.seed ?: if (palette == CozyPalette.CUSTOM) Color(customSeedArgb) else palette.seed
+
+    /** Активна ли зверо-тема (в стиле Nothing OS она не применяется). */
+    val activeAnimalTheme: AnimalTheme? get() = if (nothingMode) null else animalTheme
 
     companion object {
         const val MAX_BACKGROUND_OPACITY = 20

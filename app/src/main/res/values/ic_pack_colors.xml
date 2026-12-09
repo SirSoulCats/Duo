@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Фоны adaptive-иконок пака (сгенерировано tools/gen_icons.py) -->
+<resources>
+    <color name="ic_cats_bg">#F3E9EE</color>
+    <color name="ic_ducks_bg">#DDEFF7</color>
+    <color name="ic_bears_bg">#F3E4CF</color>
+    <color name="ic_foxes_bg">#FFF1E3</color>
+    <color name="ic_penguins_bg">#DCEAF5</color>
+    <color name="ic_bunnies_bg">#EFE7F7</color>
+    <color name="ic_otters_bg">#D7EEEA</color>
+    <color name="ic_whales_bg">#DCE8F7</color>
+    <color name="ic_birds_bg">#EAF4FF</color>
+    <color name="ic_hedgehogs_bg">#EDE8DA</color>
+    <color name="ic_coffee_bg">#F3E5D7</color>
+    <color name="ic_moon_bg">#1B1A24</color>
+</resources>

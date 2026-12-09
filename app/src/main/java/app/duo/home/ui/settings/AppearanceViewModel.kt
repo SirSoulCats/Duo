@@ -3,6 +3,7 @@ package app.duo.home.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.theme.AnimalTheme
 import app.duo.home.core.theme.AppearanceSettings
 import app.duo.home.core.theme.CozyPalette
 import app.duo.home.core.theme.DuoIcon
@@ -31,7 +32,7 @@ class AppearanceViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
     fun setAmoled(enabled: Boolean) = update { it.copy(amoledBlack = enabled) }
-    fun setDynamicColor(enabled: Boolean) = update { it.copy(dynamicColor = enabled) }
+    fun setDynamicColor(enabled: Boolean) = update { it.copy(dynamicColor = enabled, animalTheme = if (enabled) null else it.animalTheme) }
 
     /** «Перейти на её дизайн»: включает Nothing OS Mode целиком (тема, шрифты, иконка, уведомления). */
     fun setNothingMode(enabled: Boolean) {
@@ -42,12 +43,21 @@ class AppearanceViewModel @Inject constructor(
     /** Выбор уютной палитры автоматически выключает Nothing-режим и Material You. */
     fun setPalette(palette: CozyPalette) {
         haptics.tap()
-        update { it.copy(palette = palette, nothingMode = false, dynamicColor = false) }
+        update { it.copy(palette = palette, nothingMode = false, dynamicColor = false, animalTheme = null) }
+    }
+
+    /** Зверо-тема: палитра + узор + иконка. null — вернуться к обычной палитре. */
+    fun setAnimalTheme(theme: AnimalTheme?) {
+        haptics.tap()
+        update {
+            if (theme == null) it.copy(animalTheme = null)
+            else it.copy(animalTheme = theme, nothingMode = false, dynamicColor = false)
+        }
     }
 
     fun setCustomSeed(argb: Int) {
         haptics.tap()
-        update { it.copy(palette = CozyPalette.CUSTOM, customSeedArgb = argb, nothingMode = false, dynamicColor = false) }
+        update { it.copy(palette = CozyPalette.CUSTOM, customSeedArgb = argb, nothingMode = false, dynamicColor = false, animalTheme = null) }
     }
 
     fun setIconMode(mode: IconMode) = update { it.copy(iconMode = mode) }

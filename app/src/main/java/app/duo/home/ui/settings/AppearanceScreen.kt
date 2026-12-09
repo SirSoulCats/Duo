@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +61,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
+import app.duo.home.core.theme.AnimalTheme
 import app.duo.home.core.theme.AppearanceSettings
 import app.duo.home.core.theme.CozyPalette
 import app.duo.home.core.theme.DuoIcon
@@ -133,6 +136,15 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                     )
                 }
 
+                SectionTitle("Зверо-темы")
+                Text(
+                    "Пара зверят на иконке и в фоновом узоре + своя палитра. Выбор зверо-темы заменяет уютную палитру.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                AnimalThemeRow(selected = s.activeAnimalTheme, onSelect = viewModel::setAnimalTheme)
+
                 SectionTitle("Уютная палитра")
                 if (s.nothingMode) {
                     Text(
@@ -162,7 +174,7 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                     ) { Text("Вручную") }
                 }
                 Text(
-                    text = if (s.iconMode == IconMode.AUTO) "Иконка подстраивается под тему: Светлая / Тёмная / Nothing. Системные тематические иконки Android 13+ тоже поддерживаются." else "Любая из четырёх — независимо от темы и телефона.",
+                    text = if (s.iconMode == IconMode.AUTO) "Иконка подстраивается под тему: Светлая / Тёмная / Nothing / зверо-тема. Системные тематические иконки Android 13+ тоже поддерживаются." else "Любая из ${DuoIcon.entries.size} — независимо от темы и телефона.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -207,7 +219,7 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
 @Composable
 private fun PaletteGrid(settings: AppearanceSettings, onSelect: (CozyPalette) -> Unit, onCustom: () -> Unit) {
     val presets = CozyPalette.entries.filter { it != CozyPalette.CUSTOM }
-    val selected = if (settings.nothingMode || settings.dynamicColor) null else settings.palette
+    val selected = if (settings.nothingMode || settings.dynamicColor || settings.animalTheme != null) null else settings.palette
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.chunked(2).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,47 +280,120 @@ private fun PaletteChip(
     }
 }
 
+/** Ресурс foreground для превью иконки в настройках. */
+@androidx.annotation.DrawableRes
+fun DuoIcon.foregroundRes(): Int = when (this) {
+    DuoIcon.LIGHT -> R.drawable.ic_fg_light
+    DuoIcon.DARK -> R.drawable.ic_fg_dark
+    DuoIcon.NOTHING -> R.drawable.ic_fg_nothing
+    DuoIcon.COZY -> R.drawable.ic_fg_cozy
+    DuoIcon.CATS -> R.drawable.ic_fg_cats
+    DuoIcon.DUCKS -> R.drawable.ic_fg_ducks
+    DuoIcon.BEARS -> R.drawable.ic_fg_bears
+    DuoIcon.FOXES -> R.drawable.ic_fg_foxes
+    DuoIcon.PENGUINS -> R.drawable.ic_fg_penguins
+    DuoIcon.BUNNIES -> R.drawable.ic_fg_bunnies
+    DuoIcon.OTTERS -> R.drawable.ic_fg_otters
+    DuoIcon.WHALES -> R.drawable.ic_fg_whales
+    DuoIcon.BIRDS -> R.drawable.ic_fg_birds
+    DuoIcon.HEDGEHOGS -> R.drawable.ic_fg_hedgehogs
+    DuoIcon.COFFEE -> R.drawable.ic_fg_coffee
+    DuoIcon.MOON -> R.drawable.ic_fg_moon
+}
+
+/** Превью adaptive-иконки: фон + foreground, видимая область ≈ 66/108. */
 @Composable
-private fun IconChooser(selected: DuoIcon?, onSelect: (DuoIcon) -> Unit) {
+fun AppIconPreview(icon: DuoIcon, size: androidx.compose.ui.unit.Dp, selected: Boolean, modifier: Modifier = Modifier) {
+    val corner = size * 0.28f
+    Box(
+        modifier
+            .size(size)
+            .clip(RoundedCornerShape(corner))
+            .background(Color(icon.bgArgb))
+            .border(
+                width = if (selected) 3.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(corner),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painter = painterResource(icon.foregroundRes()), contentDescription = icon.title, modifier = Modifier.size(size * 1.5f))
+    }
+}
+
+@Composable
+private fun AnimalThemeRow(selected: AnimalTheme?, onSelect: (AnimalTheme?) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        DuoIcon.entries.forEach { icon ->
-            val (fg, bg) = when (icon) {
-                DuoIcon.LIGHT -> R.drawable.ic_fg_light to Color(0xFFFFF4E6)
-                DuoIcon.DARK -> R.drawable.ic_fg_dark to Color(0xFF1B1A24)
-                DuoIcon.NOTHING -> R.drawable.ic_fg_nothing to Color.Black
-                DuoIcon.COZY -> R.drawable.ic_fg_cozy to Color(0xFFF6E3D3)
-            }
-            val isSelected = selected == icon
+        AnimalTheme.entries.forEach { theme ->
+            val isSelected = selected == theme
+            val light = remember(theme) { SchemeGenerator.fromSeed(theme.seed, dark = false, amoled = false) }
+            val shape = RoundedCornerShape(DuoTheme.style.cardCorner)
             Column(
                 Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { onSelect(icon) }
-                    .padding(6.dp),
+                    .width(124.dp)
+                    .clip(shape)
+                    .background(light.primaryContainer)
+                    .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = shape,
+                    )
+                    .clickable { onSelect(theme) }
+                    .padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(bg)
-                        .border(
-                            width = if (isSelected) 3.dp else 1.dp,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(18.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Adaptive-иконка: видимая область ≈ 66/108 от foreground, поэтому увеличиваем
-                    Image(painter = painterResource(fg), contentDescription = icon.title, modifier = Modifier.size(100.dp))
-                }
+                AppIconPreview(icon = theme.icon, size = 64.dp, selected = false)
+                Spacer(Modifier.height(8.dp))
+                Text(theme.title, style = MaterialTheme.typography.labelLarge, color = light.onPrimaryContainer, maxLines = 1)
+                Text(theme.description, style = MaterialTheme.typography.bodySmall, color = light.onPrimaryContainer.copy(alpha = 0.75f), maxLines = 2, minLines = 2)
                 Spacer(Modifier.height(6.dp))
-                Text(icon.title, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(light.primary, light.secondary, light.tertiary).forEach { c ->
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(c))
+                    }
+                }
+            }
+        }
+    }
+    if (selected != null) {
+        FilledTonalButton(onClick = { onSelect(null) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text("Без зверят — обычная палитра")
+        }
+    }
+}
+
+@Composable
+private fun IconChooser(selected: DuoIcon?, onSelect: (DuoIcon) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DuoIcon.entries.chunked(4).forEach { rowIcons ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowIcons.forEach { icon ->
+                    val isSelected = selected == icon
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelect(icon) }
+                            .padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AppIconPreview(icon = icon, size = 60.dp, selected = isSelected)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            icon.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(4 - rowIcons.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
+import app.duo.home.core.theme.AnimalFigures
+import app.duo.home.core.theme.FigureRole
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,7 +45,15 @@ fun DuoScreenContainer(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        if (style.backgroundAlpha > 0.001f) {
+        if (style.backgroundAlpha > 0.001f && style.animalTheme != null) {
+            AnimalBackground(
+                figureKey = style.animalTheme.figureKey,
+                alpha = style.backgroundAlpha,
+                tint = tint,
+                surface = MaterialTheme.colorScheme.background,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (style.backgroundAlpha > 0.001f) {
             CozyBackground(
                 kind = kind,
                 alpha = style.backgroundAlpha,
@@ -299,5 +312,90 @@ private fun DrawScope.drawSoftLines(color: Color, sw: Float) {
             cubicTo(w * 0.3f, yBase - h * 0.1f, w * 0.6f, yBase + h * 0.1f, w * 1.1f, yBase)
         }
         drawPath(path, color, style = Stroke(width = sw))
+    }
+}
+
+// ---- Зверо-темы: пара зверят, рассыпанная по экрану --------------------------
+
+private class ParsedFigure(val path: Path, val role: FigureRole)
+
+/** Разбираем pathData один раз на фигуру (кэш на процесс). */
+private val figureCache = HashMap<String, List<ParsedFigure>>()
+
+private fun parsedFigure(key: String): List<ParsedFigure> = figureCache.getOrPut(key) {
+    (AnimalFigures.byKey(key) ?: AnimalFigures.CATS).map { shape ->
+        val path = PathParser().parsePathString(shape.pathData).toPath()
+        if (shape.evenOdd) path.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        ParsedFigure(path, shape.role)
+    }
+}
+
+/** Маленькое сердечко для «рассыпки» между фигурами. */
+private val tinyHeart: Path by lazy {
+    PathParser().parsePathString(
+        "M54,58.95 C52.9,57.85 48.5,55.1 48.5,52.35 C48.5,50.15 50.04,49.05 51.25,49.05 C52.68,49.05 54,50.15 54,51.58 " +
+            "C54,50.15 55.32,49.05 56.75,49.05 C57.96,49.05 59.5,50.15 59.5,52.35 C59.5,55.1 55.1,57.85 54,58.95 Z",
+    ).toPath()
+}
+
+/** Позиции фигур: доли ширины/высоты, масштаб относительно ширины экрана, поворот. */
+private data class Placement(val fx: Float, val fy: Float, val scale: Float, val rot: Float, val heart: Boolean = false)
+
+private val placements = listOf(
+    Placement(0.78f, 0.10f, 0.50f, -8f),
+    Placement(0.12f, 0.30f, 0.34f, 10f, heart = true),
+    Placement(0.70f, 0.47f, 0.30f, 6f, heart = true),
+    Placement(0.18f, 0.66f, 0.46f, -6f),
+    Placement(0.82f, 0.86f, 0.38f, 9f, heart = true),
+    Placement(0.40f, 0.92f, 0.26f, -12f),
+)
+
+@Composable
+fun AnimalBackground(
+    figureKey: String,
+    alpha: Float,
+    tint: Color,
+    surface: Color,
+    modifier: Modifier = Modifier,
+) {
+    val figure = remember(figureKey) { parsedFigure(figureKey) }
+    val a = alpha.coerceIn(0f, 0.3f)
+    val body = tint.copy(alpha = a)
+    val detail = tint.copy(alpha = (a * 2.2f).coerceAtMost(0.6f))
+    val accent = tint.copy(alpha = (a * 1.6f).coerceAtMost(0.5f))
+    val light = surface.copy(alpha = 0.55f)
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        placements.forEach { p ->
+            // Фигура занимает ~60 из 108 единиц; масштаб считаем от ширины экрана
+            val s = w * p.scale / 108f
+            withTransform({
+                translate(w * p.fx - 54f * s, h * p.fy - 54f * s)
+                scale(s, s, pivot = Offset.Zero)
+                rotate(p.rot, pivot = Offset(54f, 54f))
+            }) {
+                figure.forEach { f ->
+                    val color = when (f.role) {
+                        FigureRole.BODY -> body
+                        FigureRole.LIGHT -> light
+                        FigureRole.DETAIL -> detail
+                        FigureRole.ACCENT -> accent
+                    }
+                    drawPath(f.path, color)
+                }
+            }
+            if (p.heart) {
+                // Сердечко ~ 2.5 % ширины экрана, рядом с фигурой
+                val hs = w * 0.025f / 11f
+                withTransform({
+                    translate(w * (p.fx + 0.24f) - 54f, h * (p.fy + 0.05f) - 54f)
+                    scale(hs, hs, pivot = Offset(54f, 54f))
+                    rotate(p.rot * 2f, pivot = Offset(54f, 54f))
+                }) {
+                    drawPath(tinyHeart, accent)
+                }
+            }
+        }
     }
 }

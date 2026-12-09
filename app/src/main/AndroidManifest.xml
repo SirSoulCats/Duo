@@ -100,6 +100,176 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Пак зверо-иконок (Шаг 0.5) — сгенерированы tools/gen_icons.py -->
+        <activity-alias
+            android:name=".DuoIconCats"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cats"
+            android:roundIcon="@mipmap/ic_launcher_cats"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconDucks"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ducks"
+            android:roundIcon="@mipmap/ic_launcher_ducks"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconBears"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_bears"
+            android:roundIcon="@mipmap/ic_launcher_bears"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconFoxes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_foxes"
+            android:roundIcon="@mipmap/ic_launcher_foxes"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconPenguins"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_penguins"
+            android:roundIcon="@mipmap/ic_launcher_penguins"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconBunnies"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_bunnies"
+            android:roundIcon="@mipmap/ic_launcher_bunnies"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconOtters"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_otters"
+            android:roundIcon="@mipmap/ic_launcher_otters"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconWhales"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_whales"
+            android:roundIcon="@mipmap/ic_launcher_whales"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconBirds"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_birds"
+            android:roundIcon="@mipmap/ic_launcher_birds"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconHedgehogs"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_hedgehogs"
+            android:roundIcon="@mipmap/ic_launcher_hedgehogs"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconCoffee"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_coffee"
+            android:roundIcon="@mipmap/ic_launcher_coffee"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".DuoIconMoon"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_moon"
+            android:roundIcon="@mipmap/ic_launcher_moon"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+
         <!-- FCM: пробуждение устройства партнёра -->
         <service
             android:name=".notifications.DuoMessagingService"
