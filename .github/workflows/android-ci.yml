@@ -47,10 +47,29 @@ jobs:
           fi
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --console=plain 2>&1 | tee build.log
 
       - name: Assemble debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --console=plain 2>&1 | tee -a build.log
+
+      # Ошибки компиляции — в аннотации, чтобы их было видно без скачивания логов
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          { grep -E "^e: " build.log ; grep -A12 "What went wrong" build.log ; grep -E "FAILED|Caused by" build.log ; } > errors.txt 2>/dev/null || true
+          if [ ! -s errors.txt ]; then tail -n 120 build.log > errors.txt; fi
+          head -c 60000 errors.txt > errors_cut.txt
+          split -l 12 errors_cut.txt chunk_
+          i=0
+          for f in chunk_*; do
+            i=$((i+1)); [ $i -gt 10 ] && break
+            msg=$(sed 's/%/%25/g' "$f" | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Build errors ($i)::$msg"
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
