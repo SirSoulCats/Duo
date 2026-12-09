@@ -55,7 +55,7 @@ jobs:
         run: python3 scripts/extract_release_notes.py "${GITHUB_REF_NAME#v}" CHANGELOG.md > RELEASE_NOTES.md
 
       - name: GitHub Release с APK
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Duo ${{ github.ref_name }}
           body_path: RELEASE_NOTES.md
