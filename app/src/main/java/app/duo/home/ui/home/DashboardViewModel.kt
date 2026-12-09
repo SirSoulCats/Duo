@@ -10,6 +10,7 @@ import app.duo.home.data.model.Expense
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.Member
+import app.duo.home.data.model.Poke
 import app.duo.home.data.model.MenuPlanEntry
 import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.PartnerStatus
@@ -20,6 +21,7 @@ import app.duo.home.data.model.Task
 import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.PokeRepository
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -93,6 +95,7 @@ class DashboardViewModel @Inject constructor(
     private val localState: LocalStatePreferences,
     private val haptics: DuoHaptics,
     private val completer: TaskCompleter,
+    private val pokes: PokeRepository,
 ) : ViewModel() {
 
     private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -169,6 +172,34 @@ class DashboardViewModel @Inject constructor(
             dashboard.setMyStatus(m.familyId, m.uid, emoji, text, deviceName())
                 .onSuccess { haptics.tap() }
                 .onFailure { e -> transient.update { it.copy(message = "Не удалось обновить статус: ${e.message}") } }
+        }
+    }
+
+    /**
+     * «Тыкнуть» партнёра. С тестовой половинкой тык адресуется самому себе (от её имени),
+     * чтобы проверить уведомление и Glyph на одном телефоне.
+     */
+    fun sendPoke(emoji: String, text: String, kind: String) {
+        val m = me.value ?: return
+        val partner = state.value.partner ?: return
+        if (m.familyId.isBlank() || text.isBlank()) return
+        val fake = app.duo.home.data.dev.DevFakePartner.isFake(partner.uid)
+        val poke = Poke(
+            fromUid = if (fake) partner.uid else m.uid,
+            toUid = if (fake) m.uid else partner.uid,
+            emoji = emoji,
+            text = text,
+            kind = kind,
+        )
+        viewModelScope.launch {
+            pokes.send(m.familyId, poke).fold(
+                onSuccess = {
+                    haptics.nothingPulse()
+                    val name = partner.customNicknameByPartner.ifBlank { partner.displayName }
+                    transient.update { it.copy(message = if (fake) "Тык отправлен вам от имени $name — ждите уведомление" else "Тык отправлен: $emoji $text → $name") }
+                },
+                onFailure = { e -> transient.update { it.copy(message = "Не удалось тыкнуть: ${e.message}") } },
+            )
         }
     }
 

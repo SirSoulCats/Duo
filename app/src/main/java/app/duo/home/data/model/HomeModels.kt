@@ -120,6 +120,58 @@ object TaskTags {
     )
 }
 
+/**
+ * `pokes/{pokeId}` — «тык»: короткое сообщение-уведомление партнёру, чтобы привлечь внимание.
+ * [kind] выбирает канал уведомления (на Nothing Phone к каждому каналу привязывается свой Glyph-паттерн):
+ * attention — обычный тык, love — нежности, urgent — срочно.
+ */
+data class Poke(
+    @DocumentId val id: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val emoji: String = "👋",
+    val text: String = "",
+    val kind: String = "attention",
+    val createdAt: Long = 0L,
+)
+
+data class PokePreset(val emoji: String, val text: String, val kind: String)
+
+/** Готовые «тыки» — жизненные ситуации; своё сообщение тоже можно написать. */
+object PokePresets {
+    const val ATTENTION = "attention"
+    const val LOVE = "love"
+    const val URGENT = "urgent"
+
+    val attention = listOf(
+        PokePreset("📱", "Возьми телефон", ATTENTION),
+        PokePreset("💬", "Глянь сообщения", ATTENTION),
+        PokePreset("📞", "Позвони, когда сможешь", ATTENTION),
+        PokePreset("🧭", "Ты где?", ATTENTION),
+        PokePreset("🍽️", "Иди кушать", ATTENTION),
+        PokePreset("☕", "Сделаешь чай?", ATTENTION),
+        PokePreset("🚗", "Выходи, я у подъезда", ATTENTION),
+        PokePreset("🥖", "Купи хлеб по пути", ATTENTION),
+        PokePreset("⏰", "Не забудь, мы договаривались", ATTENTION),
+        PokePreset("🛒", "Загляни в список покупок", ATTENTION),
+    )
+    val love = listOf(
+        PokePreset("💛", "Скучаю", LOVE),
+        PokePreset("🤗", "Обними меня", LOVE),
+        PokePreset("😘", "Люблю тебя", LOVE),
+        PokePreset("☀️", "Доброе утро", LOVE),
+        PokePreset("🌙", "Спокойной ночи", LOVE),
+        PokePreset("🏠", "Жду тебя дома", LOVE),
+        PokePreset("🫶", "Думаю о тебе", LOVE),
+    )
+    val urgent = listOf(
+        PokePreset("🚨", "Срочно позвони!", URGENT),
+        PokePreset("🆘", "Нужна помощь, ответь", URGENT),
+        PokePreset("🔥", "Что-то случилось, перезвони", URGENT),
+    )
+    val all: List<PokePreset> get() = attention + love + urgent
+}
+
 /** `shoppingItems/{itemId}` */
 data class ShoppingItem(
     @DocumentId val id: String = "",

@@ -29,7 +29,7 @@ app.duo.home
 ├── domain/repository/        — интерфейсы репозиториев
 ├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь)
 ├── notifications/            — каналы, DuoNotifier (Cozy / Nothing стиль), DuoMessagingService (FCM)
-├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч), NudgeWatcher («Подпихнуть» → уведомление, пока приложение живо)
+├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч), NudgeWatcher / PokeWatcher («Подпихнуть» и «Тык» → уведомление, пока приложение живо)
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
@@ -86,6 +86,7 @@ families/{familyId}
   tasks/{taskId}        — title, notes, assigneeUid ("" = вместе), dueDate (локальная полночь, ms), dueTime "HH:mm", repeatRule none|daily|weekly|monthly,
                           rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, createdByUid, createdAt, updatedAt
   taskTemplates/{id}    — title, notes, defaultAssigneeUid?, repeatRule, rotate, priority, tags[], subtasks[], createdByUid, createdAt, useCount
+  pokes/{pokeId}        — fromUid, toUid, emoji, text, kind attention|love|urgent, createdAt («тыкнуть» партнёра)
   shoppingItems/{itemId}— name, quantity, unit, category(отдел), checked, checkedByUid, addedFromRecipeId
   purchaseHistory/{id}  — name, category, lastBoughtAt, buyCount
   pantry/{itemId}       — name, expiresAt, quantity

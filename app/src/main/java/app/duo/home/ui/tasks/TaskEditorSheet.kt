@@ -47,6 +47,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import app.duo.home.core.theme.DuoTheme
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -220,32 +225,89 @@ fun TaskEditorSheet(
 
             // --- Теги ---
             Spacer(Modifier.height(14.dp))
+            // Текущий недописанный тег — всё после последнего разделителя; по нему подбираем подсказки.
+            val typing = tags.takeLastWhile { it != ' ' && it != ',' && it != '#' }.trim().lowercase()
+            val committedTags = remember(tags) {
+                tags.dropLast(typing.length).split(" ", ",", "#").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+            }
+            val allTags = remember(tags) { (committedTags + listOfNotNull(typing.takeIf { it.isNotBlank() })).toSet() }
+            fun completeTag(t: String) {
+                tags = (committedTags + t).joinToString(" ") + " "
+            }
             OutlinedTextField(
                 value = tags,
                 onValueChange = { tags = it.take(120) },
                 label = { Text("Теги") },
                 placeholder = { Text("дом кот покупки") },
-                supportingText = { Text("Через пробел; # не нужен. Ниже — готовые теги, нажмите, чтобы добавить") },
+                supportingText = {
+                    Text(
+                        if (typing.isNotBlank()) "Подсказки по «$typing» — нажмите, чтобы дописать"
+                        else "Через пробел; # не нужен. Начните писать — подскажем похожие",
+                    )
+                },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (typing.isNotBlank()) completeTag(typing) }),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(4.dp))
-            val currentTags = remember(tags) { tags.split(" ", ",", "#").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet() }
             var showAllTags by rememberSaveable { mutableStateOf(false) }
-            val visibleTags = if (showAllTags) suggestedTags else suggestedTags.take(14)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                visibleTags.forEach { t ->
-                    val on = t in currentTags
-                    FilterChip(
-                        selected = on,
-                        onClick = {
-                            tags = if (on) (currentTags - t).joinToString(" ") else (currentTags + t).joinToString(" ")
-                        },
-                        label = { Text("#$t") },
-                    )
+            val matches: List<String> = remember(typing, suggestedTags, allTags) {
+                if (typing.isBlank()) emptyList()
+                else {
+                    val starts = suggestedTags.filter { it.startsWith(typing) && it != typing }
+                    val contains = suggestedTags.filter { typing.length >= 2 && !it.startsWith(typing) && it.contains(typing) }
+                    (starts + contains).filter { it !in committedTags }.take(12)
                 }
-                if (suggestedTags.size > 14) {
-                    TextButton(onClick = { showAllTags = !showAllTags }) { Text(if (showAllTags) "Свернуть" else "Ещё ${suggestedTags.size - 14}…") }
+            }
+            if (typing.isNotBlank()) {
+                if (matches.isEmpty()) {
+                    Text(
+                        "Новый тег «$typing» — пробел или «Готово» добавит его",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        matches.forEach { t ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { completeTag(t) },
+                                label = {
+                                    val i = t.indexOf(typing)
+                                    if (i >= 0) {
+                                        Text(
+                                            buildAnnotatedString {
+                                                append("#")
+                                                append(t.substring(0, i))
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = DuoTheme.style.accent)) { append(t.substring(i, i + typing.length)) }
+                                                append(t.substring(i + typing.length))
+                                            },
+                                        )
+                                    } else {
+                                        Text("#$t")
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            } else {
+                val visibleTags = if (showAllTags) suggestedTags else suggestedTags.take(14)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    visibleTags.forEach { t ->
+                        val on = t in allTags
+                        FilterChip(
+                            selected = on,
+                            onClick = {
+                                tags = if (on) (allTags - t).joinToString(" ") else (allTags + t).joinToString(" ") + " "
+                            },
+                            label = { Text("#$t") },
+                        )
+                    }
+                    if (suggestedTags.size > 14) {
+                        TextButton(onClick = { showAllTags = !showAllTags }) { Text(if (showAllTags) "Свернуть" else "Ещё ${suggestedTags.size - 14}…") }
+                    }
                 }
             }
 

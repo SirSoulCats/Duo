@@ -49,6 +49,7 @@ class MainViewModel @Inject constructor(
     private val localState: LocalStatePreferences,
     private val iconManager: AppIconManager,
     private val nudgeWatcher: app.duo.home.sync.NudgeWatcher,
+    private val pokeWatcher: app.duo.home.sync.PokeWatcher,
 ) : ViewModel() {
 
     val settings: StateFlow<AppearanceSettings?> = appearance.settings
@@ -105,6 +106,7 @@ class MainViewModel @Inject constructor(
 
     init {
         nudgeWatcher.start(viewModelScope)
+        pokeWatcher.start(viewModelScope)
         viewModelScope.launch {
             auth.authState().collect { uid ->
                 if (uid == null) {

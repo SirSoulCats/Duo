@@ -122,6 +122,8 @@ class DevViewModel @Inject constructor(
     fun showTestNotification(channelId: String) {
         val title = when (channelId) {
             app.duo.home.notifications.DuoNotificationChannels.NUDGE_URGENT -> "${DevFakePartner.NAME} подпихивает 👉"
+            app.duo.home.notifications.DuoNotificationChannels.POKE -> "${DevFakePartner.NAME} 📱 Возьми телефон"
+            app.duo.home.notifications.DuoNotificationChannels.POKE_LOVE -> "${DevFakePartner.NAME} 💛 Скучаю"
             app.duo.home.notifications.DuoNotificationChannels.ETA_HOME -> "${DevFakePartner.NAME} едет домой 🚗"
             app.duo.home.notifications.DuoNotificationChannels.PARCEL_READY -> "Посылка готова к выдаче 📦"
             app.duo.home.notifications.DuoNotificationChannels.TIMERS -> "Таймер: паста готова 🍝"

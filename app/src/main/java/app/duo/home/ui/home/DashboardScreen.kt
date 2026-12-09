@@ -35,6 +35,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -164,6 +165,7 @@ fun DashboardScreen(
                         myStatus = s.myStatus,
                         onPreset = { viewModel.setMyStatus(it.emoji, it.text) },
                         onCustom = { dialog = DashboardDialog.CustomStatus },
+                        onPoke = { dialog = DashboardDialog.Poke },
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -223,6 +225,7 @@ fun DashboardScreen(
         onPromo = { shop, code, discount, exp -> viewModel.savePromocode(shop, code, discount, exp); dialog = null },
         onLink = { url, cat, title -> viewModel.saveLink(url, cat, title); dialog = null },
         onDate = { title, date, yearly -> viewModel.addImportantDate(title, date, yearly); dialog = null },
+        onPoke = { emoji, text, kind -> viewModel.sendPoke(emoji, text, kind); dialog = null },
     )
 }
 
@@ -336,6 +339,7 @@ private fun PartnerStatusCard(
     myStatus: PartnerStatus?,
     onPreset: (StatusPreset) -> Unit,
     onCustom: () -> Unit,
+    onPoke: () -> Unit,
 ) {
     DuoCard(modifier = Modifier.fillMaxWidth()) {
         if (partner != null) {
@@ -364,6 +368,10 @@ private fun PartnerStatusCard(
                             Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
                         }
                     }
+                }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(onClick = onPoke, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text("👋 Тыкнуть", maxLines = 1)
                 }
             }
             Spacer(Modifier.height(14.dp))

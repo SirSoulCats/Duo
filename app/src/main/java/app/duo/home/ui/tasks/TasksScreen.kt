@@ -1,6 +1,14 @@
 package app.duo.home.ui.tasks
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -188,6 +196,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskRow(
     task: Task,
@@ -206,10 +215,10 @@ fun TaskRow(
         task.assigneeUid == partner?.uid -> partner
         else -> null
     }
-    DuoCard(modifier = Modifier.fillMaxWidth().animateContentSize(), onClick = onClick, contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    DuoCard(modifier = Modifier.fillMaxWidth().animateContentSize(), onClick = onClick, contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
             Checkbox(checked = task.done, onCheckedChange = { onToggle() })
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(top = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (task.priority > 0) {
                         Text(priorityFlag(task.priority), style = MaterialTheme.typography.bodyMedium)
@@ -226,42 +235,54 @@ fun TaskRow(
                     )
                 }
                 if (task.notes.isNotBlank()) {
-                    Text(
-                        task.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (task.done) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(DuoTheme.style.accent.copy(alpha = 0.45f)),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            task.notes,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (task.done) 1 else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(vertical = 1.dp),
+                        )
+                    }
                 }
-                val meta = buildList {
-                    due?.let { add((if (task.dueTime.isNotBlank()) "${dueLabel(it, today)} ${task.dueTime}" else dueLabel(it, today))) }
-                    if (task.isRepeating) add(repeatLabel(task.repeatRule) + if (task.rotate) " · по очереди" else "")
-                    if (task.subtasks.isNotEmpty()) add("${task.subtasksDone}/${task.subtasks.size}")
-                    task.tags.forEach { add("#$it") }
+                val pills = buildList<Pair<String, Boolean>> {
+                    due?.let { add((if (task.dueTime.isNotBlank()) "${dueLabel(it, today)} ${task.dueTime}" else dueLabel(it, today)) to overdue) }
+                    if (task.isRepeating) add(("↻ " + repeatLabel(task.repeatRule) + if (task.rotate) " · по очереди" else "") to false)
+                    if (task.subtasks.isNotEmpty()) add("☑ ${task.subtasksDone}/${task.subtasks.size}" to false)
+                    task.tags.forEach { add("#$it" to false) }
                 }
-                if (meta.isNotEmpty()) {
-                    Text(
-                        meta.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (pills.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        pills.forEach { (text, alert) -> MetaPill(text, alert) }
+                    }
                 }
                 task.nudgedAt?.takeIf { !task.done && Dates.now() - it < 24 * 60 * 60_000L }?.let {
+                    Spacer(Modifier.height(4.dp))
                     Text("👉 подпихнул(а) ${agoShort(it)}", style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent)
                 }
             }
             Spacer(Modifier.width(8.dp))
-            if (assignee != null) {
-                DuoAvatar(name = assignee.displayName, avatarBase64 = assignee.avatarBase64Webp, colorHex = assignee.avatarColorHex, size = 28.dp)
-            } else {
-                Text("👫", style = MaterialTheme.typography.titleMedium)
-            }
-            if (task.isRepeating) {
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Filled.Repeat, contentDescription = "Повторяется", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 10.dp)) {
+                if (assignee != null) {
+                    DuoAvatar(name = assignee.displayName, avatarBase64 = assignee.avatarBase64Webp, colorHex = assignee.avatarColorHex, size = 28.dp)
+                } else {
+                    Text("👫", style = MaterialTheme.typography.titleMedium)
+                }
+                if (task.isRepeating) {
+                    Spacer(Modifier.height(4.dp))
+                    Icon(Icons.Filled.Repeat, contentDescription = "Повторяется", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         if (!task.done && task.subtasks.isNotEmpty() && onSubtask != null) {
@@ -283,6 +304,24 @@ fun TaskRow(
             }
         }
     }
+}
+
+/** Маленькая «таблетка» метаданных задачи (срок, повтор, подзадачи, тег). */
+@Composable
+private fun MetaPill(text: String, alert: Boolean) {
+    val bg = if (alert) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+    val fg = if (alert) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = fg,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    )
 }
 
 fun priorityFlag(p: Int): String = when (p) { 3 -> "🔴"; 2 -> "🟠"; 1 -> "🔵"; else -> "" }
