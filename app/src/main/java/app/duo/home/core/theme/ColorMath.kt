@@ -102,7 +102,25 @@ fun schemeTokensFromSeed(seedRgb: Int, dark: Boolean, amoled: Boolean = false): 
     val hue = hsl.hue
     val sat = hsl.saturation.coerceIn(0.12f, 0.75f)
 
-    val primary = hslToRgb(hue, sat, if (dark) 0.74f else 0.42f)
+    // Акцент подгоняем по контрасту: жёлтые/персиковые seed-цвета иначе
+    // дают < 4.5:1 на светлом фоне. Шаг 0.01 по светлоте — плавно и предсказуемо.
+    var primaryLightness = if (dark) 0.74f else 0.42f
+    var primary = hslToRgb(hue, sat, primaryLightness)
+    val backgroundForContrast = when {
+        dark && amoled -> 0xFF000000.toInt()
+        dark -> hslToRgb(hue, 0.10f, 0.07f)
+        else -> hslToRgb(hue, 0.16f, 0.985f)
+    }
+    var guard = 0
+    while (contrastRatio(primary, backgroundForContrast) < 4.6f && guard < 30) {
+        primaryLightness = if (dark) {
+            (primaryLightness + 0.01f).coerceAtMost(0.95f)
+        } else {
+            (primaryLightness - 0.01f).coerceAtLeast(0.22f)
+        }
+        primary = hslToRgb(hue, sat, primaryLightness)
+        guard++
+    }
     val onPrimary = if (dark) hslToRgb(hue, sat * 0.4f, 0.18f) else 0xFFFFFFFF.toInt()
     val primaryContainer = hslToRgb(hue, sat * 0.85f, if (dark) 0.28f else 0.90f)
     val onPrimaryContainer = hslToRgb(hue, sat * 0.7f, if (dark) 0.92f else 0.20f)
