@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// Фото рецептов, QR-посылок и превью ссылок лежат внутри папки семьи.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isFamilyMember(familyId) {
+      return request.auth != null
+        && request.auth.uid in firestore.get(/databases/(default)/documents/families/$(familyId)).data.memberUids;
+    }
+
+    match /families/{familyId}/{allPaths=**} {
+      allow read, write: if isFamilyMember(familyId);
+    }
+  }
+}

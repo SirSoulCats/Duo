@@ -1,0 +1,45 @@
+# Gradle
+.gradle/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+local.properties
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+out/
+release/
+
+# Firebase: реальный конфиг и ключи не попадают в репозиторий
+app/google-services.json
+google-services.json
+*.jks
+*.keystore
+keystore.properties
+duo-release.jks
+
+# Локальные артефакты
+RELEASE_NOTES.md
+*.log

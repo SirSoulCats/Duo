@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Duo</string>
+
+    <!-- Splash -->
+    <string name="splash_brand">DUO</string>
+    <string name="splash_subtitle">Приватное пространство для двоих</string>
+    <string name="splash_checking">Проверяем вход…</string>
+    <string name="splash_sign_out">Выйти из аккаунта</string>
+
+    <!-- Вход -->
+    <string name="login_title">Вход в Duo</string>
+    <string name="login_subtitle">Два пользователя, одна семья</string>
+    <string name="login_email">Электронная почта</string>
+    <string name="login_password">Пароль</string>
+    <string name="login_submit">Войти</string>
+    <string name="login_hint">Аккаунты создаются в Firebase вручную — только для двоих.</string>
+    <string name="login_no_saved_account">Сохранённого аккаунта пока нет. Первый вход требует интернета.</string>
+    <string name="login_error_empty_email">Введите почту</string>
+    <string name="login_error_invalid_email">Проверьте формат почты</string>
+    <string name="login_error_empty_password">Введите пароль</string>
+    <string name="login_error_short_password">Пароль слишком короткий (минимум 6 символов)</string>
+
+    <!-- Состояния и ошибки -->
+    <string name="state_loading">Загружаем…</string>
+    <string name="state_empty_title">Пока пусто</string>
+    <string name="state_error_title">Не удалось загрузить</string>
+    <string name="error_network">Нет связи. Показаны сохранённые данные, попробуйте позже.</string>
+    <string name="error_invalid_credentials">Неверная почта или пароль.</string>
+    <string name="error_access_denied">Этот аккаунт не привязан к семье Duo.</string>
+    <string name="error_not_found">Данные семьи не найдены. Проверьте настройки Firebase.</string>
+    <string name="error_unknown">Что-то пошло не так. Попробуйте ещё раз.</string>
+    <string name="action_retry">Повторить</string>
+    <string name="action_back">Назад</string>
+    <string name="section_phase">Фаза %1$d</string>
+
+    <!-- BottomBar -->
+    <string name="bottom_today">Сегодня</string>
+    <string name="bottom_tasks">Задачи</string>
+    <string name="bottom_shopping">Покупки</string>
+    <string name="bottom_recipes">Рецепты</string>
+    <string name="bottom_more">Ещё</string>
+
+    <!-- Разделы -->
+    <string name="section_today">Сегодня</string>
+    <string name="section_tasks">Задачи</string>
+    <string name="section_shopping">Покупки</string>
+    <string name="section_recipes">Рецепты</string>
+    <string name="section_finance">Финансы</string>
+    <string name="section_statuses">Статусы</string>
+    <string name="section_promocodes">Промокоды</string>
+    <string name="section_parcels">Посылки</string>
+    <string name="section_wiki">Вики</string>
+    <string name="section_medicine">Аптечка</string>
+    <string name="section_maintenance">Обслуживание</string>
+    <string name="section_dates">Важные даты</string>
+    <string name="section_links">Ссылки</string>
+
+    <string name="empty_today">Сегодня пока ничего не запланировано. Самое время обняться.</string>
+    <string name="empty_tasks">Задач пока нет. Полноценный список появится во второй фазе.</string>
+    <string name="empty_shopping">Список покупок пуст. Заодно и холодильник пока пуст.</string>
+    <string name="empty_recipes">Рецептов пока нет. Скоро научимся импортировать их по ссылке.</string>
+    <string name="empty_finance">Расходов ещё нет. Баланс пары начнём считать в пятой фазе.</string>
+    <string name="empty_statuses">Быстрые статусы и виджеты появятся в шестой фазе.</string>
+    <string name="empty_promocodes">Промокоды пока не пойманы. Включим перехват уведомлений в седьмой фазе.</string>
+    <string name="empty_parcels">Посылок к получению нет. QR-сканер добавим в восьмой фазе.</string>
+    <string name="empty_wiki">Домашних заметок пока нет. Вики заработает в девятой фазе.</string>
+    <string name="empty_medicine">Аптечка пуста. Сроки годности и напоминания — девятая фаза.</string>
+    <string name="empty_maintenance">Никаких регламентов пока не заведено. Трекер ТО — девятая фаза.</string>
+    <string name="empty_dates">Важных дат пока нет. Обратные отсчёты — девятая фаза.</string>
+    <string name="empty_links">Сохранённых ссылок нет. Сортировщик и голосовой ввод — десятая фаза.</string>
+
+    <!-- Ещё -->
+    <string name="more_title">Все разделы</string>
+    <string name="more_subtitle">Открываются по одной фазе</string>
+    <string name="more_family_label">СЕМЬЯ: %1$s</string>
+    <string name="more_empty">Пока нечего показывать. Загляните сюда после первой фазы.</string>
+
+    <!-- Настройки -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_family">Семья</string>
+    <string name="settings_family_id">Идентификатор семьи</string>
+    <string name="settings_members">Участники</string>
+    <string name="settings_members_empty">Участники семьи ещё не появились в кэше.</string>
+    <string name="settings_version">Версия</string>
+    <string name="settings_sign_out">Выйти</string>
+    <string name="settings_sign_out_description">Данные останутся в Firestore вашей семьи, а вход можно восстановить в любой момент.</string>
+</resources>

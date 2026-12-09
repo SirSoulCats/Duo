@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// Duo: доступ есть только у двух участников одной семьи.
+// Документ families/{familyId} создаётся вручную в Firebase Console / Admin SDK,
+// клиентское приложение может только читать его.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function familyData(familyId) {
+      return get(/databases/$(database)/documents/families/$(familyId)).data;
+    }
+
+    function isFamilyMember(familyId) {
+      return isSignedIn()
+        && familyData(familyId).memberUids is list
+        && familyData(familyId).memberUids.size() == 2
+        && request.auth.uid in familyData(familyId).memberUids;
+    }
+
+    match /families/{familyId} {
+      // Участник видит документ своей семьи, но не может изменить состав участников.
+      allow read: if isSignedIn()
+                  && resource.data.memberUids is list
+                  && request.auth.uid in resource.data.memberUids;
+      allow write: if false;
+
+      // Каждый участник может завести/обновить только свой профиль и свой FCM-токен.
+      match /members/{userId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId)
+                      && request.auth.uid == userId
+                      && request.resource.data.uid == userId;
+        allow update: if isFamilyMember(familyId)
+                      && request.auth.uid == userId
+                      && request.resource.data.uid == resource.data.uid;
+        allow delete: if false;
+      }
+
+      // Статус и заряд батареи пишет только владелец (Фаза 6).
+      match /statuses/{userId} {
+        allow read: if isFamilyMember(familyId);
+        allow create, update: if isFamilyMember(familyId) && request.auth.uid == userId;
+        allow delete: if false;
+      }
+
+      // Остальные коллекции схемы данных доступны обоим участникам семьи.
+      match /{collection}/{documentId} {
+        allow read, write: if isFamilyMember(familyId)
+                           && collection != 'members'
+                           && collection != 'statuses';
+      }
+    }
+  }
+}
