@@ -51,6 +51,26 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug 2>&1 | tee build.log
 
+      - name: Ошибки сборки в аннотации
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path('build.log').read_text(encoding='utf-8', errors='replace') if pathlib.Path('build.log').exists() else ''
+          lines = text.splitlines()
+          keep = []
+          for i, line in enumerate(lines):
+              if re.search(r'^(e: |w: .*error|\* What went wrong|FAILURE:|> Task .* FAILED|Caused by:|Execution failed for task)', line) \
+                 or 'Could not resolve' in line or 'Unresolved reference' in line or 'error:' in line:
+                  keep.extend(lines[i:i+3])
+          body = '\n'.join(dict.fromkeys(keep))
+          if not body:
+              body = '\n'.join(lines[-80:])
+          body = body[-12000:]
+          body = body.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          print(f"::error title=Gradle build::{body}")
+          PY
+
       - name: Лог сборки
         if: always()
         uses: actions/upload-artifact@v6
