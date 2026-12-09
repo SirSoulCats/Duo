@@ -29,7 +29,10 @@ jobs:
           cache: gradle
 
       - name: Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          # v3 по умолчанию ставил снятый с публикации пакет tools и падал.
+          packages: 'platform-tools'
 
       - name: Платформа Android 37.1
         run: sdkmanager "platforms;android-37.1" > /dev/null
