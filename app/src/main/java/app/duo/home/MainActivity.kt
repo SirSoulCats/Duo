@@ -1,0 +1,59 @@
+package app.duo.home
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.core.theme.DuoTheme
+import app.duo.home.ui.navigation.DuoRoot
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        splash.setKeepOnScreenCondition { viewModel.settings.value == null }
+        handleIntent(intent)
+
+        setContent {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val current = settings ?: return@setContent
+            val systemDark = isSystemInDarkTheme()
+
+            LaunchedEffect(current.themeMode, current.nothingMode, current.iconMode, current.manualIcon, systemDark) {
+                viewModel.syncAppIcon(systemDark)
+            }
+
+            DuoTheme(settings = current) {
+                DuoRoot(viewModel = viewModel)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
+        val raw = intent.dataString ?: intent.getStringExtra(EXTRA_DEEP_LINK)
+        viewModel.onDeepLink(raw)
+    }
+
+    companion object {
+        const val EXTRA_DEEP_LINK = "app.duo.home.extra.DEEP_LINK"
+    }
+}

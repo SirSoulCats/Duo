@@ -1,0 +1,72 @@
+package app.duo.home.data.preferences
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.deviceDataStore: DataStore<Preferences> by preferencesDataStore(name = "device_identity")
+
+/**
+ * Локальное состояние конкретного устройства: его идентификатор, флаги «уже показывали».
+ * Этот DataStore исключён из бэкапа, чтобы deviceId не переехал на другой телефон.
+ */
+@Singleton
+class LocalStatePreferences @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private object Keys {
+        val DEVICE_ID = stringPreferencesKey("device_id")
+        val CELEBRATED_FAMILY_ID = stringPreferencesKey("celebrated_family_id")
+        val NEW_DEVICE_DIALOG_SHOWN_FOR_UID = stringPreferencesKey("new_device_dialog_uid")
+        val ONBOARDING_INTRO_SEEN = booleanPreferencesKey("onboarding_intro_seen")
+    }
+
+    /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
+    suspend fun deviceId(): String {
+        val existing = context.deviceDataStore.data.map { it[Keys.DEVICE_ID] }.first()
+        if (!existing.isNullOrBlank()) return existing
+        val androidId = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull()
+        val id = androidId?.takeIf { it.isNotBlank() && it != "9774d56d682e549c" } ?: UUID.randomUUID().toString()
+        context.deviceDataStore.edit { it[Keys.DEVICE_ID] = id }
+        return id
+    }
+
+    /** Человекочитаемое имя устройства: «Nothing A059P» → «Nothing Phone (3a) Pro» система не отдаёт, берём бренд + модель. */
+    fun deviceName(): String {
+        val manufacturer = Build.MANUFACTURER.orEmpty().replaceFirstChar { it.uppercase() }
+        val model = Build.MODEL.orEmpty()
+        return if (model.startsWith(manufacturer, ignoreCase = true)) model else "$manufacturer $model".trim()
+    }
+
+    val celebratedFamilyId: Flow<String?> = context.deviceDataStore.data.map { it[Keys.CELEBRATED_FAMILY_ID] }
+    suspend fun markCelebrated(familyId: String) {
+        context.deviceDataStore.edit { it[Keys.CELEBRATED_FAMILY_ID] = familyId }
+    }
+
+    suspend fun newDeviceDialogShownFor(): String? =
+        context.deviceDataStore.data.map { it[Keys.NEW_DEVICE_DIALOG_SHOWN_FOR_UID] }.first()
+
+    suspend fun markNewDeviceDialogShown(uid: String) {
+        context.deviceDataStore.edit { it[Keys.NEW_DEVICE_DIALOG_SHOWN_FOR_UID] = uid }
+    }
+
+    val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }
+    suspend fun markIntroSeen() {
+        context.deviceDataStore.edit { it[Keys.ONBOARDING_INTRO_SEEN] = true }
+    }
+}

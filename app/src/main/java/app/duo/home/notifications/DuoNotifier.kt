@@ -1,0 +1,74 @@
+package app.duo.home.notifications
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import app.duo.home.MainActivity
+import app.duo.home.R
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.data.preferences.AppearancePreferences
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.runBlocking
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Показ уведомлений в стиле текущего «мира»:
+ * - Cozy: стандартный Material-стиль;
+ * - Nothing: DecoratedCustomViewStyle с точечной типографикой, красной точкой и коротким вибро.
+ */
+@Singleton
+class DuoNotifier @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val appearance: AppearancePreferences,
+    private val haptics: DuoHaptics,
+) {
+
+    fun canPost(): Boolean =
+        android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null) {
+        if (!canPost()) return
+        val nothingMode = runBlocking { runCatching { appearance.current().nothingMode }.getOrDefault(false) }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            deepLink?.let { putExtra(MainActivity.EXTRA_DEEP_LINK, it) }
+        }
+        val pending = PendingIntent.getActivity(
+            context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+
+        if (nothingMode) {
+            val compact = RemoteViews(context.packageName, R.layout.notification_nothing_compact).apply {
+                setTextViewText(R.id.nothing_title, title.uppercase())
+                setTextViewText(R.id.nothing_text, text)
+            }
+            builder
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(compact)
+                .setColor(0xFFFF0000.toInt())
+                .setVibrate(longArrayOf(0, 30, 40, 30))
+            haptics.nothingPulse()
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        }
+
+        runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
+    }
+}

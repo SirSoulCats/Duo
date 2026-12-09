@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Настройки темы бэкапим, токены устройств — нет (они уникальны для телефона) -->
+    <include domain="file" path="datastore/" />
+    <exclude domain="file" path="datastore/device_identity.preferences_pb" />
+</full-backup-content>

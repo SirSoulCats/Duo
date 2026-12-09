@@ -1,0 +1,129 @@
+# ARCHITECTURE — Duo
+
+## 1. Принципы
+
+- **Offline-first.** Firestore с persistent cache (100 МБ): всё читается/пишется локально, синхронизация — при появлении сети.
+- **0 ₽.** Только бесплатный Spark-план Firebase: без Storage (картинки — WebP Base64 в документах), без Cloud Functions (пуши — прямые FCM HTTP v1 запросы с устройства, Фаза 6).
+- **Два пользователя.** Безопасность строится на том, что в проекте Firebase ровно два аккаунта; после регистрации обоих рекомендуется выключить создание новых пользователей в Firebase Console (Authentication → Settings → User actions).
+- **MVVM + Clean Architecture (лёгкая).** `ui` → `ViewModel` → `domain/repository` (интерфейсы) → `data` (Firestore/DataStore). DI — Hilt.
+
+## 2. Слои и пакеты
+
+```
+app.duo.home
+├── DuoApp.kt                 — @HiltAndroidApp, WorkManager Configuration.Provider, каналы, первый запуск
+├── MainActivity.kt           — Splash, edge-to-edge, deep link duo://join, синхронизация иконки
+├── MainViewModel.kt          — «ворота» (AUTH → PROFILE_SETUP → PAIRING → HOME), диалог нового устройства, праздник
+├── core/
+│   ├── theme/                — AppearanceSettings, CozyPalette, SchemeGenerator (seed → M3 ColorScheme), DuoTheme
+│   ├── designsystem/         — DuoScreenContainer, CozyBackground, DotMatrixText, DuoCard, состояния, аватарки, ColorPicker
+│   ├── icon/AppIconManager   — activity-alias переключение 4 иконок
+│   ├── haptics/DuoHaptics    — tap / success / nothingPulse / heartbeat
+│   └── util/                 — ImageCompressor (WebP), InviteCodes, QrCodeGenerator, Dates
+├── data/
+│   ├── model/                — все модели Firestore (см. §3)
+│   ├── firestore/            — имена коллекций
+│   ├── preferences/          — DataStore: AppearancePreferences, LocalStatePreferences (deviceId, флаги)
+│   └── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl
+├── domain/repository/        — интерфейсы репозиториев
+├── notifications/            — каналы, DuoNotifier (Cozy / Nothing стиль), DuoMessagingService (FCM)
+├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч)
+└── ui/
+    ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
+    ├── auth/  profile/  pairing/  home/  settings/
+```
+
+### Поток «ворот»
+
+`MainViewModel.uiState.gate` вычисляется из данных, а не навигацией:
+
+| Условие | Gate |
+|---|---|
+| `auth.uid == null` | `AUTH` |
+| устройство ещё не зарегистрировано для uid | `LOADING` |
+| `users/{uid}` нет или `displayName` пуст | `PROFILE_SETUP` |
+| `familyId` пуст | `PAIRING` |
+| иначе | `HOME` |
+
+Поэтому после сохранения профиля или вступления в семью экран меняется сам, на всех устройствах одинаково.
+
+### Dual Theme Engine
+
+`AppearanceSettings` (DataStore) → `DuoTheme(settings)`:
+
+- `nothingMode = true` → `SchemeGenerator.nothing(dark)` (чёрный/белый + `#FF0000`), `NothingTypography` (моноширинные подписи, заголовки через `DotMatrixText`), `NothingShapes` (радиусы 4–14 dp).
+- иначе `dynamicColor && SDK ≥ 31` → Material You; иначе `SchemeGenerator.fromSeed(seed, dark, amoled, mono)` — тональные палитры (HSL-тона 0–100) → роли M3.
+- `DuoStyle` (CompositionLocal) отдаёт `nothingMode`, `isDark`, `backgroundAlpha` (в тёмной теме ×0.75), `accent`, радиусы карточек.
+
+### AppIconManager
+
+Манифест содержит 4 `activity-alias` → `MainActivity`; LAUNCHER-фильтр только у них. `apply(icon)` сначала включает новый alias, затем выключает остальные (`DONT_KILL_APP`). Авто-режим: `nothingMode → NOTHING`, тёмная → `DARK`, иначе `LIGHT`. Каждая иконка имеет `<monochrome>` для системных тематических иконок Android 13+ и Nothing Icon Pack.
+
+### Мульти-девайс
+
+- `deviceId` — `ANDROID_ID` (или UUID), хранится в DataStore `device_identity` (исключён из бэкапа).
+- При каждом старте/heartbeat `registerCurrentDevice()` обновляет `devices[]` в `users/{uid}` и зеркале `members/{uid}`; первый девайс автоматически `isPrimaryForStatus`.
+- Вход с нового телефона при уже заполненном профиле → `DeviceRegistration.isNewDevice = true` → диалог «сделать основным?» (показывается один раз на пару uid+deviceId).
+- Фоновые статусы (заряд, ETA — Фаза 6) отправляет только устройство с `deviceId == activeStatusDeviceId`.
+
+## 3. Схема данных Firestore
+
+```
+users/{uid}                                   — источник правды профиля (нужен ДО появления семьи)
+  displayName, affectionateTitle, avatarBase64Webp, avatarColorHex, birthDate (yyyy-MM-dd),
+  activeStatusDeviceId, devices[{deviceId, name, fcmToken, isPrimaryForStatus, lastActiveAt}],
+  familyId, email, createdAt, updatedAt
+
+families/{familyId}
+  familyName, relationshipStartDate (yyyy-MM-dd), inviteCode (4 цифры), createdAt, createdByUid,
+  memberUids[], memberCount
+  members/{userId}      — зеркало профиля + customNicknameByPartner (пишет партнёр)
+  statuses/{userId}     — statusText, emoji, etaMinutes, batteryLevel, sourceDeviceName, updatedAt
+  tasks/{taskId}        — title, assigneeUid, dueDate, repeatRule, priority, tags[], subtasks[], done, doneByUid, doneAt
+  shoppingItems/{itemId}— name, quantity, unit, category(отдел), checked, checkedByUid, addedFromRecipeId
+  purchaseHistory/{id}  — name, category, lastBoughtAt, buyCount
+  pantry/{itemId}       — name, expiresAt, quantity
+  recipes/{recipeId}    — title, photoBase64Webp, ingredients[{name, qty, unit}], steps[], sourceUrl, portions
+  menuPlan/{dateId}     — date, recipeId, mealType
+  expenses/{expenseId}  — title, amount, paidByUid, splitRatio, category, date, receiptFnQrRaw
+  recurringPayments/{id}— title, amount, dayOfMonth, category, active
+  meterReadings/{id}    — type(вода_гор/вода_хол/электро), value, date
+  promocodes/{hashId}   — shop, code, discount, expiresAt, used, sourcePackage   (id = sha1(shop+code))
+  parcels/{parcelId}    — shop, qrImageBase64Webp, barcodeValue, pickupCodeDigits, pickupAddress, comment, storageDeadline, status
+  wiki/{articleId}      — title, category, content, updatedAt
+  medicine/{itemId}     — name, expiresAt, quantity, purpose
+  maintenance/{itemId}  — title, intervalDays, lastDoneAt, nextDueAt
+  importantDates/{id}   — title, date, remindDaysBefore, repeatYearly
+  links/{linkId}        — url, category(рецепт/свидание/покупка/мем), title, previewImageUrl
+```
+
+Все Kotlin-модели — в `data/model/` с значениями по умолчанию (требование Firestore). Даты-календарь — ISO-строки, моменты времени — `Long` (epoch millis).
+
+### Почему есть `users/{uid}` поверх `families/.../members`
+
+Профиль создаётся на шаге 2 онбординга, когда семьи ещё нет. `users/{uid}` — источник правды и «указатель» на `familyId` для входа с нового устройства. `members/{uid}` — зеркало для партнёра; единственное поле, которое пишет партнёр, — `customNicknameByPartner`, поэтому зеркалирование не затирает его (используется `set(merge)` с явным набором полей).
+
+### Изображения без Firebase Storage
+
+`ImageCompressor`: аватарки — 256×256 WebP q75 (~10–20 КБ), контент — до 800 px (~15–45 КБ), Base64 в поле документа. Лимит документа 1 МБ — с запасом.
+
+## 4. Firestore Security Rules
+
+Актуальная версия — в [`firestore.rules`](firestore.rules). Суть:
+
+- `users/{uid}`: читать — любой вошедший (для карточки авто-обнаружения), писать — только владелец.
+- `families/{id}`: читать — любой вошедший; создать — только с собой единственным участником; обновлять — участник, либо посторонний при строгом «присоединении вторым» (`memberCount 1→2`, `memberUids + [me]`, `inviteCode` не меняется).
+- `members/{uid}`: создать — только себя; обновлять — любой участник семьи (прозвище партнёра).
+- Остальные подколлекции — только участники семьи.
+
+## 5. Сборка и выпуск
+
+- `debug`: `applicationIdSuffix = ".debug"`, имя «Duo Debug» — ставится рядом с релизом.
+- `release`: R8 + shrinkResources, подпись из `KEYSTORE_PATH/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` (env) или `keystore.properties`; без ключа — debug-подпись для локальных проверок.
+- CI: `android-ci.yml` на каждый push (без секрета Firebase используется заглушка `ci/google-services.placeholder.json`), `release.yml` на тег `v*` → GitHub Release с APK и заметками из `CHANGELOG.md`.
+
+## 6. Уведомления и Nothing Phone (3a) Pro
+
+- Каналы созданы в `DuoApp.onCreate`: `duo_general`, `duo_eta_home`, `duo_nudge_urgent`, `duo_parcel_ready`, `duo_timers` — в Nothing OS к каждому привязывается свой Glyph-паттерн.
+- `DuoNotifier`: в Nothing-режиме — `DecoratedCustomViewStyle` с моноширинным заголовком капсом, красной точкой и коротким вибро `0-30-40-30`; в Cozy — `BigTextStyle`.
+- FCM: `DuoMessagingService` показывает data-сообщения (`title`, `body`, `channel`, `deepLink`) и обновляет токен устройства.

@@ -1,0 +1,195 @@
+package app.duo.home.data.model
+
+import com.google.firebase.firestore.DocumentId
+
+// ---------------------------------------------------------------------------
+// Схема данных на все фазы. Модели объявлены заранее, чтобы структура Firestore
+// и правила безопасности были стабильны с первого релиза.
+// Все модели имеют значения по умолчанию — это требование Firestore для десериализации.
+// ---------------------------------------------------------------------------
+
+/** `tasks/{taskId}` */
+data class Subtask(val title: String = "", val done: Boolean = false)
+
+data class Task(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val assigneeUid: String = "",
+    val dueDate: Long? = null,
+    /** Правило повтора: none / daily / weekly / monthly / rotate (чья очередь). */
+    val repeatRule: String = "none",
+    /** 0 — нет, 1 — низкий, 2 — средний, 3 — высокий. */
+    val priority: Int = 0,
+    val tags: List<String> = emptyList(),
+    val subtasks: List<Subtask> = emptyList(),
+    val done: Boolean = false,
+    val doneByUid: String = "",
+    val doneAt: Long? = null,
+    val createdByUid: String = "",
+    val createdAt: Long = 0L,
+)
+
+/** `shoppingItems/{itemId}` */
+data class ShoppingItem(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val quantity: Double = 1.0,
+    val unit: String = "шт",
+    /** Отдел магазина: овощи, молочка, мясо, бакалея, бытовая химия… */
+    val category: String = "",
+    val checked: Boolean = false,
+    val checkedByUid: String = "",
+    val checkedAt: Long? = null,
+    val addedByUid: String = "",
+    val addedFromRecipeId: String = "",
+    val createdAt: Long = 0L,
+)
+
+/** `purchaseHistory/{itemId}` — для автоподсказок. */
+data class PurchaseHistoryItem(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val category: String = "",
+    val lastBoughtAt: Long = 0L,
+    val buyCount: Int = 0,
+)
+
+/** `pantry/{itemId}` — холодильник. */
+data class PantryItem(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val expiresAt: Long? = null,
+    val quantity: Double = 1.0,
+    val unit: String = "шт",
+)
+
+/** `recipes/{recipeId}` */
+data class Ingredient(val name: String = "", val qty: Double = 0.0, val unit: String = "")
+
+data class Recipe(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val photoBase64Webp: String = "",
+    val ingredients: List<Ingredient> = emptyList(),
+    val steps: List<String> = emptyList(),
+    val sourceUrl: String = "",
+    val portions: Int = 2,
+    val createdAt: Long = 0L,
+)
+
+/** `menuPlan/{dateId}` — dateId в формате yyyy-MM-dd_mealType. */
+data class MenuPlanEntry(
+    @DocumentId val id: String = "",
+    val date: String = "",
+    val recipeId: String = "",
+    /** breakfast / lunch / dinner */
+    val mealType: String = "dinner",
+)
+
+/** `expenses/{expenseId}` */
+data class Expense(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val amount: Double = 0.0,
+    val paidByUid: String = "",
+    /** Доля плательщика (0.5 = 50/50). */
+    val splitRatio: Double = 0.5,
+    val category: String = "",
+    val date: Long = 0L,
+    /** Сырая строка QR-кода чека ФНС: t=...&s=...&fn=...&i=...&fp=...&n=1 */
+    val receiptFnQrRaw: String = "",
+)
+
+/** `recurringPayments/{paymentId}` */
+data class RecurringPayment(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val amount: Double = 0.0,
+    val dayOfMonth: Int = 1,
+    val category: String = "",
+    val active: Boolean = true,
+)
+
+/** `meterReadings/{readingId}` */
+data class MeterReading(
+    @DocumentId val id: String = "",
+    /** вода_гор / вода_хол / электро */
+    val type: String = "",
+    val value: Double = 0.0,
+    val date: Long = 0L,
+)
+
+/** `promocodes/{promoHashId}` — id = sha1(shop + code) для дедупликации между телефонами. */
+data class Promocode(
+    @DocumentId val id: String = "",
+    val shop: String = "",
+    val code: String = "",
+    val discount: String = "",
+    val expiresAt: Long? = null,
+    val used: Boolean = false,
+    val sourcePackage: String = "",
+    val createdAt: Long = 0L,
+)
+
+/** `parcels/{parcelId}` */
+data class Parcel(
+    @DocumentId val id: String = "",
+    val shop: String = "",
+    val qrImageBase64Webp: String = "",
+    val barcodeValue: String = "",
+    val pickupCodeDigits: String = "",
+    val pickupAddress: String = "",
+    val comment: String = "",
+    val storageDeadline: Long? = null,
+    /** ожидается / забрать / забрано */
+    val status: String = "ожидается",
+    val createdAt: Long = 0L,
+)
+
+/** `wiki/{articleId}` */
+data class WikiArticle(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val category: String = "",
+    val content: String = "",
+    val updatedAt: Long = 0L,
+)
+
+/** `medicine/{itemId}` */
+data class MedicineItem(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val expiresAt: Long? = null,
+    val quantity: String = "",
+    val purpose: String = "",
+)
+
+/** `maintenance/{itemId}` — расходники и ТО дома. */
+data class MaintenanceItem(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val intervalDays: Int = 30,
+    val lastDoneAt: Long = 0L,
+    val nextDueAt: Long = 0L,
+)
+
+/** `importantDates/{dateId}` */
+data class ImportantDate(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    /** ISO-дата yyyy-MM-dd. */
+    val date: String = "",
+    val remindDaysBefore: Int = 7,
+    val repeatYearly: Boolean = true,
+)
+
+/** `links/{linkId}` */
+data class SavedLink(
+    @DocumentId val id: String = "",
+    val url: String = "",
+    /** рецепт / свидание / покупка / мем */
+    val category: String = "",
+    val title: String = "",
+    val previewImageUrl: String = "",
+    val createdAt: Long = 0L,
+)

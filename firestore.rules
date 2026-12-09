@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function familyData(familyId) { return get(/databases/$(database)/documents/families/$(familyId)).data; }
+    function isFamilyMember(familyId) { return signedIn() && request.auth.uid in familyData(familyId).memberUids; }
+
+    // Профили: читать может любой вошедший (нужно для карточки «Найдено пространство от {Имя}»),
+    // писать — только владелец.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid);
+      allow delete: if false;
+    }
+
+    match /families/{familyId} {
+      // Список открытых семей (memberCount == 1) виден всем вошедшим — база приватная, аккаунтов два.
+      allow read: if signedIn();
+      // Создать может только тот, кто записывает себя единственным участником.
+      allow create: if signedIn()
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.memberCount == 1;
+      // Обновлять: участник семьи — любые поля; посторонний — только присоединение вторым.
+      allow update: if isFamilyMember(familyId)
+        || (signedIn()
+            && resource.data.memberCount == 1
+            && request.resource.data.memberCount == 2
+            && request.resource.data.memberUids == resource.data.memberUids.concat([request.auth.uid])
+            && request.resource.data.inviteCode == resource.data.inviteCode);
+      allow delete: if false;
+
+      // Профили участников внутри семьи: читать/писать могут оба партнёра
+      // (партнёр пишет customNicknameByPartner). Создать свой документ может присоединяющийся.
+      match /members/{memberId} {
+        allow read: if signedIn();
+        allow create: if isOwner(memberId);
+        allow update: if isFamilyMember(familyId);
+        allow delete: if false;
+      }
+
+      // Все остальные подколлекции дома — только для двоих участников.
+      match /{collection}/{docId} {
+        allow read, write: if isFamilyMember(familyId);
+      }
+    }
+  }
+}

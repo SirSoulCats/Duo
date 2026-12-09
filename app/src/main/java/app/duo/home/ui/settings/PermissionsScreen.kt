@@ -1,0 +1,209 @@
+package app.duo.home.ui.settings
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoPrimaryButton
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.theme.DuoTheme
+
+/**
+ * Разрешения, нужные Duo для работы в фоне, и инструкция по обходу Restricted Settings
+ * (Android 13–16 для APK не из Google Play).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PermissionsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var batteryIgnored by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsGranted = hasNotificationPermission(context)
+    }
+
+    // Обновляем статусы, когда возвращаемся из системных настроек
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = hasNotificationPermission(context)
+                batteryIgnored = isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DuoScreenContainer(kind = BackgroundKind.FINANCE) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { DuoHeadline("Разрешения и фон", style = MaterialTheme.typography.titleLarge, rows = 8) },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 32.dp),
+            ) {
+                PermissionCard(
+                    title = "Уведомления",
+                    granted = notificationsGranted,
+                    description = "Чтобы видеть статусы партнёра, посылки и напоминания. Каналы разделены — на Nothing Phone к каждому можно привязать свой Glyph-паттерн.",
+                    actionText = if (notificationsGranted) "Настроить каналы" else "Разрешить",
+                    onAction = {
+                        if (!notificationsGranted && Build.VERSION.SDK_INT >= 33) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                            )
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                PermissionCard(
+                    title = "Без ограничений батареи",
+                    granted = batteryIgnored,
+                    description = "Чтобы заряд и статус «Еду домой» доходили до партнёра вовремя, а синхронизация не засыпала.",
+                    actionText = if (batteryIgnored) "Готово" else "Отключить оптимизацию",
+                    onAction = {
+                        if (!batteryIgnored) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+                                )
+                            }.onFailure {
+                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("Настройки с ограниченным доступом", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Duo установлен из APK, а не из Google Play, поэтому Android 13–16 по умолчанию блокирует доступ к специальным возможностям и чтению уведомлений (они понадобятся для авто-парсера промокодов и кнопки Essential Key).\n\nРазблокировать можно в 2 клика:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Step(1, "Нажмите кнопку ниже — откроется страница «О приложении».")
+                    Step(2, "В правом верхнем углу нажмите ⋮ и выберите «Разрешить настройки с ограниченным доступом». Подтвердите блокировкой экрана.")
+                    Step(3, "Вернитесь в Duo — нужные переключатели станут доступны.")
+                    Spacer(Modifier.height(12.dp))
+                    DuoPrimaryButton(
+                        text = "Открыть «О приложении»",
+                        onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Если пункта в меню нет — значит, ограничение уже снято или не требуется на вашей прошивке.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionCard(title: String, granted: Boolean, description: String, actionText: String, onAction: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = if (granted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (granted) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onAction, enabled = !(granted && actionText == "Готово")) { Text(actionText) }
+    }
+}
+
+@Composable
+private fun Step(n: Int, text: String) {
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text("$n.", style = MaterialTheme.typography.bodyMedium, color = DuoTheme.style.accent)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}

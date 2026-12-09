@@ -1,0 +1,315 @@
+package app.duo.home.ui.settings
+
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.R
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.ColorPickerDialog
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.SectionTitle
+import app.duo.home.core.designsystem.SettingRow
+import app.duo.home.core.theme.AppearanceSettings
+import app.duo.home.core.theme.CozyPalette
+import app.duo.home.core.theme.DuoIcon
+import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.theme.IconMode
+import app.duo.home.core.theme.SchemeGenerator
+import app.duo.home.core.theme.ThemeMode
+
+/** Настройки внешнего вида: два мира, палитры, иконка, фоновые иллюстрации. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltViewModel()) {
+    val s by viewModel.settings.collectAsStateWithLifecycle()
+    var showPicker by remember { mutableStateOf(false) }
+    val style = DuoTheme.style
+
+    DuoScreenContainer(kind = BackgroundKind.PLAIN) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { DuoHeadline("Внешний вид", style = MaterialTheme.typography.titleLarge, rows = 8) },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 32.dp),
+            ) {
+                // ---- Nothing OS Mode ----
+                DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                    SettingRow(
+                        title = "Стиль Nothing OS (Дизайн любимой)",
+                        subtitle = "Матовый чёрный, точечная типографика, красный акцент — интерфейс, виджет, иконка и уведомления",
+                        trailing = { Switch(checked = s.nothingMode, onCheckedChange = viewModel::setNothingMode) },
+                    )
+                }
+
+                SectionTitle("Тема")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    ThemeMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = s.themeMode == mode,
+                            onClick = { viewModel.setThemeMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = ThemeMode.entries.size),
+                        ) {
+                            Text(
+                                when (mode) {
+                                    ThemeMode.LIGHT -> "Светлая"
+                                    ThemeMode.DARK -> "Тёмная"
+                                    ThemeMode.SYSTEM -> "Системная"
+                                },
+                            )
+                        }
+                    }
+                }
+                SettingRow(
+                    title = "AMOLED Black",
+                    subtitle = "Чистый чёрный фон в тёмной теме — экономит батарею на OLED",
+                    trailing = { Switch(checked = s.amoledBlack || s.nothingMode, enabled = !s.nothingMode, onCheckedChange = viewModel::setAmoled) },
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SettingRow(
+                        title = "Material You",
+                        subtitle = "Цвета из обоев рабочего стола",
+                        trailing = { Switch(checked = s.dynamicColor && !s.nothingMode, enabled = !s.nothingMode, onCheckedChange = viewModel::setDynamicColor) },
+                    )
+                }
+
+                SectionTitle("Уютная палитра")
+                if (s.nothingMode) {
+                    Text(
+                        "Выбор палитры выключит стиль Nothing OS и вернёт уютный Material 3.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                PaletteGrid(
+                    settings = s,
+                    onSelect = viewModel::setPalette,
+                    onCustom = { showPicker = true },
+                )
+
+                SectionTitle("Иконка приложения")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    SegmentedButton(
+                        selected = s.iconMode == IconMode.AUTO,
+                        onClick = { viewModel.setIconMode(IconMode.AUTO) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) { Text("Автоматически") }
+                    SegmentedButton(
+                        selected = s.iconMode == IconMode.MANUAL,
+                        onClick = { viewModel.setIconMode(IconMode.MANUAL) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) { Text("Вручную") }
+                }
+                Text(
+                    text = if (s.iconMode == IconMode.AUTO) "Иконка подстраивается под тему: Светлая / Тёмная / Nothing. Системные тематические иконки Android 13+ тоже поддерживаются." else "Любая из четырёх — независимо от темы и телефона.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                IconChooser(selected = if (s.iconMode == IconMode.MANUAL) s.manualIcon else null, onSelect = viewModel::setManualIcon)
+
+                SectionTitle("Фоновые иллюстрации")
+                SettingRow(
+                    title = "Фоновые иллюстрации",
+                    subtitle = "Лёгкие узоры под контентом: домик, травы, волны",
+                    trailing = { Switch(checked = s.backgroundsEnabled, onCheckedChange = viewModel::setBackgroundsEnabled) },
+                )
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text("Прозрачность: ${s.backgroundOpacityPercent}%", style = MaterialTheme.typography.bodyMedium)
+                    Slider(
+                        value = s.backgroundOpacityPercent.toFloat(),
+                        onValueChange = { viewModel.setBackgroundOpacity(it.toInt()) },
+                        valueRange = 0f..AppearanceSettings.MAX_BACKGROUND_OPACITY.toFloat(),
+                        steps = AppearanceSettings.MAX_BACKGROUND_OPACITY - 1,
+                        enabled = s.backgroundsEnabled,
+                    )
+                    Text(
+                        "В тёмной теме узор автоматически мягче (≈ на четверть). Сейчас на экране: ${"%.0f".format(style.backgroundAlpha * 100)}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        ColorPickerDialog(
+            title = "Свой цвет темы",
+            initial = Color(s.customSeedArgb),
+            onDismiss = { showPicker = false },
+            onConfirm = { viewModel.setCustomSeed(it.toArgb()); showPicker = false },
+        )
+    }
+}
+
+@Composable
+private fun PaletteGrid(settings: AppearanceSettings, onSelect: (CozyPalette) -> Unit, onCustom: () -> Unit) {
+    val presets = CozyPalette.entries.filter { it != CozyPalette.CUSTOM }
+    val selected = if (settings.nothingMode || settings.dynamicColor) null else settings.palette
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        presets.chunked(2).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { palette ->
+                    PaletteChip(palette = palette, selected = selected == palette, onClick = { onSelect(palette) }, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PaletteChip(
+                palette = CozyPalette.CUSTOM,
+                selected = selected == CozyPalette.CUSTOM,
+                seedOverride = Color(settings.customSeedArgb),
+                onClick = onCustom,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalIconButton(onClick = onCustom) { Icon(Icons.Filled.Palette, contentDescription = "Открыть палитру") }
+        }
+    }
+}
+
+@Composable
+private fun PaletteChip(
+    palette: CozyPalette,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    seedOverride: Color? = null,
+) {
+    val seed = seedOverride ?: palette.seed
+    val mono = palette == CozyPalette.NOTHING_RED_MONO
+    val light = remember(seed, mono) { SchemeGenerator.fromSeed(seed, dark = false, amoled = false, mono = mono) }
+    val dark = remember(seed, mono) { SchemeGenerator.fromSeed(seed, dark = true, amoled = false, mono = mono) }
+    val shape = RoundedCornerShape(DuoTheme.style.smallCorner + 2.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp)) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(light.primaryContainer))
+            Box(Modifier.size(22.dp).align(Alignment.Center).clip(CircleShape).background(light.primary))
+            Box(Modifier.size(12.dp).align(Alignment.BottomEnd).clip(CircleShape).background(dark.primary).border(1.dp, dark.surface, CircleShape))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(palette.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(palette.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun IconChooser(selected: DuoIcon?, onSelect: (DuoIcon) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DuoIcon.entries.forEach { icon ->
+            val (fg, bg) = when (icon) {
+                DuoIcon.LIGHT -> R.drawable.ic_fg_light to Color(0xFFFFF4E6)
+                DuoIcon.DARK -> R.drawable.ic_fg_dark to Color(0xFF1B1A24)
+                DuoIcon.NOTHING -> R.drawable.ic_fg_nothing to Color.Black
+                DuoIcon.COZY -> R.drawable.ic_fg_cozy to Color(0xFFF6E3D3)
+            }
+            val isSelected = selected == icon
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelect(icon) }
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(bg)
+                        .border(
+                            width = if (isSelected) 3.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = RoundedCornerShape(18.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Adaptive-иконка: видимая область ≈ 66/108 от foreground, поэтому увеличиваем
+                    Image(painter = painterResource(fg), contentDescription = icon.title, modifier = Modifier.size(100.dp))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(icon.title, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        }
+    }
+}
