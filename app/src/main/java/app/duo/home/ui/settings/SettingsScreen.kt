@@ -45,6 +45,7 @@ fun SettingsScreen(
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Настройки", style = MaterialTheme.typography.titleLarge, rows = 8) },

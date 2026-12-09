@@ -86,6 +86,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
     DuoScreenContainer(kind = BackgroundKind.FINANCE) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Разрешения и фон", style = MaterialTheme.typography.titleLarge, rows = 8) },
