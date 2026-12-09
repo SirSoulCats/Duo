@@ -36,6 +36,16 @@ AccessibilityService, ML Kit, Jsoup, Coil — по мере фаз.
 
 `minSdk 26` · `targetSdk 36` · `compileSdk 36` · package `app.duo.home`.
 
+| | Версия | | Версия |
+|---|---|---|---|
+| AGP | 8.13.2 | Compose BOM | 2025.09.01 |
+| Gradle | 8.14.2 | Hilt | 2.57.2 |
+| Kotlin | 2.3.0 | Firebase BOM | 33.7.0 |
+| KSP | 2.3.4 | DataStore / Navigation | 1.2.0 / 2.9.6 |
+
+Статус сборки: CI зелёный, debug APK собирается (≈ 24 МБ) и лежит артефактом
+`duo-debug-apk` в запуске Actions.
+
 ## Структура репозитория
 
 ```

@@ -39,8 +39,17 @@
 - Unit-тесты: контраст всех палитр в обеих темах (WCAG), генерация и валидация кодов
   приглашений, логика выбора иконки.
 
+### Проверено
+
+- CI (GitHub Actions, Android CI) — **зелёный**: `testDebugUnitTest assembleDebug` проходит,
+  артефакт `duo-debug-apk` (~24 МБ) собирается на `ubuntu-latest` + JDK 21 + Android SDK 36.
+
 ### Технические детали
 
 - `applicationIdSuffix = ".debug"` — debug и release живут на телефоне одновременно.
+- Версии: AGP 8.13.2 · Gradle 8.14.2 · Kotlin 2.3.0 · KSP 2.3.4 · Hilt 2.57.2 ·
+  Compose BOM 2025.09.01 · Firebase BOM 33.7.0 · DataStore 1.2.0 · Navigation 2.9.6.
+- Hilt 2.57 читает Kotlin-метаданные только до 2.2, поэтому `kotlin-metadata-jvm`
+  принудительно поднят до версии Kotlin через `resolutionStrategy` в `app/build.gradle.kts`.
 - Иконка рабочего стола синхронизируется с темой через `LaunchedEffect` в `AppRoot`
   и не мигает при переключении: сначала включается новый alias, затем гасятся остальные.
