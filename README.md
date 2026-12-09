@@ -61,12 +61,17 @@ docs/           # SETUP, concepts
 
 ```bash
 # 1. Положите google-services.json в app/ (см. docs/SETUP.md)
-# 2. Сгенерируйте wrapper (один раз, если jar отсутствует):
-gradle wrapper --gradle-version 8.11.1
-# 3. Сборка debug APK:
-./gradlew assembleDebug
+# 2. Соберите debug APK (Gradle 8.11.1 + JDK 17):
+gradle assembleDebug
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
+
+`gradle/wrapper/gradle-wrapper.jar` не хранится в репозитории: CI ставит
+Gradle 8.11.1 через `gradle/actions/setup-gradle` и собирает напрямую.
+Хотите локальный `./gradlew` — выполните один раз `gradle wrapper --gradle-version 8.11.1`.
+
+Готовый debug APK с последней зелёной сборки лежит в артефактах GitHub Actions:
+Actions → последний успешный run → `duo-debug-apk`.
 
 Debug-сборка имеет `applicationIdSuffix = ".debug"` — релизная и тестовая версии стоят на одном телефоне одновременно.
 
