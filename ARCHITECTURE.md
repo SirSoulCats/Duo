@@ -19,6 +19,7 @@ app.duo.home
 │   ├── designsystem/         — DuoScreenContainer, CozyBackground, DotMatrixText, DuoCard, состояния, аватарки, ColorPicker
 │   ├── icon/AppIconManager   — activity-alias переключение 4 иконок
 │   ├── haptics/DuoHaptics    — tap / success / nothingPulse / heartbeat
+│   ├── security/             — CredentialVault: «запомнить логин и пароль» (AES-GCM, ключ в Android Keystore)
 │   └── util/                 — ImageCompressor (WebP), InviteCodes, QrCodeGenerator, Dates, SmartClipboard, DevResetGuard, CrashReporter
 ├── data/
 │   ├── model/                — все модели Firestore (см. §3)

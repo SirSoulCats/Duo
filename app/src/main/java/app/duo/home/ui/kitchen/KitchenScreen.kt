@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -137,6 +138,13 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
         }
     }
 
+    if (s.catalogOpen) {
+        CatalogSheet(
+            inList = (s.sections.flatMap { it.items }).map { it.name.lowercase() }.toSet(),
+            onDismiss = { viewModel.setCatalogOpen(false) },
+            onAdd = { viewModel.addFromInput(it) },
+        )
+    }
     s.editingItem?.let { item ->
         ShoppingItemSheet(item = item, onDismiss = { viewModel.openItem(null) }, onSave = viewModel::saveItem, onDelete = viewModel::deleteItem)
     }
@@ -191,7 +199,11 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { viewModel.addFromInput() }),
                 trailingIcon = {
-                    if (s.input.isNotBlank()) IconButton(onClick = { viewModel.addFromInput() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+                    if (s.input.isNotBlank()) {
+                        IconButton(onClick = { viewModel.addFromInput() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+                    } else {
+                        IconButton(onClick = { viewModel.setCatalogOpen(true) }) { Icon(Icons.Filled.MenuBook, contentDescription = "Каталог") }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )

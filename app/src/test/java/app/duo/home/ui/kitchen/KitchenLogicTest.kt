@@ -57,6 +57,49 @@ class KitchenLogicTest {
         assertEquals("Мясо, птица, рыба", ShoppingCatalog.guessDepartment("Куриное филе"))
         assertEquals(ShoppingCatalog.OTHER, ShoppingCatalog.guessDepartment("Что-то непонятное"))
         assertEquals(ShoppingCatalog.OTHER, ShoppingCatalog.guessDepartment(""))
+        // длинное совпадение важнее короткого
+        assertEquals("Мясо, птица, рыба", ShoppingCatalog.guessDepartment("Печень говяжья"))
+        assertEquals("Сладкое и снеки", ShoppingCatalog.guessDepartment("Печенье овсяное"))
+        assertEquals("Гигиена и красота", ShoppingCatalog.guessDepartment("Зубная паста"))
+        assertEquals("Консервы и соусы", ShoppingCatalog.guessDepartment("Томатная паста"))
+        assertEquals("Бакалея", ShoppingCatalog.guessDepartment("Паста"))
+        assertEquals("Кулинария", ShoppingCatalog.guessDepartment("Салат оливье"))
+        assertEquals("Овощи и фрукты", ShoppingCatalog.guessDepartment("Салат айсберг"))
+        assertEquals("Алкоголь", ShoppingCatalog.guessDepartment("Пиво светлое"))
+        assertEquals("Напитки", ShoppingCatalog.guessDepartment("Безалкогольное пиво"))
+        assertEquals("Аптека", ShoppingCatalog.guessDepartment("таблетки от головы"))
+        assertEquals("Бытовая химия", ShoppingCatalog.guessDepartment("Таблетки для посудомойки"))
+        assertEquals("Для дома", ShoppingCatalog.guessDepartment("Чайник"))
+        assertEquals("Чай и кофе", ShoppingCatalog.guessDepartment("Чай зелёный"))
+    }
+
+    @Test
+    fun `keywords match only at word start`() {
+        // «ром» не должен находиться внутри «хром», «нут» — внутри «минутка»
+        assertEquals(ShoppingCatalog.OTHER, ShoppingCatalog.guessDepartment("Хром"))
+        assertEquals(ShoppingCatalog.OTHER, ShoppingCatalog.guessDepartment("Минутка"))
+        assertEquals("Алкоголь", ShoppingCatalog.guessDepartment("Ром"))
+        assertEquals("Бакалея", ShoppingCatalog.guessDepartment("Нут"))
+        assertEquals("Напитки", ShoppingCatalog.guessDepartment("Крем-сода"))
+    }
+
+    @Test
+    fun `every catalog product resolves to its own department`() {
+        val wrong = ShoppingCatalog.allProducts.filter { (name, dep) -> ShoppingCatalog.guessDepartment(name) != dep }
+        assertEquals("Товары попали не в свой отдел: $wrong", emptyList<Pair<String, String>>(), wrong)
+        assertTrue(ShoppingCatalog.allProducts.size > 1000)
+        assertEquals(ShoppingCatalog.allProducts.size, ShoppingCatalog.allProducts.map { it.first.lowercase() }.distinct().size)
+    }
+
+    @Test
+    fun `catalog search prefers prefix matches`() {
+        val r = ShoppingCatalog.search("моло")
+        assertEquals("Молоко", r.first())
+        assertTrue(r.all { it.lowercase().contains("моло") })
+        assertTrue(ShoppingCatalog.search("м").isEmpty())
+        assertTrue(ShoppingCatalog.search("сметан").contains("Сметана"))
+        // поиск по началу любого слова: «сливоч» находит «Масло сливочное»
+        assertTrue(ShoppingCatalog.search("сливоч").contains("Масло сливочное"))
     }
 
     @Test
@@ -96,6 +139,8 @@ class KitchenLogicTest {
         val s = KitchenViewModel.suggestions("мо", history, current)
         assertEquals(listOf("Молоко", "Мороженое"), s.take(2))
         assertFalse("Морковь" in s)
+        // после истории подтягивается каталог
+        assertTrue(s.size > 2 && s.size <= 12)
         // пустой ввод — часто покупаемое первым, потом стартовый каталог
         val empty = KitchenViewModel.suggestions("", history, emptyList())
         assertEquals("Молоко", empty.first())

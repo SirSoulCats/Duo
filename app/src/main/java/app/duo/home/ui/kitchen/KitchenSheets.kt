@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -17,7 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -26,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -39,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
@@ -246,6 +253,77 @@ fun PantryItemSheet(
         DuoDatePickerDialog(initial = Dates.fromIso(expIso), onDismiss = { showDate = false }) { picked ->
             picked?.let { expIso = Dates.toIso(it) }
             showDate = false
+        }
+    }
+}
+
+/**
+ * Каталог товаров по отделам: поиск + чипы отделов + плитка товаров. Тап по товару добавляет его в список
+ * (повторный тап — прибавляет количество), галочка показывает, что товар уже в списке.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun CatalogSheet(inList: Set<String>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by rememberSaveable { mutableStateOf("") }
+    var department by rememberSaveable { mutableStateOf(ShoppingCatalog.departments.first().name) }
+    var justAdded by remember { mutableStateOf(setOf<String>()) }
+    val searching = query.trim().length >= 2
+    val results = remember(query) { if (searching) ShoppingCatalog.search(query, 60) else emptyList() }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()) {
+            Text("Каталог", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "${ShoppingCatalog.allProducts.size} товаров в ${ShoppingCatalog.departments.size - 1} отделах. Тап — в список, ещё тап — плюс одна штука.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(40) },
+                placeholder = { Text("Поиск по каталогу") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Delete, contentDescription = "Очистить") } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            if (!searching) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ShoppingCatalog.departments.filter { it.name != ShoppingCatalog.OTHER }.forEach { d ->
+                        FilterChip(selected = department == d.name, onClick = { department = d.name }, label = { Text("${d.emoji} ${d.name}", maxLines = 1) })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            val products = if (searching) results else ShoppingCatalog.products(department)
+            LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                item {
+                    if (products.isEmpty()) {
+                        Text(
+                            if (searching) "Ничего не нашли — просто напишите «$query» в строке списка, отдел подберём сами." else "В этом отделе пока пусто.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            products.forEach { name ->
+                                val added = name.lowercase() in inList || name in justAdded
+                                SuggestionChip(
+                                    onClick = { justAdded = justAdded + name; onAdd(name) },
+                                    label = { Text(name, maxLines = 1) },
+                                    icon = if (added) ({ Icon(Icons.Filled.Check, contentDescription = "В списке", modifier = Modifier.size(16.dp)) }) else null,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
         }
     }
 }

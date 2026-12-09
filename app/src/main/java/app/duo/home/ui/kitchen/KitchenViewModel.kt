@@ -52,6 +52,7 @@ data class KitchenUiState(
     val storeMode: Boolean = false,
     val editingItem: ShoppingItem? = null,
     val confirmClear: Boolean = false,
+    val catalogOpen: Boolean = false,
     // --- холодильник ---
     val pantrySections: List<PantrySection> = emptyList(),
     val soonCount: Int = 0,
@@ -163,6 +164,7 @@ class KitchenViewModel @Inject constructor(
     }
 
     fun openItem(item: ShoppingItem?) = ui.update { it.copy(editingItem = item) }
+    fun setCatalogOpen(open: Boolean) = ui.update { it.copy(catalogOpen = open) }
 
     fun saveItem(item: ShoppingItem) {
         val m = me.value ?: return
@@ -262,7 +264,8 @@ class KitchenViewModel @Inject constructor(
             val filtered = if (q.isBlank()) pool else {
                 val starts = pool.filter { it.lowercase().startsWith(q) }
                 val contains = pool.filter { q.length >= 2 && !it.lowercase().startsWith(q) && it.lowercase().contains(q) }
-                starts + contains
+                // Дальше — большой каталог товаров по отделам (история и частое — всегда первыми).
+                (starts + contains + ShoppingCatalog.search(q, limit * 2)).distinctBy { it.lowercase() }
             }
             return filtered.filter { it.lowercase() !in inList && it.lowercase() != q }.take(limit)
         }

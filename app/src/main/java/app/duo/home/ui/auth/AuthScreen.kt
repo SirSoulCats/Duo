@@ -2,6 +2,8 @@ package app.duo.home.ui.auth
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -144,9 +147,31 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                         )
                     }
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { viewModel.onRemember(!state.remember) },
+                ) {
+                    Checkbox(checked = state.remember, onCheckedChange = viewModel::onRemember)
+                    Column(Modifier.weight(1f)) {
+                        Text("Запомнить логин и пароль на этом устройстве", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (state.prefilled) "Сохранено. Если выкинет из аккаунта — войдём сами." else "Пароль хранится зашифрованным в защищённом хранилище телефона.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (state.prefilled) {
+                        TextButton(onClick = viewModel::forgetSaved) { Text("Забыть") }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 DuoPrimaryButton(
-                    text = if (state.mode == AuthMode.SIGN_IN) "Войти" else "Зарегистрироваться",
+                    text = when {
+                        state.autoSigningIn -> "Входим…"
+                        state.mode == AuthMode.SIGN_IN -> "Войти"
+                        else -> "Зарегистрироваться"
+                    },
                     onClick = { focus.clearFocus(); viewModel.submit() },
                     enabled = state.canSubmit,
                     loading = state.loading,

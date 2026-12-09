@@ -34,7 +34,7 @@ object DevResetGuard {
     private const val KEY_FORCE = "force_reset"
 
     /** Префиксы SharedPreferences, которые принадлежат Firebase/Google и чистятся их SDK самостоятельно. */
-    private val keepPrefsPrefixes = listOf("com.google", "FirebaseApp", "FirebaseHeartBeat", "WebView", "androidx.work", PREFS)
+    private val keepPrefsPrefixes = listOf("com.google", "FirebaseApp", "FirebaseHeartBeat", "WebView", "androidx.work", PREFS, app.duo.home.core.security.CredentialVault.PREFS)
 
     val buildId: String get() = "${BuildConfig.VERSION_CODE}-${BuildConfig.GIT_SHA}"
 
@@ -72,6 +72,8 @@ object DevResetGuard {
      */
     fun scheduleResetAndRestart(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FORCE, true).commit()
+        // Логин и пароль остаются подставленными на экране входа, но входить сами не будем — сброс нужен для чистого старта.
+        app.duo.home.core.security.CredentialVault.markManualSignOut(context)
         runCatching { FirebaseAuth.getInstance().signOut() }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
