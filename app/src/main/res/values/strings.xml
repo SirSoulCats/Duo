@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Duo</string>
+
+    <!-- Навигация -->
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_tasks">Дела</string>
+    <string name="nav_shopping">Покупки</string>
+    <string name="nav_recipes">Ужин</string>
+    <string name="nav_finance">Деньги</string>
+
+    <!-- Общие действия -->
+    <string name="action_back">Назад</string>
+    <string name="action_retry">Попробовать снова</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_copy">Скопировать</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_continue">Продолжить</string>
+    <string name="action_undo">Отменить</string>
+
+    <!-- Состояния -->
+    <string name="state_loading">Секунду, всё раскладываем по полочкам…</string>
+    <string name="state_empty_title">Здесь пока тихо</string>
+    <string name="state_error_title">Что-то не сложилось</string>
+    <string name="state_error_body">Похоже, интернет капризничает. Данные никуда не денутся — попробуйте ещё раз.</string>
+
+    <!-- Вход и семья -->
+    <string name="welcome_title">Duo</string>
+    <string name="welcome_subtitle">Маленький дом для двоих: дела, покупки, ужины и деньги — в одном уютном месте.</string>
+    <string name="welcome_sign_in">У нас уже есть аккаунт</string>
+    <string name="welcome_sign_up">Создать наш аккаунт</string>
+    <string name="auth_email">Почта</string>
+    <string name="auth_password">Пароль</string>
+    <string name="auth_name">Как тебя зовут?</string>
+    <string name="auth_sign_in_title">С возвращением</string>
+    <string name="auth_sign_up_title">Давай знакомиться</string>
+    <string name="auth_password_hint">Минимум 6 символов</string>
+    <string name="auth_error_empty_fields">Заполните почту и пароль</string>
+    <string name="auth_error_short_password">Пароль короче 6 символов</string>
+    <string name="auth_error_empty_name">Напишите, как вас называть</string>
+    <string name="family_title">Ваша семья</string>
+    <string name="family_create">Создать семью</string>
+    <string name="family_create_hint">Вы получите код из 6 символов — передайте его второй половинке.</string>
+    <string name="family_join">Присоединиться по коду</string>
+    <string name="family_code_label">Код приглашения</string>
+    <string name="family_code_invalid">Код состоит из 6 символов: буквы и цифры</string>
+    <string name="family_code_not_found">Такой код не нашёлся. Проверьте буквы и цифры.</string>
+    <string name="family_full">В этой семье уже двое. Для Duo этого достаточно 💛</string>
+    <string name="family_your_code">Код для второй половинки</string>
+    <string name="family_code_copied">Код скопирован — отправьте его любимому человеку</string>
+    <string name="family_waiting_partner">Ждём вторую половинку. Как только она подключится, здесь станет теплее.</string>
+
+    <!-- Главный экран -->
+    <string name="home_greeting_morning">Доброе утро</string>
+    <string name="home_greeting_day">Добрый день</string>
+    <string name="home_greeting_evening">Добрый вечер</string>
+    <string name="home_greeting_night">Тихой ночи</string>
+    <string name="home_section_style">Как выглядит Duo</string>
+    <string name="home_section_family">Наша семья</string>
+    <string name="home_section_soon">Дальше будет</string>
+    <string name="home_partner_missing">Вторая половинка ещё не подключилась</string>
+    <string name="home_open_settings">Настройки внешнего вида</string>
+    <string name="home_devices">Мои устройства</string>
+    <string name="home_theme_row">Тема</string>
+    <string name="home_palette_row">Палитра</string>
+    <string name="home_icon_row">Иконка</string>
+    <string name="home_background_row">Фоновый узор</string>
+
+    <!-- Настройки: внешний вид -->
+    <string name="appearance_title">Внешний вид</string>
+    <string name="appearance_theme_mode">Режим темы</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="appearance_dynamic_color">Цвета из обоев (Material You)</string>
+    <string name="appearance_dynamic_color_hint">Доступно на Android 12 и новее</string>
+    <string name="appearance_palette">Палитра</string>
+    <string name="appearance_custom_color">Свой цвет</string>
+    <string name="appearance_custom_color_hint">Ползунки оттенка и насыщенности — схема соберётся сама</string>
+    <string name="appearance_nothing_mode">Стиль Nothing OS (дизайн любимой)</string>
+    <string name="appearance_nothing_mode_hint">Точечная типографика, чёрный фон, красные акценты — как на Nothing Phone</string>
+    <string name="appearance_icon_mode">Иконка приложения</string>
+    <string name="appearance_icon_auto">Автоматически под тему</string>
+    <string name="appearance_icon_manual">Выбрать вручную</string>
+    <string name="appearance_icon_hint">Рабочий стол обновится через пару секунд</string>
+    <string name="icon_light">Светлая</string>
+    <string name="icon_dark">Тёмная</string>
+    <string name="icon_nothing">Nothing</string>
+    <string name="icon_cozy">Парная</string>
+    <string name="appearance_backgrounds">Фоновые иллюстрации</string>
+    <string name="appearance_backgrounds_hint">Тёплые узоры под контентом — не мешают читать</string>
+    <string name="appearance_background_opacity">Прозрачность узора</string>
+    <string name="appearance_preview">Предпросмотр</string>
+    <string name="appearance_preview_sample">Так выглядит карточка в текущей теме</string>
+    <string name="appearance_device_hint">Определено устройство: %1$s</string>
+
+    <!-- Настройки: устройства -->
+    <string name="devices_title">Мои устройства</string>
+    <string name="devices_subtitle">Пуш-уведомления приходят на все ваши телефоны, а статус «Еду домой» — только с основного.</string>
+    <string name="devices_this">Это устройство</string>
+    <string name="devices_primary">Основной телефон со мной</string>
+    <string name="devices_make_primary">Сделать основным</string>
+    <string name="devices_last_active">Был в сети %1$s</string>
+    <string name="devices_empty">Пока только один телефон. Второй появится здесь после входа в аккаунт.</string>
+
+    <!-- Настройки: аккаунт -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_account">Аккаунт</string>
+    <string name="settings_signed_in_as">Вы вошли как %1$s</string>
+    <string name="settings_sign_out">Выйти из аккаунта</string>
+    <string name="settings_sign_out_confirm">Выйти? Данные семьи останутся в облаке.</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_version">Версия %1$s</string>
+    <string name="settings_roadmap">Что дальше в Duo</string>
+
+    <!-- Раздел «скоро» -->
+    <string name="soon_badge">Фаза %1$s</string>
+    <string name="soon_title">Этот уголок ещё обустраивается</string>
+    <string name="soon_body">Раздел появится в фазе %1$s. Все данные и настройки уже синхронизируются — ничего не потеряется.</string>
+    <string name="soon_cta">Вернуться на главную</string>
+
+    <!-- Утилиты -->
+    <string name="device_nothing">Nothing Phone</string>
+    <string name="device_other">%1$s</string>
+    <string name="time_just_now">только что</string>
+    <string name="time_minutes_ago">%1$d мин назад</string>
+    <string name="time_hours_ago">%1$d ч назад</string>
+    <string name="time_days_ago">%1$d дн назад</string>
+    <string name="copied">Скопировано</string>
+</resources>

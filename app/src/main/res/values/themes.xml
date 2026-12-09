@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Базовая системная тема: нужна только чтобы окно не мигало белым до первого кадра Compose.
+        Реальные цвета рисует DuoTheme (Material 3 / Nothing OS).
+    -->
+    <style name="Theme.Duo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/duo_window_bg_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

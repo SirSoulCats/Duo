@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M 29.30,55.50 a 16.20,16.20 0 1,0 32.40,0 a 16.20,16.20 0 1,0 -32.40,0 Z M 35.90,55.50 a 9.60,9.60 0 1,0 19.20,0 a 9.60,9.60 0 1,0 -19.20,0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+    <path
+        android:pathData="M 47.30,51.00 a 16.20,16.20 0 1,0 32.40,0 a 16.20,16.20 0 1,0 -32.40,0 Z M 53.90,51.00 a 9.60,9.60 0 1,0 19.20,0 a 9.60,9.60 0 1,0 -19.20,0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd" />
+</vector>

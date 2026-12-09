@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// Duo — приватное приложение для двоих.
+// Модель доступа: два человека, одна семья, всё под /families/{familyId}.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Семья текущего пользователя (get() выполняется движком правил и не зависит от прав на users/*)
+    function myFamilyId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.familyId;
+    }
+
+    function isMemberOf(familyId) {
+      return signedIn() && exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+
+    // Карта «пользователь → семья». Нужна, чтобы найти свою семью на новом устройстве.
+    match /users/{uid} {
+      allow read, create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    match /families/{familyId} {
+      // Читать семью может любой вошедший: только так работает вход по коду приглашения.
+      // Ничего чувствительного в документе семьи нет — только название и код.
+      allow read: if signedIn();
+      allow create: if signedIn()
+                    && request.resource.data.createdByUid == request.auth.uid
+                    && request.resource.data.inviteCode is string
+                    && request.resource.data.inviteCode.size() == 6;
+      allow update: if isMemberOf(familyId);
+      allow delete: if false;
+
+      match /members/{memberId} {
+        // Себя видит и правит каждый; партнёр видит второго участника,
+        // чтобы показывать статус, заряд и список устройств.
+        allow read: if signedIn() && (request.auth.uid == memberId || isMemberOf(familyId));
+        allow create, update: if signedIn() && (request.auth.uid == memberId || isMemberOf(familyId));
+        allow delete: if false;
+      }
+
+      // Все остальные коллекции семьи (задачи, покупки, рецепты, расходы…)
+      match /{document=**} {
+        allow read, write: if isMemberOf(familyId);
+      }
+    }
+  }
+}

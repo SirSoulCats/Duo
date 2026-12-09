@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="duo_accent_fallback">#C68A5B</color>
+    <color name="duo_window_bg_light">#FFF7EE</color>
+    <color name="duo_window_bg_dark">#14110F</color>
+    <color name="duo_nothing_red">#FF0000</color>
+</resources>
