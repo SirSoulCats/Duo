@@ -37,6 +37,16 @@ object DevFakePartner {
         updatedAt = Dates.now(),
     )
 
+    /** Статус тестовой половинки для карточки «Партнёр» на дашборде. */
+    fun status(): app.duo.home.data.model.PartnerStatus = app.duo.home.data.model.PartnerStatus(
+        uid = UID,
+        statusText = "Дома, пью чай",
+        emoji = "☕",
+        batteryLevel = 73,
+        sourceDeviceName = "Тестовый телефон",
+        updatedAt = Dates.now() - 12 * 60_000L,
+    )
+
     /** Семья «как будто с двумя участниками». Настоящую полную семью не трогаем. */
     fun patchFamily(family: Family?, enabled: Boolean): Family? {
         if (!enabled || family == null || family.memberCount >= 2) return family
