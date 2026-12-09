@@ -71,4 +71,33 @@ class DuoNotifier @Inject constructor(
 
         runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
     }
+
+    /**
+     * Постоянное уведомление с прогрессом (режим «В магазине»): тихое, не смахивается,
+     * обновляется без повторного сигнала. На Android 16 показывается как Live Update, где поддерживается.
+     */
+    fun showProgress(id: Int, channelId: String, title: String, text: String, progress: Int, max: Int) {
+        if (!canPost()) return
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_DEEP_LINK, "shopping")
+        }
+        val pending = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setProgress(max.coerceAtLeast(1), progress.coerceIn(0, max.coerceAtLeast(1)), false)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentIntent(pending)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
+    }
+
+    fun cancel(id: Int) {
+        runCatching { NotificationManagerCompat.from(context).cancel(id) }
+    }
 }

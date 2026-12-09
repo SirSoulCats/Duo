@@ -1,0 +1,313 @@
+package app.duo.home.ui.kitchen
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.util.Dates
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.PantryItem
+import app.duo.home.data.model.PurchaseHistoryItem
+import app.duo.home.data.model.ShoppingCatalog
+import app.duo.home.data.model.ShoppingInput
+import app.duo.home.data.model.ShoppingItem
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.ShoppingRepository
+import app.duo.home.domain.repository.UserRepository
+import app.duo.home.notifications.DuoNotificationChannels
+import app.duo.home.notifications.DuoNotifier
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import javax.inject.Inject
+
+enum class KitchenTab(val title: String) { SHOPPING("Покупки"), PANTRY("Холодильник") }
+
+/** Группа позиций по отделу (в порядке маршрута по магазину). */
+data class ShoppingSection(val department: ShoppingCatalog.Department, val items: List<ShoppingItem>)
+
+/** Группа холодильника: «Съешь меня скоро» / «Свежее» / «Без срока». */
+data class PantrySection(val title: String, val alert: Boolean, val items: List<PantryItem>)
+
+data class KitchenUiState(
+    val loading: Boolean = true,
+    val me: Member? = null,
+    val partner: Member? = null,
+    val tab: KitchenTab = KitchenTab.SHOPPING,
+    // --- покупки ---
+    val input: String = "",
+    val suggestions: List<String> = emptyList(),
+    val sections: List<ShoppingSection> = emptyList(),
+    val bought: List<ShoppingItem> = emptyList(),
+    val openCount: Int = 0,
+    val storeMode: Boolean = false,
+    val editingItem: ShoppingItem? = null,
+    val confirmClear: Boolean = false,
+    // --- холодильник ---
+    val pantrySections: List<PantrySection> = emptyList(),
+    val soonCount: Int = 0,
+    val editingPantry: PantryItem? = null,
+    val message: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class KitchenViewModel @Inject constructor(
+    private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val shopping: ShoppingRepository,
+    private val haptics: DuoHaptics,
+    private val notifier: DuoNotifier,
+) : ViewModel() {
+
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private fun <T> perFamily(empty: T, block: (String) -> kotlinx.coroutines.flow.Flow<T>) =
+        me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
+
+    private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
+    private val items = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
+    private val history = perFamily(emptyList<PurchaseHistoryItem>()) { shopping.observeHistory(it) }
+    private val pantry = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it) }
+    private val ui = MutableStateFlow(KitchenUiState())
+
+    val state: StateFlow<KitchenUiState> = combine(
+        combine(me, members) { m, list -> m to list },
+        items, history, pantry, ui,
+    ) { (m, list), all, hist, pan, u ->
+        val today = LocalDate.now()
+        val open = all.filter { !it.checked }
+        val bought = all.filter { it.checked }.sortedByDescending { it.checkedAt ?: 0L }
+        u.copy(
+            loading = m == null,
+            me = m,
+            partner = list.firstOrNull { it.uid != m?.uid },
+            suggestions = suggestions(u.input, hist, all),
+            sections = sections(open),
+            bought = bought,
+            openCount = open.size,
+            pantrySections = pantrySections(pan, today),
+            soonCount = pan.count { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(SOON_DAYS)) } == true },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KitchenUiState())
+
+    init {
+        // Живое уведомление в режиме «В магазине».
+        viewModelScope.launch {
+            state.collect { s ->
+                if (s.storeMode) {
+                    val total = s.openCount + s.bought.size
+                    notifier.showProgress(
+                        id = LIVE_ID,
+                        channelId = DuoNotificationChannels.SHOPPING_LIVE,
+                        title = if (s.openCount == 0) "Всё куплено 🎉" else "В магазине · осталось ${s.openCount} из $total",
+                        text = s.sections.firstOrNull()?.let { sec -> "${sec.department.emoji} ${sec.department.name}: " + sec.items.take(3).joinToString(", ") { it.name } } ?: "Список пуст",
+                        progress = s.bought.size,
+                        max = total,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setTab(tab: KitchenTab) = ui.update { it.copy(tab = tab) }
+    fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    // ---------------- Покупки ----------------
+
+    fun onInput(text: String) = ui.update { it.copy(input = text.take(80)) }
+
+    /** Добавить из строки ввода (с разбором количества) или из подсказки. */
+    fun addFromInput(text: String = state.value.input) {
+        val m = me.value ?: return
+        val parsed = ShoppingInput.parse(text)
+        if (parsed.name.isBlank() || m.familyId.isBlank()) return
+        val existing = (state.value.sections.flatMap { it.items } + state.value.bought).firstOrNull { it.name.equals(parsed.name, ignoreCase = true) }
+        viewModelScope.launch {
+            val result = if (existing != null) {
+                // Уже есть в списке — снимаем галочку (если была) и прибавляем количество.
+                shopping.update(
+                    m.familyId,
+                    existing.copy(
+                        quantity = if (existing.checked) parsed.quantity else existing.quantity + parsed.quantity,
+                        unit = if (existing.checked) parsed.unit else existing.unit,
+                        checked = false, checkedByUid = "", checkedAt = null,
+                    ),
+                ).map { existing.name }
+            } else {
+                shopping.add(
+                    m.familyId,
+                    ShoppingItem(name = parsed.name, quantity = parsed.quantity, unit = parsed.unit, category = ShoppingCatalog.guessDepartment(parsed.name), addedByUid = m.uid),
+                ).map { it.name }
+            }
+            result.fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(input = "") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось добавить: ${e.message}") } },
+            )
+        }
+    }
+
+    fun toggle(item: ShoppingItem) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            shopping.setChecked(m.familyId, item, !item.checked, m.uid).onSuccess { if (!item.checked) haptics.success() else haptics.tap() }
+        }
+    }
+
+    fun openItem(item: ShoppingItem?) = ui.update { it.copy(editingItem = item) }
+
+    fun saveItem(item: ShoppingItem) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            shopping.update(m.familyId, item).fold(
+                onSuccess = { ui.update { it.copy(editingItem = null) } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить: ${e.message}") } },
+            )
+        }
+    }
+
+    fun deleteItem(item: ShoppingItem) {
+        val m = me.value ?: return
+        viewModelScope.launch { shopping.delete(m.familyId, item.id).onSuccess { ui.update { it.copy(editingItem = null) } } }
+    }
+
+    fun askClear() = ui.update { it.copy(confirmClear = true) }
+    fun dismissClear() = ui.update { it.copy(confirmClear = false) }
+
+    fun clearBought(toPantry: Boolean) {
+        val m = me.value ?: return
+        val bought = state.value.bought
+        viewModelScope.launch {
+            shopping.clearChecked(m.familyId, bought, m.uid, toPantry).fold(
+                onSuccess = { n ->
+                    haptics.success()
+                    val pantryNote = if (toPantry) " · скоропортящееся — в холодильнике" else ""
+                    ui.update { it.copy(confirmClear = false, message = "Купили $n ${plural(n, "позицию", "позиции", "позиций")}$pantryNote") }
+                },
+                onFailure = { e -> ui.update { it.copy(confirmClear = false, message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    fun setStoreMode(on: Boolean) {
+        ui.update { it.copy(storeMode = on) }
+        if (on) haptics.nothingPulse() else notifier.cancel(LIVE_ID)
+    }
+
+    // ---------------- Холодильник ----------------
+
+    fun openPantry(item: PantryItem?) = ui.update { it.copy(editingPantry = item ?: PantryItem(addedByUid = me.value?.uid.orEmpty())) }
+    fun closePantry() = ui.update { it.copy(editingPantry = null) }
+
+    fun savePantry(item: PantryItem) {
+        val m = me.value ?: return
+        if (item.name.isBlank()) return
+        viewModelScope.launch {
+            val r = if (item.id.isBlank()) shopping.addPantry(m.familyId, item.copy(addedByUid = m.uid)).map { } else shopping.updatePantry(m.familyId, item)
+            r.fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(editingPantry = null) } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Съели / выкинули. */
+    fun removePantry(item: PantryItem) {
+        val m = me.value ?: return
+        viewModelScope.launch { shopping.deletePantry(m.familyId, item.id).onSuccess { haptics.tap(); ui.update { it.copy(editingPantry = null) } } }
+    }
+
+    /** Закончилось → сразу в список покупок (и убрать из холодильника). */
+    fun pantryToShopping(item: PantryItem, removeFromPantry: Boolean) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            shopping.add(m.familyId, ShoppingItem(name = item.name, quantity = 1.0, unit = item.unit, category = item.category, addedByUid = m.uid))
+                .onSuccess {
+                    if (removeFromPantry) shopping.deletePantry(m.familyId, item.id)
+                    haptics.tap()
+                    ui.update { it.copy(editingPantry = null, message = "«${item.name}» — в списке покупок") }
+                }
+        }
+    }
+
+    override fun onCleared() {
+        notifier.cancel(LIVE_ID)
+        super.onCleared()
+    }
+
+    companion object {
+        const val LIVE_ID = 7_301
+        const val SOON_DAYS = 3L
+
+        fun sections(open: List<ShoppingItem>): List<ShoppingSection> =
+            open.groupBy { it.category.ifBlank { ShoppingCatalog.OTHER } }
+                .entries
+                .sortedBy { ShoppingCatalog.order(it.key) }
+                .map { (dep, list) -> ShoppingSection(ShoppingCatalog.department(dep), list.sortedBy { it.createdAt }) }
+
+        /** Подсказки: по префиксу из истории (чаще покупаемое — первым) и из стартового каталога; без уже лежащего в списке. */
+        fun suggestions(input: String, history: List<PurchaseHistoryItem>, current: List<ShoppingItem>, limit: Int = 12): List<String> {
+            val q = ShoppingInput.parse(input).name.trim().lowercase()
+            val inList = current.filter { !it.checked }.map { it.name.lowercase() }.toSet()
+            val fromHistory = history.sortedWith(compareByDescending<PurchaseHistoryItem> { it.buyCount }.thenByDescending { it.lastBoughtAt }).map { it.name }
+            val pool = (fromHistory + ShoppingCatalog.starterSuggestions).distinctBy { it.lowercase() }
+            val filtered = if (q.isBlank()) pool else {
+                val starts = pool.filter { it.lowercase().startsWith(q) }
+                val contains = pool.filter { q.length >= 2 && !it.lowercase().startsWith(q) && it.lowercase().contains(q) }
+                starts + contains
+            }
+            return filtered.filter { it.lowercase() !in inList && it.lowercase() != q }.take(limit)
+        }
+
+        fun pantrySections(items: List<PantryItem>, today: LocalDate): List<PantrySection> {
+            val soon = mutableListOf<PantryItem>()
+            val fresh = mutableListOf<PantryItem>()
+            val noDate = mutableListOf<PantryItem>()
+            items.forEach { p ->
+                val d = p.expiresOn
+                when {
+                    d == null -> noDate += p
+                    !d.isAfter(today.plusDays(SOON_DAYS)) -> soon += p
+                    else -> fresh += p
+                }
+            }
+            return buildList {
+                if (soon.isNotEmpty()) add(PantrySection("Съешь меня скоро", true, soon.sortedBy { it.expiresAt }))
+                if (fresh.isNotEmpty()) add(PantrySection("Свежее", false, fresh.sortedBy { it.expiresAt }))
+                if (noDate.isNotEmpty()) add(PantrySection("Без срока", false, noDate.sortedBy { it.name.lowercase() }))
+            }
+        }
+
+        fun plural(n: Int, one: String, few: String, many: String): String {
+            val n10 = n % 10
+            val n100 = n % 100
+            return when {
+                n10 == 1 && n100 != 11 -> one
+                n10 in 2..4 && n100 !in 12..14 -> few
+                else -> many
+            }
+        }
+
+        fun dayMillis(date: LocalDate): Long = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        /** «сегодня», «завтра», «через 3 дня», «просрочено 2 дня». */
+        fun expiryLabel(expiresOn: LocalDate, today: LocalDate): String {
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, expiresOn)
+            return when {
+                days < 0 -> "просрочено ${-days} ${plural((-days).toInt(), "день", "дня", "дней")}"
+                days == 0L -> "до сегодня"
+                days == 1L -> "до завтра"
+                days <= 14 -> "ещё $days ${plural(days.toInt(), "день", "дня", "дней")}"
+                else -> "до ${Dates.human(Dates.toIso(expiresOn))}"
+            }
+        }
+    }
+}

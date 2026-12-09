@@ -1,0 +1,142 @@
+package app.duo.home.ui.kitchen
+
+import app.duo.home.data.model.PantryItem
+import app.duo.home.data.model.PurchaseHistoryItem
+import app.duo.home.data.model.ShoppingCatalog
+import app.duo.home.data.model.ShoppingInput
+import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.formatQuantity
+import app.duo.home.data.repository.ShoppingRepositoryImpl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class KitchenLogicTest {
+
+    private val today = LocalDate.of(2026, 12, 9)
+
+    // ---------- разбор ввода ----------
+
+    @Test
+    fun `parses name quantity and unit in common forms`() {
+        assertEquals(ShoppingInput.Parsed("Молоко", 2.0, "шт"), ShoppingInput.parse("молоко 2"))
+        assertEquals(ShoppingInput.Parsed("Яйца", 10.0, "шт"), ShoppingInput.parse("яйца 10 шт"))
+        assertEquals(ShoppingInput.Parsed("Сыр", 300.0, "г"), ShoppingInput.parse("сыр 300г"))
+        assertEquals(ShoppingInput.Parsed("Картошка", 2.0, "кг"), ShoppingInput.parse("2 кг картошка"))
+        assertEquals(ShoppingInput.Parsed("Молоко", 1.5, "л"), ShoppingInput.parse("молоко 1,5 л"))
+        assertEquals(ShoppingInput.Parsed("Хлеб", 1.0, "шт"), ShoppingInput.parse("  хлеб "))
+    }
+
+    @Test
+    fun `does not eat digits that are part of the name`() {
+        // «кола 0.5» — количество 0.5 без единицы; «Coca-Cola 2л» — 2 л
+        assertEquals(ShoppingInput.Parsed("Coca-Cola", 2.0, "л"), ShoppingInput.parse("Coca-Cola 2л"))
+        assertEquals("", ShoppingInput.parse("").name)
+    }
+
+    @Test
+    fun `quantity formatting drops trailing zeros`() {
+        assertEquals("2 кг", formatQuantity(2.0, "кг"))
+        assertEquals("1,5 л", formatQuantity(1.5, "л"))
+        assertEquals("3", formatQuantity(3.0, ""))
+    }
+
+    // ---------- каталог ----------
+
+    @Test
+    fun `guesses departments and prefers specific keys`() {
+        assertEquals("Молочное и яйца", ShoppingCatalog.guessDepartment("Молоко 3,2%"))
+        assertEquals("Молочное и яйца", ShoppingCatalog.guessDepartment("Масло сливочное"))
+        assertEquals("Бакалея", ShoppingCatalog.guessDepartment("Масло подсолнечное"))
+        assertEquals("Овощи и фрукты", ShoppingCatalog.guessDepartment("картофель"))
+        assertEquals("Для питомцев", ShoppingCatalog.guessDepartment("Корм для кота"))
+        assertEquals("Бытовая химия", ShoppingCatalog.guessDepartment("Туалетная бумага"))
+        assertEquals("Мясо, птица, рыба", ShoppingCatalog.guessDepartment("Куриное филе"))
+        assertEquals(ShoppingCatalog.OTHER, ShoppingCatalog.guessDepartment("Что-то непонятное"))
+        assertEquals(ShoppingCatalog.OTHER, ShoppingCatalog.guessDepartment(""))
+    }
+
+    @Test
+    fun `departments are ordered as a store route and perishables have default expiry`() {
+        assertTrue(ShoppingCatalog.order("Овощи и фрукты") < ShoppingCatalog.order("Молочное и яйца"))
+        assertTrue(ShoppingCatalog.order("Молочное и яйца") < ShoppingCatalog.order("Бытовая химия"))
+        assertEquals(ShoppingCatalog.departments.size, ShoppingCatalog.order("нет такого"))
+        assertEquals(7, ShoppingCatalog.defaultExpiryDays("Молочное и яйца"))
+        assertNull(ShoppingCatalog.defaultExpiryDays("Бакалея"))
+        assertEquals(ShoppingCatalog.departments.size, ShoppingCatalog.departments.map { it.name }.distinct().size)
+    }
+
+    // ---------- секции и подсказки ----------
+
+    @Test
+    fun `sections follow store route and keep insertion order inside`() {
+        val list = listOf(
+            ShoppingItem(id = "1", name = "Порошок", category = "Бытовая химия", createdAt = 1),
+            ShoppingItem(id = "2", name = "Молоко", category = "Молочное и яйца", createdAt = 2),
+            ShoppingItem(id = "3", name = "Яблоки", category = "Овощи и фрукты", createdAt = 3),
+            ShoppingItem(id = "4", name = "Кефир", category = "Молочное и яйца", createdAt = 1),
+            ShoppingItem(id = "5", name = "Что-то", category = "", createdAt = 1),
+        )
+        val sections = KitchenViewModel.sections(list)
+        assertEquals(listOf("Овощи и фрукты", "Молочное и яйца", "Бытовая химия", "Прочее"), sections.map { it.department.name })
+        assertEquals(listOf("Кефир", "Молоко"), sections[1].items.map { it.name })
+    }
+
+    @Test
+    fun `suggestions prefer history by buy count and exclude items already in list`() {
+        val history = listOf(
+            PurchaseHistoryItem(name = "Молоко", buyCount = 10),
+            PurchaseHistoryItem(name = "Морковь", buyCount = 3),
+            PurchaseHistoryItem(name = "Мороженое", buyCount = 7),
+        )
+        val current = listOf(ShoppingItem(name = "Морковь"))
+        val s = KitchenViewModel.suggestions("мо", history, current)
+        assertEquals(listOf("Молоко", "Мороженое"), s.take(2))
+        assertFalse("Морковь" in s)
+        // пустой ввод — часто покупаемое первым, потом стартовый каталог
+        val empty = KitchenViewModel.suggestions("", history, emptyList())
+        assertEquals("Молоко", empty.first())
+        assertTrue(empty.size <= 12)
+        // уже введённое название не предлагаем
+        assertFalse("Молоко" in KitchenViewModel.suggestions("молоко", history, emptyList()))
+    }
+
+    // ---------- холодильник ----------
+
+    @Test
+    fun `pantry sections split soon fresh and undated`() {
+        fun d(x: Long) = KitchenViewModel.dayMillis(today.plusDays(x))
+        val items = listOf(
+            PantryItem(id = "a", name = "Сметана", expiresAt = d(1)),
+            PantryItem(id = "b", name = "Сыр", expiresAt = d(10)),
+            PantryItem(id = "c", name = "Йогурт", expiresAt = d(-2)),
+            PantryItem(id = "d", name = "Рис"),
+            PantryItem(id = "e", name = "Курица", expiresAt = d(3)),
+        )
+        val sections = KitchenViewModel.pantrySections(items, today)
+        assertEquals(listOf("Съешь меня скоро", "Свежее", "Без срока"), sections.map { it.title })
+        assertEquals(listOf("Йогурт", "Сметана", "Курица"), sections[0].items.map { it.name })
+        assertTrue(sections[0].alert)
+    }
+
+    @Test
+    fun `expiry labels`() {
+        assertEquals("до сегодня", KitchenViewModel.expiryLabel(today, today))
+        assertEquals("до завтра", KitchenViewModel.expiryLabel(today.plusDays(1), today))
+        assertEquals("ещё 3 дня", KitchenViewModel.expiryLabel(today.plusDays(3), today))
+        assertEquals("просрочено 1 день", KitchenViewModel.expiryLabel(today.minusDays(1), today))
+        assertTrue(KitchenViewModel.expiryLabel(today.plusDays(40), today).startsWith("до "))
+    }
+
+    @Test
+    fun `plural and history key`() {
+        assertEquals("позиция", KitchenViewModel.plural(1, "позиция", "позиции", "позиций"))
+        assertEquals("позиции", KitchenViewModel.plural(3, "позиция", "позиции", "позиций"))
+        assertEquals("позиций", KitchenViewModel.plural(11, "позиция", "позиции", "позиций"))
+        assertEquals(ShoppingRepositoryImpl.historyKey("Молоко "), ShoppingRepositoryImpl.historyKey("молоко"))
+        assertEquals("масло_сливочное", ShoppingRepositoryImpl.historyKey("Масло сливочное!"))
+    }
+}

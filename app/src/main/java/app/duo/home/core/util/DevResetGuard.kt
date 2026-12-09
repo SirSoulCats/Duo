@@ -22,8 +22,11 @@ import java.io.File
  * репозитории и Firestore ещё не «стартовал» (иначе `clearPersistence()` бросит исключение).
  */
 object DevResetGuard {
-    /** Выключить после Фазы 3 (см. ROADMAP). */
-    const val ENABLED: Boolean = true
+    /**
+     * Выключено с Фазы 3 (v0.4.0): новые сборки больше не сбрасывают состояние — обновление ставится поверх,
+     * как у обычного приложения. Ручной сброс по-прежнему доступен в «Разработчику».
+     */
+    const val ENABLED: Boolean = false
 
     private const val TAG = "DevResetGuard"
     private const val PREFS = "duo_dev_reset"
@@ -37,11 +40,12 @@ object DevResetGuard {
 
     /** @return true, если сброс был выполнен. */
     fun runIfNeeded(context: Context): Boolean {
-        if (!ENABLED) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getString(KEY_BUILD, null)
         val forced = prefs.getBoolean(KEY_FORCE, false)
         val current = buildId
+        // Автосброс выключен — срабатывает только ручной («Сбросить всё» в «Разработчику»).
+        if (!ENABLED && !forced) return false
         if (previous == current && !forced) return false
 
         var didReset = false

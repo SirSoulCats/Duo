@@ -60,6 +60,7 @@ import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.theme.DuoStyle
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.BuildInfo
+import app.duo.home.ui.kitchen.KitchenScreen
 import app.duo.home.ui.tasks.TasksScreen
 
 /** Вкладки нижней навигации. Разделы будущих фаз пока показывают заглушку «скоро». */
@@ -128,6 +129,7 @@ fun HomeShell(
                 when (current) {
                     HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = { tab = HomeTab.MORE }, onOpenTab = { tab = it })
                     HomeTab.TASKS -> TasksScreen(contentPadding = padding)
+                    HomeTab.KITCHEN -> KitchenScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
                         onOpenProfile = onOpenProfile,
@@ -153,7 +155,6 @@ fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
         else -> "✨"
     }
     val (title, hint) = when (tab) {
-        HomeTab.KITCHEN -> "Покупки, холодильник, рецепты" to "Realtime-список покупок, режим «в магазине», холодильник и меню на неделю — Фазы 3–4."
         HomeTab.FINANCE -> "Финансы" to "Общие расходы, чеки по QR, ЖКХ и баланс «кто кому должен» — Фаза 5."
         else -> tab.title to "Скоро."
     }

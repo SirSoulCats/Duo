@@ -16,6 +16,7 @@ object DuoNotificationChannels {
     const val TIMERS = "duo_timers"
     const val POKE = "duo_poke"
     const val POKE_LOVE = "duo_poke_love"
+    const val SHOPPING_LIVE = "duo_shopping_live"
 
     data class Spec(val id: String, val name: String, val description: String, val importance: Int, val vibration: LongArray?)
 
@@ -26,6 +27,7 @@ object DuoNotificationChannels {
         Spec(PARCEL_READY, "Посылка приехала", "Заказ ждёт в пункте выдачи", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 30, 40, 30)),
         Spec(TIMERS, "Кулинарные таймеры", "Таймеры из шагов рецепта", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 100, 100, 100)),
         Spec(POKE, "«Тык» от партнёра", "Короткое сообщение, чтобы привлечь внимание: «возьми телефон», «иди кушать»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 50, 50, 50)),
+        Spec(SHOPPING_LIVE, "Режим «В магазине»", "Тихий прогресс списка покупок, пока вы в магазине", NotificationManager.IMPORTANCE_LOW, null),
         Spec(POKE_LOVE, "«Тык» — нежности", "«Скучаю», «обними меня», «спокойной ночи»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 35, 120, 35, 120, 90)),
     )
 

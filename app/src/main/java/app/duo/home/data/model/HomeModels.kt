@@ -186,7 +186,17 @@ data class ShoppingItem(
     val addedByUid: String = "",
     val addedFromRecipeId: String = "",
     val createdAt: Long = 0L,
-)
+    val note: String = "",
+) {
+    @get:Exclude
+    val quantityLabel: String get() = formatQuantity(quantity, unit)
+}
+
+/** «2 кг», «1 шт», «0,5 л». */
+fun formatQuantity(quantity: Double, unit: String): String {
+    val q = if (quantity % 1.0 == 0.0) quantity.toLong().toString() else quantity.toString().replace('.', ',').trimEnd('0').trimEnd(',')
+    return if (unit.isBlank()) q else "$q $unit"
+}
 
 /** `purchaseHistory/{itemId}` — для автоподсказок. */
 data class PurchaseHistoryItem(
@@ -197,14 +207,23 @@ data class PurchaseHistoryItem(
     val buyCount: Int = 0,
 )
 
-/** `pantry/{itemId}` — холодильник. */
+/** `pantry/{itemId}` — холодильник / кладовая. */
 data class PantryItem(
     @DocumentId val id: String = "",
     val name: String = "",
+    /** Срок годности: локальная полночь дня (epoch millis); null — без срока. */
     val expiresAt: Long? = null,
     val quantity: Double = 1.0,
     val unit: String = "шт",
-)
+    val category: String = "",
+    val note: String = "",
+    val addedByUid: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    @get:Exclude
+    val expiresOn: java.time.LocalDate? get() = expiresAt?.let { Dates.epochMillisToLocalDate(it) }
+}
 
 /** `recipes/{recipeId}` */
 data class Ingredient(val name: String = "", val qty: Double = 0.0, val unit: String = "")
