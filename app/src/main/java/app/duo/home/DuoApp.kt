@@ -1,11 +1,9 @@
 package app.duo.home
 
 import android.app.Application
-import android.content.res.Configuration
 import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration as WorkConfiguration
-import app.duo.home.core.icon.AppIconManager
 import app.duo.home.core.theme.CozyPalette
 import app.duo.home.core.theme.ThemeMode
 import app.duo.home.data.preferences.AppearancePreferences
@@ -23,7 +21,6 @@ class DuoApp : Application(), WorkConfiguration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var appearance: AppearancePreferences
-    @Inject lateinit var iconManager: AppIconManager
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -55,8 +52,8 @@ class DuoApp : Application(), WorkConfiguration.Provider {
                 )
             }
         }
-        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        runCatching { iconManager.sync(appearance.current(), systemDark) }
+        // Иконку здесь не трогаем: смена alias-а на переднем плане закрывает приложение.
+        // MainActivity запоминает нужную иконку и применяет её в onStop().
     }
 
     companion object {

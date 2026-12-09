@@ -180,6 +180,12 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 IconChooser(selected = if (s.iconMode == IconMode.MANUAL) s.manualIcon else null, onSelect = viewModel::setManualIcon)
+                Text(
+                    "Новая иконка появится на рабочем столе, когда вы свернёте приложение — так Android не закроет его в момент смены.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
 
                 SectionTitle("Фоновые иллюстрации")
                 SettingRow(

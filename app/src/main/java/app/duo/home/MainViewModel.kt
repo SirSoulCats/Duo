@@ -137,10 +137,14 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { localState.markCelebrated(id) }
     }
 
+    /** Запоминаем желаемую иконку; реальная смена произойдёт в фоне (см. [AppIconManager]). */
     fun syncAppIcon(systemDark: Boolean) {
         val s = settings.value ?: return
-        viewModelScope.launch { runCatching { iconManager.sync(s, systemDark) } }
+        runCatching { iconManager.sync(s, systemDark) }
     }
+
+    /** Приложение ушло в фон — безопасно переключить alias иконки. */
+    fun applyPendingIcon() = iconManager.applyPendingIfAny()
 
     fun onDeepLink(raw: String?) {
         InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it }

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
             val current = settings ?: return@setContent
             val systemDark = isSystemInDarkTheme()
 
-            LaunchedEffect(current.themeMode, current.nothingMode, current.iconMode, current.manualIcon, systemDark) {
+            LaunchedEffect(current.themeMode, current.nothingMode, current.iconMode, current.manualIcon, current.animalTheme, systemDark) {
                 viewModel.syncAppIcon(systemDark)
             }
 
@@ -40,6 +40,15 @@ class MainActivity : ComponentActivity() {
                 DuoRoot(viewModel = viewModel)
             }
         }
+    }
+
+    /**
+     * Смена alias-а иконки завершает текущую задачу (система «убирает» activity выключенного компонента),
+     * поэтому применяем её только когда экран уже скрыт — пользователь ничего не заметит.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) viewModel.applyPendingIcon()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -14,6 +14,11 @@ import javax.inject.Singleton
 /**
  * Переключение иконки на рабочем столе через `activity-alias`.
  *
+ * ВАЖНО: когда alias, через который запущена текущая задача, выключается, система завершает
+ * её activity (на ColorOS/MIUI это выглядит как «приложение само свернулось»). Поэтому смена
+ * иконки никогда не выполняется на переднем плане: [sync] только запоминает желаемую иконку,
+ * а [applyPendingIfAny] вызывается из `MainActivity.onStop()`, когда приложение уже скрыто.
+ *
  * Все alias-ы (4 базовых + пак зверо-иконок) объявлены в манифесте внутри namespace `app.duo.home`; в debug-сборке
  * packageName = `app.duo.home.debug`, но имя класса alias-а остаётся `app.duo.home.DuoIconX`.
  */
@@ -74,7 +79,27 @@ class AppIconManager @Inject constructor(@ApplicationContext private val context
         }
     }
 
-    fun sync(settings: AppearanceSettings, systemDark: Boolean) = apply(resolve(settings, systemDark))
+    /** Желаемая иконка, которую применим при уходе приложения в фон. */
+    @Volatile
+    private var pending: DuoIcon? = null
+
+    /** Запоминает нужную иконку (без немедленного применения). Возвращает true, если смена потребуется. */
+    fun sync(settings: AppearanceSettings, systemDark: Boolean): Boolean {
+        val target = resolve(settings, systemDark)
+        val needsChange = target != currentIcon() || !isExplicitlyEnabled(target)
+        pending = if (needsChange) target else null
+        return needsChange
+    }
+
+    /** Есть ли отложенная смена иконки (для подсказки в настройках). */
+    val hasPendingChange: Boolean get() = pending != null
+
+    /** Применяет отложенную иконку. Вызывать ТОЛЬКО когда приложение не на экране. */
+    fun applyPendingIfAny() {
+        val target = pending ?: return
+        pending = null
+        runCatching { apply(target) }
+    }
 
     private companion object {
         const val NAMESPACE = "app.duo.home"
