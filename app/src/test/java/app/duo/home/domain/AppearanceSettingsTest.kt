@@ -36,9 +36,9 @@ class AppearanceSettingsTest {
         val settings = AppearanceSettings(
             themeMode = DuoThemeMode.AMOLED,
             nothingMode = true,
-            appIcon = DuoAppIcon.COAZY,
+            appIcon = DuoAppIcon.COZY,
         )
-        assertEquals(DuoAppIcon.COAZY, settings.resolvedIcon(isSystemDark = true))
+        assertEquals(DuoAppIcon.COZY, settings.resolvedIcon(isSystemDark = true))
     }
 
     @Test
