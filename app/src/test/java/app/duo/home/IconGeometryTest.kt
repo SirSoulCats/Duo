@@ -33,11 +33,12 @@ class IconGeometryTest {
     fun `nothing red dot is inside the icon safe zone`() {
         val dotCenter = 67f to 68f
         val dotRadius = 3.2f
-        val safeZone = 18f..90f
-        assertTrue(dotCenter.first - dotRadius >= safeZone.first)
-        assertTrue(dotCenter.first + dotRadius <= safeZone.last)
-        assertTrue(dotCenter.second - dotRadius >= safeZone.first)
-        assertTrue(dotCenter.second + dotRadius <= safeZone.last)
+        val safeMin = 18f
+        val safeMax = 90f
+        assertTrue(dotCenter.first - dotRadius >= safeMin)
+        assertTrue(dotCenter.first + dotRadius <= safeMax)
+        assertTrue(dotCenter.second - dotRadius >= safeMin)
+        assertTrue(dotCenter.second + dotRadius <= safeMax)
     }
 
     @Test
