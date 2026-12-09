@@ -52,10 +52,33 @@ jobs:
           python3 -c "import json;json.load(open('app/google-services.json'));print('JSON валиден')"
 
       - name: Unit-тесты
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --stacktrace --console=plain 2>&1 | tee gradle-test.log
+
+      # Если сборка упала — вытаскиваем ошибки Kotlin в аннотации,
+      # чтобы их было видно прямо в PR/чеке, без скачивания логов.
+      - name: Ошибки компиляции в аннотации
+        if: failure()
+        run: |
+          LOG=gradle-test.log
+          if [ -f "$LOG" ]; then
+            grep -nE "^e: |^w: .*deprecat|Unresolved reference|^> Task .*FAILED|FAILURE:" "$LOG" \
+              | head -40 \
+              | while IFS= read -r line; do
+                  echo "::error::$(printf '%s' "$line" | cut -c1-800)"
+                done
+            echo "----- последние 40 строк -----"
+            tail -40 "$LOG"
+          else
+            echo "::error::Лог сборки не найден"
+          fi
 
       - name: Сборка debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        if: success()
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --stacktrace --console=plain 2>&1 | tee gradle-assemble.log
 
       - name: Отчёт о тестах
         if: always()

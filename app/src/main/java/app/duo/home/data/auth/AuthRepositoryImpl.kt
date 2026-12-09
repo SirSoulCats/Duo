@@ -1,6 +1,7 @@
 package app.duo.home.data.auth
 
 import android.content.Context
+import app.duo.home.data.firestore.FirebaseClient
 import app.duo.home.domain.model.DuoUser
 import app.duo.home.util.FirebaseStatus
 import com.google.firebase.auth.FirebaseAuth
