@@ -16,7 +16,7 @@ splashscreen = "1.0.1"
 glance = "1.1.1"
 
 # --- di ---
-hilt = "2.57.2"
+hilt = "2.60.1"
 hiltExt = "1.2.0"
 
 # --- firebase ---
