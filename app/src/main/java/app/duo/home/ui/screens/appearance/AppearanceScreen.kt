@@ -480,13 +480,13 @@ fun LauncherIconPreview(icon: DuoAppIcon, size: Int = 54) {
         DuoAppIcon.LIGHT, DuoAppIcon.AUTO -> R.drawable.ic_launcher_background_light
         DuoAppIcon.DARK -> R.drawable.ic_launcher_background_dark
         DuoAppIcon.NOTHING -> R.drawable.ic_launcher_background_nothing
-        DuoAppIcon.COAZY -> R.drawable.ic_launcher_background_cozy
+        DuoAppIcon.COZY -> R.drawable.ic_launcher_background_cozy
     }
     val foregroundRes = when (icon) {
         DuoAppIcon.LIGHT, DuoAppIcon.AUTO -> R.drawable.ic_launcher_foreground_light
         DuoAppIcon.DARK -> R.drawable.ic_launcher_foreground_dark
         DuoAppIcon.NOTHING -> R.drawable.ic_launcher_foreground_nothing
-        DuoAppIcon.COAZY -> R.drawable.ic_launcher_foreground_cozy
+        DuoAppIcon.COZY -> R.drawable.ic_launcher_foreground_cozy
     }
     Box(
         modifier = Modifier

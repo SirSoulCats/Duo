@@ -42,7 +42,7 @@ class AppIconManager @Inject constructor(
             ".MainActivity.Light" -> DuoAppIcon.LIGHT
             ".MainActivity.Dark" -> DuoAppIcon.DARK
             ".MainActivity.Nothing" -> DuoAppIcon.NOTHING
-            ".MainActivity.Cozy" -> DuoAppIcon.COAZY
+            ".MainActivity.Cozy" -> DuoAppIcon.COZY
             else -> null
         }
     }
