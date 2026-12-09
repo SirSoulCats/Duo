@@ -95,7 +95,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
+          VERSION=$(grep -oP 'val duoVersionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
           SRC=$(ls app/build/outputs/apk/debug/*.apk | head -n1)
           SHORT=${GITHUB_SHA::7}
           mkdir -p out
@@ -117,7 +117,8 @@ jobs:
             echo "### Как установить"
             echo "1. Скачайте **Duo-debug-latest.apk** на телефон (нужно быть залогиненным в GitHub, репозиторий приватный)."
             echo "2. Откройте файл → разрешите установку из этого источника → «Установить»."
-            echo "3. Новые сборки ставятся поверх старых, данные сохраняются."
+            echo "3. Это **скользящая** тестовая сборка: обновляется на каждый коммит. Официальные релизы фаз — теги \`vX.Y.Z\` в разделе Releases."
+            echo "4. До Фазы 3 каждая новая сборка сбрасывает локальное состояние приложения (DevResetGuard)."
           } > notes.md
           gh release delete test-latest --cleanup-tag --yes 2>/dev/null || true
           gh release create test-latest out/*.apk \

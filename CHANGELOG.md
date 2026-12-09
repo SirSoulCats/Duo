@@ -1,19 +1,28 @@
 # Changelog
 
 Все заметные изменения фиксируются здесь. Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
-Секция версии копируется в заметки GitHub Release автоматически (`release.yml`).
+
+Правила (подробно — в [`docs/RELEASING.md`](docs/RELEASING.md)):
+- каждый коммит, меняющий поведение, добавляет строку в **[Unreleased]** (Добавлено / Изменено / Устарело / Удалено / Исправлено / Безопасность);
+- завершение фазы ROADMAP = новая **minor**-версия (`0.x.0`), фиксы между фазами = **patch**; Фаза 11 = `1.0.0`;
+- при выпуске секция `[Unreleased]` переименовывается в `[X.Y.Z] - ГГГГ-ММ-ДД`, ставится тег `vX.Y.Z`, `release.yml` публикует GitHub Release с этой секцией в заметках.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-09
+
 ### Добавлено
 - **Фаза 1 — Дашборд «Сегодня».** Нижняя навигация (Сегодня / Задачи / Дом / Финансы / Ещё), шапка с переплетёнными аватарками и приветствием по прозвищу, карточки: статус партнёра с быстрыми статусами-чипами и своим текстом, задачи на сегодня (быстрое добавление, чекбокс, просроченные), ужин, посылки, промокоды («использован»), ближайшие даты (ДР обоих, годовщина, важные даты), баланс за месяц. Умный буфер обмена: ссылка или промокод из буфера → «Сохранить в 1 тап» (категория ссылки угадывается по домену). Pull-to-refresh с принудительным запросом на сервер, каскадные анимации карточек. `DashboardRepository`, unit-тесты `SmartClipboardTest`, `DashboardLogicTest`.
 - Шаг 0.5: пак из 12 «зверо-иконок» (котики, уточки, мишки, лисички, пингвины, зайчики, выдры, киты, птички, ёжики, кофе, луна) с monochrome-слоем; генератор `tools/gen_icons.py`.
 - 10 зверо-тем в «Внешнем виде»: палитра + фоновый узор с парой зверят + автоматическая иконка.
-- Тестовые сборки публикуются в GitHub Releases (`test-latest`) после каждого изменения; общий ключ подписи debug-сборок.
+- Тестовые сборки публикуются в GitHub Releases (скользящий пре-релиз `test-latest`) после каждого коммита; общий ключ подписи debug-сборок. Релизы фаз — теги `vX.Y.Z` (`release.yml`; без секретов подписи — общий тестовый ключ и пометка pre-release).
 - Шрифты Nothing-режима: точечный **Handjet** для заголовков (в духе Ndot) и **JetBrains Mono** для подписей/цифр — оба SIL OFL, с кириллицей (`app/src/main/res/font/`, лицензии в `docs/licenses/`).
 - Раздел «Настройки → Разработчику» (`DevScreen`): **тестовая половинка** «Алиса (тест)» — виртуальный партнёр на одном телефоне (дом считается полным, карточка партнёра, прозвище «от неё»), без записей на сервере; ручной сброс состояния с перезапуском; выход; информация о сборке/uid/familyId; последний сбой.
 - `DevResetGuard`: до завершения Фазы 3 каждая новая сборка (`versionCode + GIT_SHA`) сбрасывает локальное состояние — выход из аккаунта, DataStore/SharedPreferences, кэш Firestore, файлы. `android:allowBackup="false"`, чтобы Android не восстанавливал старые данные при переустановке.
 
 ### Изменено
+- Версионирование: `versionName` из `duoVersionName` в `app/build.gradle.kts`, `versionCode` вычисляется из версии (0.2.0 → 200); правила выпуска — `docs/RELEASING.md`.
+- Экран входа и настройки показывают версию, коммит и проект Firebase; ошибки конфигурации Firebase переведены в понятные сообщения.
 - Прозвище теперь даёт только партнёр: поле «Ласковое обращение» убрано из онбординга и профиля; в «Профиль и пара» видно, как партнёр называет вас, а на главном экране приветствие идёт по этому прозвищу.
 
 ### Исправлено
@@ -25,7 +34,7 @@
 
 ## [0.1.0] - 2026-12-09
 
-### Added
+### Добавлено
 - **Фаза 0 — фундамент.** Android-проект `app.duo.home`: Gradle Kotlin DSL, Version Catalog, AGP 8.10, Kotlin 2.1, Compose BOM 2025.06, Hilt, Navigation Compose (type-safe), DataStore, WorkManager, Firebase (Auth, Firestore offline, FCM), CameraX + ML Kit, ZXing.
 - **Дизайн-концепты**: 4 адаптивные иконки `DuoIconLight / DuoIconDark / DuoIconNothing / DuoIconCozy` (VectorDrawable + `<monochrome>`), PNG-концепты и SVG-превью фоновых узоров в `docs/design/`.
 - **Dual Theme Engine**: Light / Dark / System / AMOLED, Material You, 8 уютных палитр («Тёплый латте», «Шалфей и лес», «Лавандовый вечер», «Морской бриз», «Персиковый закат», «Клюквенный плед», «Мятный чай», «Nothing Red/Mono») + Color Picker с генерацией гармоничной Material 3 схемы; **Nothing OS Mode** с точечной типографикой `DotMatrixText`.
@@ -40,3 +49,7 @@
 - CI/CD: `android-ci.yml` (unit-тесты, debug APK как artifact, заглушка `google-services.json`), `release.yml` (подпись из секретов, GitHub Release с заметками из `CHANGELOG.md`).
 - Документация: `README.md`, `ROADMAP.md`, `ARCHITECTURE.md` (схема данных + Security Rules), `docs/SETUP.md`, `docs/DESIGN.md`, `firestore.rules`.
 - Unit-тесты: коды приглашений и QR-payload, даты и склонения, генератор цветовых схем.
+
+[Unreleased]: https://github.com/SirSoulCats/Duo/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/SirSoulCats/Duo/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/SirSoulCats/Duo/releases/tag/v0.1.0

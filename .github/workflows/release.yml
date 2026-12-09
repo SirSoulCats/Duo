@@ -25,16 +25,31 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode secrets
+      # Секреты необязательны: без них релиз собирается с коммитнутым google-services.json
+      # и подписывается общим debug-ключом (app/debug.keystore) — релиз помечается как pre-release.
+      - name: Decode secrets (optional)
+        id: secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "::error::Нет секрета KEYSTORE_BASE64"; exit 1; }
-          test -n "$GOOGLE_SERVICES_JSON_BASE64" || { echo "::error::Нет секрета GOOGLE_SERVICES_JSON_BASE64"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/duo-release.jks"
-          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/duo-release.jks" >> "$GITHUB_ENV"
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            echo "Firebase: конфиг из секрета"
+          elif [ -f app/google-services.json ]; then
+            echo "Firebase: коммитнутый app/google-services.json"
+          else
+            cp ci/google-services.placeholder.json app/google-services.json
+            echo "::warning::Нет google-services.json — используется заглушка, Firebase работать не будет"
+          fi
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/duo-release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/duo-release.jks" >> "$GITHUB_ENV"
+            echo "signed=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Секрет KEYSTORE_BASE64 не задан — APK будет подписан общим debug-ключом"
+            echo "signed=debug" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Unit tests
         run: ./gradlew testReleaseUnitTest --stacktrace
@@ -67,6 +82,15 @@ jobs:
           if [ ! -s release_notes.md ]; then
             echo "Релиз Duo v$VERSION. Подробности — в CHANGELOG.md." > release_notes.md
           fi
+          {
+            echo
+            echo "---"
+            echo "Сборка: \`${GITHUB_SHA::7}\`, $(date -u +'%Y-%m-%d %H:%M UTC')."
+            if [ "${{ steps.secrets.outputs.signed }}" = "debug" ]; then
+              echo
+              echo "⚠️ APK подписан **общим тестовым ключом** (release-keystore в секретах репозитория не задан). Ставится отдельно от «Duo Debug» (пакет \`app.duo.home\`), данные Firebase общие."
+            fi
+          } >> release_notes.md
           cat release_notes.md
 
       - name: Create GitHub Release
@@ -75,5 +99,5 @@ jobs:
           name: Duo ${{ github.ref_name }}
           body_path: release_notes.md
           files: ${{ steps.apk.outputs.path }}
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') || steps.secrets.outputs.signed == 'debug' }}
           generate_release_notes: false

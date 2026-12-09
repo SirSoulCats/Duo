@@ -1,12 +1,29 @@
 # ROADMAP — Duo
 
-Работа идёт строго по фазам. Каждая фаза завершается коммитом (Conventional Commits), записью в `CHANGELOG.md` и отметкой здесь.
+Работа идёт строго по фазам. Каждая фаза завершается коммитом (Conventional Commits), записью в `CHANGELOG.md`, отметкой здесь и **релизом с тегом** (см. [`docs/RELEASING.md`](docs/RELEASING.md)).
+
+| Фаза | Версия | Релиз |
+|---|---|---|
+| Фаза 0 | 0.1.0 | [v0.1.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.1.0) |
+| Фаза 1 | 0.2.0 | [v0.2.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.2.0) |
+| Фаза 2 | 0.3.0 | — |
+| Фаза 3 | 0.4.0 | — |
+| Фаза 4 | 0.5.0 | — |
+| Фаза 5 | 0.6.0 | — |
+| Фаза 6 | 0.7.0 | — |
+| Фаза 7 | 0.8.0 | — |
+| Фаза 8 | 0.9.0 | — |
+| Фаза 9 | 0.10.0 | — |
+| Фаза 10 | 0.11.0 | — |
+| Фаза 11 | **1.0.0** | — |
+
+Скользящая тестовая сборка последнего коммита: [`test-latest`](https://github.com/SirSoulCats/Duo/releases/tag/test-latest).
 
 ## Шаг 0.1 — Концепты иконок и фонов ✅
 - [x] 4 вариации иконки: `DuoIconLight`, `DuoIconDark`, `DuoIconNothing`, `DuoIconCozy` (PNG-концепты + VectorDrawable + `<monochrome>`).
 - [x] Примеры полупрозрачных фоновых узоров (SVG-превью + Canvas-реализация).
 
-## Фаза 0 — Фундамент, CI/CD, Онбординг, Профиль и Сопряжение ✅
+## Фаза 0 — Фундамент, CI/CD, Онбординг, Профиль и Сопряжение ✅ (v0.1.0)
 - [x] Структура проекта `app.duo.home` (Gradle KTS, Version Catalog, wrapper 8.11.1, AGP 8.10, Kotlin 2.1).
 - [x] `README.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `.gitignore`, `LICENSE`, `docs/SETUP.md`, `docs/DESIGN.md`, `firestore.rules`.
 - [x] CI: `android-ci.yml` (debug APK + unit-тесты + artifact), `release.yml` (подписанный APK + GitHub Release из `CHANGELOG.md`).
@@ -28,7 +45,7 @@
 
 > ⚠️ **До конца Фазы 3** включён `DevResetGuard.ENABLED = true`: каждая новая сборка стирает локальное состояние (выход из аккаунта, настройки, кэш). После Фазы 3 — выключить и вернуть `android:allowBackup`.
 
-## Фаза 1 — Дашборд «Сегодня» ✅
+## Фаза 1 — Дашборд «Сегодня» ✅ (v0.2.0)
 - [x] Шапка с переплетёнными аватарками, приветствие по прозвищу от партнёра, карточки: статус партнёра (+ мои быстрые статусы), задачи на сегодня (+ быстрая задача, чекбокс), ужин, посылки, промокоды (+ «использован»), ближайшие даты (ДР обоих, годовщина, свои даты), баланс за месяц.
 - [x] Умный буфер обмена (ссылка / промокод → сохранить в 1 тап), pull-to-refresh (принудительно с сервера), каскадные анимации карточек, нижняя навигация «Сегодня / Задачи / Дом / Финансы / Ещё» (разделы будущих фаз — заглушки).
 - [x] `DashboardRepository` поверх коллекций `statuses / tasks / menuPlan / recipes / parcels / promocodes / importantDates / expenses / links`; unit-тесты логики дат, баланса и буфера.
