@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Подписи и секреты
+*.keystore
+*.jks
+keystore.properties
+
+# Служебные превью дизайн-концептов (не являются исходниками)
+docs/design/preview/
+
+# Прочее
+captures/
+.externalNativeBuild/
+.cxx/

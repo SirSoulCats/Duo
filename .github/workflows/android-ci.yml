@@ -1,0 +1,52 @@
+name: Android CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  build:
+    name: Сборка и тесты
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Подставить настоящий google-services.json (если задан секрет)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            echo "google-services.json обновлён из секрета"
+          else
+            echo "Используется placeholder google-services.json"
+          fi
+
+      - name: Собрать debug APK и прогнать unit-тесты
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+
+      - name: Загрузить APK как artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Загрузить отчёт unit-тестов
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore

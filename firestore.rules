@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// Duo — правила безопасности Cloud Firestore (deploy: firebase deploy --only firestore:rules)
+// Семейное пространство доступно только участникам: families/{familyId}/members/{userId}
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Участник семьи = существует его member-документ
+    function isMember(familyId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+
+    function isSelfOrMember(familyId, userId) {
+      return signedIn() && (userId == request.auth.uid || isMember(familyId));
+    }
+
+    match /families/{familyId} {
+      // Читать семью — только участникам; создавать — любому вошедшему (новая семья)
+      allow read: if isMember(familyId);
+      allow create: if signedIn();
+      allow update, delete: if isMember(familyId);
+
+      match /members/{userId} {
+        allow read: if isMember(familyId);
+        // Свой профиль создаёт каждый сам; семейный код работает как приглашение
+        allow create: if isSelfOrMember(familyId, userId);
+        allow update, delete: if isSelfOrMember(familyId, userId);
+      }
+
+      // Все остальные коллекции семьи (задачи, покупки, рецепты, финансы…)
+      match /{collection}/{document} {
+        allow read, write: if isMember(familyId);
+      }
+    }
+
+    // Якорь «какая семья у пользователя» — чтобы любое его устройство нашло семью после входа
+    match /users/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+  }
+}

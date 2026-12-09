@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Duo</string>
+
+    <!-- Навигация -->
+    <string name="nav_home">Главная</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="back">Назад</string>
+
+    <!-- Главный экран -->
+    <string name="home_greeting">Привет, %1$s 👋</string>
+    <string name="home_greeting_default">Привет, родной</string>
+    <string name="home_subtitle">Ваше семейное приложение — всё важное в одном месте</string>
+    <string name="home_theme_card">Стиль оформления</string>
+    <string name="home_theme_card_hint">Тема, палитра и уютные фоны</string>
+    <string name="home_icon_card">Иконка приложения</string>
+    <string name="home_family_card">Наша семья</string>
+    <string name="home_family_signed_out">Войдите, чтобы синхронизироваться вдвоём</string>
+    <string name="home_family_signed_in">Семейный код: %1$s</string>
+    <string name="home_quick_bg">Уютные фоны</string>
+    <string name="home_quick_bg_hint">Полупрозрачные иллюстрации под контентом</string>
+    <string name="home_theme_nothing_on">Nothing OS стиль включён — дизайн любимой ✨</string>
+    <string name="home_today">Сегодня</string>
+
+    <!-- Настройки -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_appearance">Внешний вид</string>
+    <string name="settings_appearance_hint">Тема, палитра, Nothing OS стиль и фоны</string>
+    <string name="settings_icon">Иконка приложения</string>
+    <string name="settings_icon_hint">Автоматически или любая из 4 иконок</string>
+    <string name="settings_devices">Устройства</string>
+    <string name="settings_devices_hint">Смартфоны, участвующие в синхронизации</string>
+    <string name="settings_account">Аккаунт и семья</string>
+    <string name="settings_account_hint">Вход, семейный код, синхронизация</string>
+
+    <!-- Внешний вид -->
+    <string name="appearance_title">Внешний вид</string>
+    <string name="appearance_mode_title">Тема оформления</string>
+    <string name="mode_light">Светлая</string>
+    <string name="mode_dark">Тёмная</string>
+    <string name="mode_system">Системная</string>
+    <string name="mode_amoled">AMOLED</string>
+    <string name="appearance_nothing_title">Стиль Nothing OS (Дизайн любимой)</string>
+    <string name="appearance_nothing_hint">Точечная типографика, чёрный фон и красный акцент — как на её Nothing Phone</string>
+    <string name="appearance_dynamic_title">Material You (динамические цвета)</string>
+    <string name="appearance_dynamic_hint">Палитра из обоев системы (Android 12+)</string>
+    <string name="appearance_palette_title">Уютная палитра</string>
+    <string name="appearance_custom_color">Свой цвет</string>
+    <string name="appearance_custom_color_hint">Из него соберём гармоничную схему</string>
+    <string name="appearance_bg_title">Фоновые иллюстрации</string>
+    <string name="appearance_bg_hint">Лёгкие узоры под контентом экранов</string>
+    <string name="appearance_bg_opacity">Прозрачность фона</string>
+    <string name="color_picker_title">Выбери свой цвет</string>
+    <string name="color_picker_apply">Готово</string>
+    <string name="color_picker_cancel">Отмена</string>
+
+    <!-- Иконка -->
+    <string name="icon_title">Иконка приложения</string>
+    <string name="icon_mode_auto">Автоматически под выбранную тему</string>
+    <string name="icon_mode_auto_hint">Светлая → Light, Тёмная → Dark, Nothing → Nothing</string>
+    <string name="icon_mode_manual">Выбрать вручную</string>
+    <string name="icon_variant_light">Светлая уютная</string>
+    <string name="icon_variant_dark">Тёмная уютная</string>
+    <string name="icon_variant_nothing">Nothing (dot-matrix)</string>
+    <string name="icon_variant_cozy">Символичная (домик + сердце)</string>
+    <string name="icon_applied_note">Иконка на рабочем столе обновится сразу</string>
+
+    <!-- Устройства -->
+    <string name="devices_title">Устройства</string>
+    <string name="devices_empty">Пока ни одного устройства</string>
+    <string name="devices_empty_hint">Войдите в аккаунт — и смартфоны появятся здесь</string>
+    <string name="devices_primary_badge">Основной со мной</string>
+    <string name="devices_primary_hint">С этого телефона отправляется статус и ETA — чтобы телефон на зарядке его не перебивал</string>
+    <string name="devices_set_primary">Сделать основным</string>
+    <string name="devices_last_active">Активность: %1$s</string>
+    <string name="devices_self_title">Мои устройства</string>
+    <string name="devices_partner_title">Устройства партнёра</string>
+
+    <!-- Аккаунт -->
+    <string name="account_title">Аккаунт и семья</string>
+    <string name="account_signed_in_as">Вы вошли как %1$s</string>
+    <string name="account_family_code">Семейный код</string>
+    <string name="account_family_code_hint">Введите его на втором смартфоне, чтобы объединиться</string>
+    <string name="account_copy">Скопировать</string>
+    <string name="account_copied">Код скопирован ✓</string>
+    <string name="account_sign_out">Выйти</string>
+    <string name="account_sign_in">Войти</string>
+    <string name="account_sign_up">Создать семью</string>
+    <string name="account_join">Присоединиться по коду</string>
+    <string name="account_name_label">Как тебя звать?</string>
+    <string name="account_email_label">Эл. почта</string>
+    <string name="account_password_label">Пароль</string>
+    <string name="account_family_id_label">Семейный код</string>
+    <string name="account_error_email">Проверь адрес почты</string>
+    <string name="account_error_password">Пароль — не короче 6 символов</string>
+    <string name="account_error_name">Напиши своё имя</string>
+    <string name="account_error_family">Семейный код — 20 символов из адреса Firebase</string>
+    <string name="account_signup_hint">Мы создадим семейное пространство и выдадим код для второго телефона</string>
+    <string name="account_join_hint">Введи код, который видно в профиле на первом смартфоне</string>
+
+    <!-- Состояния -->
+    <string name="state_loading">Секундочку…</string>
+    <string name="state_error_title">Что-то пошло не так</string>
+    <string name="state_retry">Попробовать снова</string>
+    <string name="state_empty_title">Здесь пока пусто</string>
+
+    <!-- Темы (чипы) -->
+    <string name="palette_latte">Тёплый латте</string>
+    <string name="palette_sage">Шалфей и лес</string>
+    <string name="palette_lavender">Лавандовый вечер</string>
+    <string name="palette_sea">Морской бриз</string>
+    <string name="palette_nothing_mono">Nothing Red/Mono</string>
+    <string name="palette_peach">Персиковый рассвет</string>
+    <string name="palette_mint">Мятный шёпот</string>
+    <string name="palette_graphite">Графитовый уют</string>
+</resources>
