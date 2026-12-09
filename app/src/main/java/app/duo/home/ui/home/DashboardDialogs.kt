@@ -44,6 +44,7 @@ sealed interface DashboardDialog {
     data class SavePromo(val code: String) : DashboardDialog
     data class SaveLink(val insight: SmartClipboard.Insight.Link) : DashboardDialog
     data object AddDate : DashboardDialog
+    data object Poke : DashboardDialog
 }
 
 @Composable
@@ -57,9 +58,11 @@ fun DashboardDialogs(
     onPromo: (shop: String, code: String, discount: String, expires: LocalDate?) -> Unit,
     onLink: (url: String, category: String, title: String) -> Unit,
     onDate: (title: String, date: LocalDate, yearly: Boolean) -> Unit,
+    onPoke: (emoji: String, text: String, kind: String) -> Unit = { _, _, _ -> },
 ) {
     when (dialog) {
         null -> Unit
+        DashboardDialog.Poke -> if (partner != null) PokeSheet(partner, onDismiss, onPoke) else onDismiss()
         DashboardDialog.CustomStatus -> CustomStatusDialog(onDismiss, onStatus)
         DashboardDialog.QuickTask -> QuickTaskDialog(me, partner, onDismiss, onQuickTask)
         is DashboardDialog.SavePromo -> SavePromoDialog(dialog.code, onDismiss, onPromo)

@@ -9,6 +9,7 @@ object FirestorePaths {
     const val STATUSES = "statuses"
     const val TASKS = "tasks"
     const val TASK_TEMPLATES = "taskTemplates"
+    const val POKES = "pokes"
     const val SHOPPING_ITEMS = "shoppingItems"
     const val PURCHASE_HISTORY = "purchaseHistory"
     const val PANTRY = "pantry"

@@ -146,6 +146,8 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             DuoNotificationChannels.NUDGE_URGENT to "Срочно",
+                            DuoNotificationChannels.POKE to "Тык",
+                            DuoNotificationChannels.POKE_LOVE to "Тык — нежности",
                             DuoNotificationChannels.ETA_HOME to "Еду домой",
                             DuoNotificationChannels.PARCEL_READY to "Посылки",
                             DuoNotificationChannels.TIMERS to "Таймеры",

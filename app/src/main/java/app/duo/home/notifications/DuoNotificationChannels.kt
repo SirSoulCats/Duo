@@ -14,6 +14,8 @@ object DuoNotificationChannels {
     const val NUDGE_URGENT = "duo_nudge_urgent"
     const val PARCEL_READY = "duo_parcel_ready"
     const val TIMERS = "duo_timers"
+    const val POKE = "duo_poke"
+    const val POKE_LOVE = "duo_poke_love"
 
     data class Spec(val id: String, val name: String, val description: String, val importance: Int, val vibration: LongArray?)
 
@@ -23,7 +25,16 @@ object DuoNotificationChannels {
         Spec(NUDGE_URGENT, "Срочные «подпихивания»", "Партнёр просит внимания прямо сейчас", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 60, 80, 60, 80, 60)),
         Spec(PARCEL_READY, "Посылка приехала", "Заказ ждёт в пункте выдачи", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 30, 40, 30)),
         Spec(TIMERS, "Кулинарные таймеры", "Таймеры из шагов рецепта", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 100, 100, 100)),
+        Spec(POKE, "«Тык» от партнёра", "Короткое сообщение, чтобы привлечь внимание: «возьми телефон», «иди кушать»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 50, 50, 50)),
+        Spec(POKE_LOVE, "«Тык» — нежности", "«Скучаю», «обними меня», «спокойной ночи»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 35, 120, 35, 120, 90)),
     )
+
+    /** Канал для «тыка» по его виду: нежности, срочные и обычные — чтобы на Nothing Phone у каждого был свой Glyph-паттерн. */
+    fun forPoke(kind: String): String = when (kind) {
+        "love" -> POKE_LOVE
+        "urgent" -> NUDGE_URGENT
+        else -> POKE
+    }
 
     fun ensureCreated(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
