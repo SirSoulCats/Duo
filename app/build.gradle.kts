@@ -41,6 +41,15 @@ android {
     }
 
     signingConfigs {
+        // Общий debug-ключ (app/debug.keystore, PKCS12, пароль «android»): все тестовые сборки
+        // из GitHub Actions подписаны одинаково, поэтому ставятся поверх предыдущих без удаления.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "duo-debug"
+            keyPassword = "android"
+            storeType = "PKCS12"
+        }
         create("release") {
             if (hasReleaseKeystore) {
                 storeFile = file(releaseStoreFile!!)

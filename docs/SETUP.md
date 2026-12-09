@@ -1,21 +1,59 @@
 # SETUP — как поднять Duo с нуля (0 ₽)
 
-## 1. Firebase (план Spark, бесплатно)
+## 0. Откуда брать APK (ничего собирать самому не нужно)
 
-1. Создайте проект в [Firebase Console](https://console.firebase.google.com/) (аналитика не нужна).
-2. **Authentication → Sign-in method → Email/Password → Включить.**
-3. **Firestore Database → Создать базу** в production-режиме, регион ближе к вам (например `europe-west3`).
-4. **Правила безопасности**: откройте вкладку *Rules* и вставьте содержимое файла [`firestore.rules`](../firestore.rules) из репозитория → *Publish*.
-5. **Добавьте два Android-приложения** в проект (⚙️ → Project settings → Your apps → Add app → Android):
-   - package name `app.duo.home` — релиз;
-   - package name `app.duo.home.debug` — debug-сборки (ставятся рядом с релизом).
-   SHA-1 можно не указывать (Google Sign-In не используется).
-6. Скачайте **`google-services.json`** (он уже будет содержать оба клиента) и положите в `app/google-services.json`. Файл в `.gitignore` — в репозиторий он не попадёт.
-7. **Cloud Messaging**: ничего настраивать не нужно для Фазы 0. Для прямых пушей (Фаза 6) понадобится сервисный аккаунт — инструкция появится вместе с фазой.
-8. После того как **оба** партнёра зарегистрировались, рекомендуется закрыть регистрацию: *Authentication → Settings → User actions → снять галочку «Enable create (sign-up)»*. База приватная, лишние аккаунты не нужны.
+Сборку делает GitHub Actions после каждого изменения в репозитории. Готовый файл всегда лежит по постоянной ссылке:
+
+**https://github.com/SirSoulCats/Duo/releases/tag/test-latest** → файл `Duo-debug-latest.apk`
+
+1. Откройте ссылку на телефоне (репозиторий приватный — нужно войти в свой GitHub в браузере).
+2. Нажмите на `Duo-debug-latest.apk`, после загрузки откройте файл → «Разрешить установку из этого источника» → «Установить».
+3. Следующие сборки ставятся **поверх** старой, ничего удалять не нужно (все тестовые сборки подписаны одним ключом `app/debug.keystore`).
+
+В описании релиза видно, подключён ли Firebase (✅/⚠️). Пока не сделан раздел 1, приложение запустится, но вход и синхронизация работать не будут.
+
+## 1. Firebase за 10 минут (план Spark, бесплатно, карта не нужна)
+
+### Шаг 1. Проект
+1. Откройте https://console.firebase.google.com/ и войдите Google-аккаунтом.
+2. **Create a project** → название `Duo` → на шаге Google Analytics переключатель **выключить** → Create project.
+
+### Шаг 2. Вход по e-mail
+*Build → Authentication → Get started → вкладка Sign-in method → Email/Password → **Enable** (только верхний переключатель) → Save.*
+
+### Шаг 3. База данных
+1. *Build → Firestore Database → Create database.*
+2. Location: `europe-west3 (Frankfurt)` или `eur3` — ближе к вам. Менять потом нельзя.
+3. Режим: **Start in production mode** → Create.
+4. Вкладка **Rules** → удалите всё и вставьте содержимое файла [`firestore.rules`](../firestore.rules) из репозитория → **Publish**.
+
+### Шаг 4. Два Android-приложения
+⚙️ (рядом с *Project Overview*) → **Project settings** → внизу **Your apps** → иконка Android:
+
+| № | Android package name | Nickname | SHA-1 |
+|---|---|---|---|
+| 1 | `app.duo.home.debug` | Duo Debug | не нужен |
+| 2 | `app.duo.home` | Duo | не нужен |
+
+После каждого: **Register app** → кнопку *Download google-services.json* на первом можно пропустить → *Next → Next → Continue to console*. Главное — чтобы в списке «Your apps» оказались **оба** пакета.
+
+### Шаг 5. Файл `google-services.json` → в GitHub
+1. В *Project settings → Your apps* выберите любое из двух приложений → кнопка **google-services.json** (скачается файл, в нём будут оба пакета).
+2. Откройте файл в любом текстовом редакторе (Блокнот) и скопируйте **весь** текст.
+3. В GitHub: репозиторий **Duo → Settings → Secrets and variables → Actions → New repository secret**:
+   - Name: `GOOGLE_SERVICES_JSON_BASE64`
+   - Secret: вставьте скопированный текст файла как есть (base64 не обязателен — CI понимает и обычный JSON).
+   - **Add secret**.
+4. Напишите в чате «пересобери» (или дождитесь следующего изменения) — новая сборка в `test-latest` будет уже с вашим Firebase (в описании релиза появится ✅).
+
+### Шаг 6. Cloud Messaging (пуши)
+Для Фазы 0 ничего делать не нужно — FCM включается вместе с проектом. Для прямых пушей между телефонами (Фаза 6) понадобится сервисный аккаунт — пошаговая инструкция появится вместе с той фазой.
+
+### Шаг 7. После регистрации обоих
+*Authentication → Settings → User actions → снять галочку **Enable create (sign-up)*** — база приватная, лишние аккаунты не нужны.
 
 ### Индексы Firestore
-Запросы Фазы 0 (`memberCount == 1`, `inviteCode == X`) — по одному полю, составные индексы не требуются. Если Firestore попросит индекс позже — он даст ссылку для создания в один клик.
+Запросы Фазы 0 (`memberCount == 1`, `inviteCode == X`) — по одному полю, составные индексы не требуются. Если Firestore попросит индекс позже — в логе будет ссылка для создания в один клик.
 
 ## 2. Локальная сборка
 
@@ -28,7 +66,10 @@
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## 3. Keystore для релиза
+## 3. Ключи подписи
+
+- **Тестовые сборки** (`test-latest`) подписаны общим ключом `app/debug.keystore` (PKCS12, пароль `android`, alias `duo-debug`). Он лежит в репозитории специально: так каждая новая сборка ставится поверх предыдущей на любом телефоне.
+- **Релизы `v*`** подписываются отдельным секретным ключом (нужен один раз перед v1.0.0):
 
 ```bash
 keytool -genkeypair -v -keystore duo-release.jks -alias duo -keyalg RSA -keysize 2048 -validity 10000
@@ -49,7 +90,7 @@ keyPassword=...
 
 | Секрет | Как получить |
 |---|---|
-| `GOOGLE_SERVICES_JSON_BASE64` | `base64 -w0 app/google-services.json` |
+| `GOOGLE_SERVICES_JSON_BASE64` | содержимое `google-services.json` как есть **или** `base64 -w0 app/google-services.json` |
 | `KEYSTORE_BASE64` | `base64 -w0 duo-release.jks` |
 | `KEYSTORE_PASSWORD` | пароль хранилища |
 | `KEY_ALIAS` | `duo` |

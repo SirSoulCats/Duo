@@ -16,6 +16,8 @@ captures/
 app/google-services.json
 *.jks
 *.keystore
+# Исключение: общий debug-ключ, чтобы тестовые сборки из CI обновлялись поверх друг друга
+!app/debug.keystore
 keystore.properties
 service-account*.json
 
