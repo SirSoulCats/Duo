@@ -13,7 +13,8 @@ captures/
 .cxx/
 
 # Секреты — НИКОГДА не коммитим
-app/google-services.json
+# (app/google-services.json намеренно в репозитории: репозиторий приватный, а ключ Firebase для Android
+#  не является секретом — доступ к данным защищают правила Firestore, см. firestore.rules)
 *.jks
 *.keystore
 # Исключение: общий debug-ключ, чтобы тестовые сборки из CI обновлялись поверх друг друга

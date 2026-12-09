@@ -47,10 +47,13 @@ jobs:
             python3 -c "import json,sys; d=json.load(open('app/google-services.json')); pk=[c['client_info']['android_client_info']['package_name'] for c in d['client']]; print('Пакеты в google-services.json:', pk); sys.exit(0 if 'app.duo.home.debug' in pk else 1)" \
               || echo "::warning::В google-services.json нет приложения с пакетом app.duo.home.debug — добавьте его в Firebase Console, иначе тестовая сборка не запустится"
             echo "FIREBASE_READY=true" >> "$GITHUB_ENV"
+          elif [ -f app/google-services.json ]; then
+            echo "Используем app/google-services.json из репозитория"
+            echo "FIREBASE_READY=true" >> "$GITHUB_ENV"
           else
             echo "FIREBASE_READY=false" >> "$GITHUB_ENV"
             cp ci/google-services.placeholder.json app/google-services.json
-            echo "::warning::Секрет GOOGLE_SERVICES_JSON_BASE64 не задан — собран APK с заглушкой Firebase (вход не заработает)"
+            echo "::warning::Нет ни секрета GOOGLE_SERVICES_JSON_BASE64, ни app/google-services.json — собран APK с заглушкой Firebase (вход не заработает)"
           fi
 
       - name: Unit tests
@@ -106,7 +109,7 @@ jobs:
             echo "- Последний коммит: $(git log -1 --pretty=%s)"
             echo
             if [ "$FIREBASE_READY" = "true" ]; then
-              echo "✅ Firebase подключён (секрет \`GOOGLE_SERVICES_JSON_BASE64\` задан)."
+              echo "✅ Firebase подключён (проект duohome)."
             else
               echo "⚠️ Firebase **не подключён**: секрет \`GOOGLE_SERVICES_JSON_BASE64\` не задан, вход и синхронизация работать не будут. См. \`docs/SETUP.md\`."
             fi

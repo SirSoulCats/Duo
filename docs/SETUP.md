@@ -37,7 +37,10 @@
 
 После каждого: **Register app** → кнопку *Download google-services.json* на первом можно пропустить → *Next → Next → Continue to console*. Главное — чтобы в списке «Your apps» оказались **оба** пакета.
 
-### Шаг 5. Файл `google-services.json` → в GitHub
+### Шаг 5. Файл `google-services.json`
+> ✅ Для проекта `duohome-a6584` файл уже лежит в репозитории: `app/google-services.json` (оба пакета). Это допустимо, пока репозиторий **приватный**: ключ Firebase для Android не секрет, данные защищают правила Firestore. Если когда-нибудь сделаете репозиторий публичным — удалите файл и перейдите на секрет (ниже).
+
+Вариант через секрет (альтернатива):
 1. В *Project settings → Your apps* выберите любое из двух приложений → кнопка **google-services.json** (скачается файл, в нём будут оба пакета).
 2. Откройте файл в любом текстовом редакторе (Блокнот) и скопируйте **весь** текст.
 3. В GitHub: репозиторий **Duo → Settings → Secrets and variables → Actions → New repository secret**:

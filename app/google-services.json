@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "440419967807",
+    "project_id": "duohome-a6584",
+    "storage_bucket": "duohome-a6584.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:440419967807:android:7a775f09dc4e527c10e98a",
+        "android_client_info": {
+          "package_name": "app.duo.home"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCrTm-eLopl09g1FUtXsgqDF8lS4L8gNQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:440419967807:android:87134b6d0a37083c10e98a",
+        "android_client_info": {
+          "package_name": "app.duo.home.debug"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCrTm-eLopl09g1FUtXsgqDF8lS4L8gNQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
