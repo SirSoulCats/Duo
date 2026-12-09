@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Автобэкап: исключаем device-специфичные токены и кэш Firebase (он восстановится сам). -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/duo_secure.preferences_pb" />
+    <exclude domain="database" path="google_app_measurement_local.db" />
+    <exclude domain="database" path="firestore/" />
+    <exclude domain="sharedpref" path="com.google.firebase.messaging.xml" />
+</full-backup-content>

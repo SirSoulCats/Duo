@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Сгенерировано tools/iconkit/build_icons.py, правки вносить там. -->
+<!-- DuoIconDark: monochrome для тематических иконок Android 13+ -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M31.7,57.5 Q27.5,57.5 30.39,54.45 L51.11,32.55 Q54,29.5 56.89,32.55 L77.61,54.45 Q80.5,57.5 76.3,57.5 Z" android:fillColor="#FFFFFF"/>
+    <path android:pathData="M42,55 h24 a9,9 0,0 1,9,9 v11 a9,9 0,0 1,-9,9 h-24 a9,9 0,0 1,-9,-9 v-11 a9,9 0,0 1,9,-9 Z M54,72.26 C43.6,66.1 48.24,57.86 54,63.62 C59.76,57.86 64.4,66.1 54,72.26 Z" android:fillColor="#FFFFFF" android:fillType="evenOdd"/>
+</vector>

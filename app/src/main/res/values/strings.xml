@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Duo</string>
+    <!-- Ярлыки иконок для activity-alias: пользователь видит их в списке приложений. -->
+    <string name="app_name_light">Duo</string>
+    <string name="app_name_dark">Duo</string>
+    <string name="app_name_nothing">Duo</string>
+    <string name="app_name_cozy">Duo</string>
+</resources>

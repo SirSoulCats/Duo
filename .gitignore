@@ -1,0 +1,38 @@
+# --- Android / Gradle ---
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+*.hprof
+
+# --- Артефакты сборки ---
+app/build/
+build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+output.json
+
+# --- Подписи и ключи (НИКОГДА не коммитим) ---
+*.jks
+*.keystore
+keystore.properties
+app/google-services.json
+!app/google-services.example.json
+
+# --- Сгенерированное ---
+/tools/iconkit/__pycache__/
+*.pyc
+docs/assets/.cache/
+
+# --- Прочее ---
+.venv/
+.cache/

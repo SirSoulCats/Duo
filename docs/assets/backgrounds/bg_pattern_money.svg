@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="800" viewBox="0 0 360 800">
+  <title>Финансы и ЖКХ: мягкие линии, графики, монета</title>
+  <g color="#8C6B4F">
+  <path d="M18,690 C84,650 116,694 168,636 C214,584 248,614 300,548 C320,522 336,506 348,486" stroke="#FFFFFF" stroke-width="2.0" stroke-opacity="0.4" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M18,738 C92,706 128,744 186,690 C238,642 274,668 348,606" stroke="#FFFFFF" stroke-width="1.7" stroke-opacity="0.3" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M80.8,662 a3.2,3.2 0 0 1 6.4,0 a3.2,3.2 0 0 1 -6.4,0 Z" fill="#FFFFFF" fill-opacity="0.36"/>
+  <path d="M74.8,662 a9.2,9.2 0 0 1 18.4,0 a9.2,9.2 0 0 1 -18.4,0 Z" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M164.4,636 a3.6,3.6 0 0 1 7.2,0 a3.6,3.6 0 0 1 -7.2,0 Z" fill="#FFFFFF" fill-opacity="0.36"/>
+  <path d="M158.4,636 a9.6,9.6 0 0 1 19.2,0 a9.6,9.6 0 0 1 -19.2,0 Z" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M245,604 a3,3 0 0 1 6,0 a3,3 0 0 1 -6,0 Z" fill="#FFFFFF" fill-opacity="0.36"/>
+  <path d="M239,604 a9,9 0 0 1 18,0 a9,9 0 0 1 -18,0 Z" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M296.6,548 a3.4,3.4 0 0 1 6.8,0 a3.4,3.4 0 0 1 -6.8,0 Z" fill="#FFFFFF" fill-opacity="0.36"/>
+  <path d="M290.6,548 a9.4,9.4 0 0 1 18.8,0 a9.4,9.4 0 0 1 -18.8,0 Z" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M40,566 L40,528 Q40,520 48,520 L58,520 Q66,520 66,528 L66,566" stroke="#FFFFFF" stroke-width="1.7" stroke-opacity="0.34" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M78,566 L78,504 Q78,496 86,496 L96,496 Q104,496 104,504 L104,566" stroke="#FFFFFF" stroke-width="1.7" stroke-opacity="0.34" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M116,566 L116,478 Q116,470 124,470 L134,470 Q142,470 142,478 L142,566" stroke="#FFFFFF" stroke-width="1.7" stroke-opacity="0.34" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M262,316 a30,30 0 0 1 60,0 a30,30 0 0 1 -60,0 Z" stroke="#FFFFFF" stroke-width="1.8" stroke-opacity="0.34" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M272,316 a20,20 0 0 1 40,0 a20,20 0 0 1 -40,0 Z" stroke="#FFFFFF" stroke-width="1.3" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M288.6,316 a3.4,3.4 0 0 1 6.8,0 a3.4,3.4 0 0 1 -6.8,0 Z" fill="#FFFFFF" fill-opacity="0.32"/>
+  <path d="M54,344 L54,452 Q54,458 60,458 L120,458 Q126,458 126,452 L126,344 Z" stroke="#FFFFFF" stroke-width="1.6" stroke-opacity="0.3" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M68,368 L112,368 M68,388 L112,388 M68,408 L100,408 M68,428 L92,428" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M235.4,470 a2.6,2.6 0 0 1 5.2,0 a2.6,2.6 0 0 1 -5.2,0 Z" fill="#FFFFFF" fill-opacity="0.28"/>
+  <path d="M321.4,690 a2.6,2.6 0 0 1 5.2,0 a2.6,2.6 0 0 1 -5.2,0 Z" fill="#FFFFFF" fill-opacity="0.26"/>
+  <path d="M26,700 a38,38 0 0 1 76,0 a38,38 0 0 1 -76,0 Z" stroke="#FFFFFF" stroke-width="1.7" stroke-opacity="0.28" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M8,700 a56,56 0 0 1 112,0 a56,56 0 0 1 -112,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.2" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M242,640 a26,26 0 0 1 52,0 a26,26 0 0 1 -52,0 Z" stroke="#FFFFFF" stroke-width="1.5" stroke-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M138,744 a12,12 0 0 1 24,0 a12,12 0 0 1 -24,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.26" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M174,744 a12,12 0 0 1 24,0 a12,12 0 0 1 -24,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.26" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M210,744 a12,12 0 0 1 24,0 a12,12 0 0 1 -24,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.26" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M156,716 a12,12 0 0 1 24,0 a12,12 0 0 1 -24,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.26" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M192,716 a12,12 0 0 1 24,0 a12,12 0 0 1 -24,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.26" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  <path d="M174,688 a12,12 0 0 1 24,0 a12,12 0 0 1 -24,0 Z" stroke="#FFFFFF" stroke-width="1.4" stroke-opacity="0.26" stroke-linecap="round" stroke-linejoin="round" fill="#00000000"/>
+  </g>
+</svg>

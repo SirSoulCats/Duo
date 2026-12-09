@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ правила бэкапа/переноса на новый телефон. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/duo_secure.preferences_pb" />
+        <exclude domain="sharedpref" path="com.google.firebase.messaging.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="datastore/" />
+        <include domain="database" path="duo.db" />
+    </device-transfer>
+</data-extraction-rules>

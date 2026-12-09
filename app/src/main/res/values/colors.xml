@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Базовые цвета. Всё, что видно пользователю, дублируется в Compose-темах,
+     здесь — только то, что нужно системе: окна, сплэш, бары, плейсхолдеры. -->
+<resources>
+    <!-- Cozy brand -->
+    <color name="duo_cozy_primary">#8A5A3B</color>
+    <color name="duo_cozy_primary_container">#F6E7D3</color>
+    <color name="duo_cozy_surface">#FFF9F1</color>
+    <color name="duo_cozy_surface_dark">#161210</color>
+
+    <!-- Nothing brand -->
+    <color name="duo_nothing_black">#000000</color>
+    <color name="duo_nothing_white">#FFFFFF</color>
+    <color name="duo_nothing_red">#FF0000</color>
+    <color name="duo_nothing_surface">#0A0A0A</color>
+    <color name="duo_nothing_on_surface">#EDEDED</color>
+    <color name="duo_nothing_outline">#2A2A2A</color>
+
+    <!-- Нейтральные -->
+    <color name="duo_white">#FFFFFF</color>
+    <color name="duo_black">#000000</color>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DuoIconCozy: две переплетённые капли с сердечком — символ пары. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background_cozy" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground_cozy" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome_cozy" />
+</adaptive-icon>

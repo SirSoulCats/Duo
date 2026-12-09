@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Базовая тема приложения. Реальная палитра приходит из Compose (Dual Theme Engine),
+         здесь — только окно/сплэш, чтобы не было белой вспышки и «чужих» цветов. -->
+    <style name="Theme.Duo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/duo_cozy_surface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
+    <!-- Сплэш: иконка-дом + тёплый фон. Показывается на cold start. -->
+    <style name="Theme.Duo.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/duo_cozy_surface</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_light</item>
+        <item name="windowSplashScreenAnimationDuration">320</item>
+        <item name="postSplashScreenTheme">@style/Theme.Duo</item>
+    </style>
+
+    <!-- Сплэш Nothing: чёрный AMOLED + точечный знак. -->
+    <style name="Theme.Duo.Splash.Nothing" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/duo_nothing_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_nothing</item>
+        <item name="windowSplashScreenAnimationDuration">320</item>
+        <item name="postSplashScreenTheme">@style/Theme.Duo</item>
+    </style>
+</resources>

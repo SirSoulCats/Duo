@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Каналы уведомлений. Отдельные каналы = отдельные Glyph-паттерны на Nothing Phone 3a Pro:
+         Essential Glyph привязывается к каналу, а не к приложению. -->
+    <string name="channel_eta_home_name">Еду домой</string>
+    <string name="channel_eta_home_desc">Обратный отсчёт пути партнёра и прогресс ETA на экране блокировки.</string>
+    <string name="channel_nudge_urgent_name">Вежливый «подпих»</string>
+    <string name="channel_nudge_urgent_desc">Важные напоминания от партнёра: «подпихнуть» задачу, срочная просьба, объятия.</string>
+    <string name="channel_parcel_ready_name">Посылка к получению</string>
+    <string name="channel_parcel_ready_desc">Посылка ждёт в ПВЗ, дедлайн хранения и QR-код под рукой.</string>
+    <string name="channel_timers_name">Кулинарные таймеры</string>
+    <string name="channel_timers_desc">Таймеры из шагов рецепта: «N минут» → уведомление с прогрессом.</string>
+    <string name="channel_cozy_name">Уютные мелочи</string>
+    <string name="channel_cozy_desc">Промокоды, сроки годности, ТО дома и ближайшие даты.</string>
+</resources>

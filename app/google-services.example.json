@@ -1,0 +1,30 @@
+{
+  "_comment": "Пример. Скачайте настоящий google-services.json из Firebase Console (docs/SETUP.md) и положите в app/ — он в .gitignore.",
+  "project_info": {
+    "project_number": "123456789012",
+    "project_id": "duo-family-xxxxx",
+    "storage_bucket": "duo-family-xxxxx.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:123456789012:android:abcdef1234567890abcdef",
+        "android_client_info": {
+          "package_name": "app.duo.home"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSy..."
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
