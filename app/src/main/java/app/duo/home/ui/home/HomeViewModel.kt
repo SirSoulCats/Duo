@@ -21,6 +21,8 @@ data class HomeUiState(
     val loading: Boolean = true,
     val me: Member? = null,
     val partner: Member? = null,
+    /** Прозвище, которое партнёр дал мне. */
+    val myNickname: String = "",
     val family: Family? = null,
 )
 
@@ -47,6 +49,7 @@ class HomeViewModel @Inject constructor(
             loading = m == null,
             me = m,
             partner = list.firstOrNull { it.uid != m?.uid },
+            myNickname = list.firstOrNull { it.uid == m?.uid }?.customNicknameByPartner.orEmpty(),
             family = f,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
