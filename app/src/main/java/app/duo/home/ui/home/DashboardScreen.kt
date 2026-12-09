@@ -369,10 +369,10 @@ private fun PartnerStatusCard(
                         }
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                FilledTonalButton(onClick = onPoke, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                    Text("👋 Тыкнуть", maxLines = 1)
-                }
+            }
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(onClick = onPoke, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                Text("👋 Тыкнуть ${partner.customNicknameByPartner.ifBlank { partner.displayName }}", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
         } else {

@@ -2,6 +2,8 @@
 
 Работа идёт строго по фазам. Каждая фаза завершается коммитом (Conventional Commits), записью в `CHANGELOG.md`, отметкой здесь и **релизом с тегом** (см. [`docs/RELEASING.md`](docs/RELEASING.md)).
 
+Схема `MAJOR.MINOR.PATCH`: фаза → MINOR + 1 (PATCH = 0), правки между фазами → PATCH + 1, `1.0.0` — публичный релиз. Подробно — [`docs/RELEASING.md`](docs/RELEASING.md).
+
 | Фаза | Версия | Релиз |
 |---|---|---|
 | Фаза 0 | 0.1.0 | [v0.1.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.1.0) |
