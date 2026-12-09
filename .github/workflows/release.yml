@@ -16,20 +16,26 @@ jobs:
   release:
     name: Подписанный APK и GitHub Release
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
-      - name: Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Платформа Android 36
+        run: sdkmanager "platforms;android-36" > /dev/null
 
       - name: Подготовка google-services.json
         env:
@@ -46,13 +52,26 @@ jobs:
           fi
           echo "${KEYSTORE_BASE64}" | base64 -d > release.keystore
 
+      - name: Права на gradlew
+        run: chmod +x gradlew
+
       - name: Сборка release APK
         env:
           KEYSTORE_FILE: release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace assembleRelease 2>&1 | tee build.log
+
+      - name: Лог сборки
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: duo-release-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Переименование APK
         run: |
@@ -66,7 +85,6 @@ jobs:
           python3 - <<'PY' > release-notes.md
           import re, pathlib
           text = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')
-          # берём первый блок версии
           parts = re.split(r'\n## ', text)
           body = parts[1] if len(parts) > 1 else text
           print('## ' + body.strip()[:6000])
@@ -74,7 +92,7 @@ jobs:
           cat release-notes.md
 
       - name: Публикация релиза
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: ${{ env.APK }}
           body_path: release-notes.md
