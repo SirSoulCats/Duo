@@ -4,6 +4,8 @@ import app.duo.home.data.dev.DevAwareFamilyRepository
 import app.duo.home.data.dev.DevAwareUserRepository
 import app.duo.home.data.repository.AuthRepositoryImpl
 import app.duo.home.data.repository.DashboardRepositoryImpl
+import app.duo.home.data.repository.TaskRepositoryImpl
+import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.AuthRepository
 import app.duo.home.domain.repository.FamilyRepository
@@ -51,4 +53,5 @@ abstract class RepositoryModule {
     @Binds abstract fun bindUser(impl: DevAwareUserRepository): UserRepository
     @Binds abstract fun bindFamily(impl: DevAwareFamilyRepository): FamilyRepository
     @Binds abstract fun bindDashboard(impl: DashboardRepositoryImpl): DashboardRepository
+    @Binds abstract fun bindTasks(impl: TaskRepositoryImpl): TaskRepository
 }

@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -45,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,8 +64,14 @@ import app.duo.home.core.theme.DuoTheme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PermissionsScreen(onBack: () -> Unit) {
+fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    val calendarLog by viewModel.calendarLogEnabled.collectAsStateWithLifecycle()
+    var calendarGranted by remember { mutableStateOf(hasCalendarPermission(context)) }
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        calendarGranted = hasCalendarPermission(context)
+        viewModel.setCalendarLog(calendarGranted)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     var batteryIgnored by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
@@ -77,6 +86,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsGranted = hasNotificationPermission(context)
                 batteryIgnored = isIgnoringBatteryOptimizations(context)
+                calendarGranted = hasCalendarPermission(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -139,6 +149,29 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Выполненные задачи → календарь", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Каждая закрытая задача записывается событием «✅ название» в ваш основной Google Календарь на этом телефоне — удобно смотреть историю дел. Только на этом устройстве.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = calendarLog && calendarGranted,
+                            onCheckedChange = { on ->
+                                if (!on) viewModel.setCalendarLog(false)
+                                else if (calendarGranted) viewModel.setCalendarLog(true)
+                                else calendarLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Настройки с ограниченным доступом", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -199,6 +232,9 @@ private fun Step(n: Int, text: String) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+private fun hasCalendarPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
 private fun hasNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < 33 ||

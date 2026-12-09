@@ -1,0 +1,208 @@
+package app.duo.home.ui.tasks
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.util.Dates
+import app.duo.home.data.model.Family
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.Task
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.TaskRepository
+import app.duo.home.domain.repository.UserRepository
+import app.duo.home.domain.usecase.TaskCompleter
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import javax.inject.Inject
+
+enum class TaskFilter(val title: String) {
+    ALL("Все"), MINE("Мои"), PARTNER("Партнёра"), TOGETHER("Вместе"), TODAY("Сегодня"), OVERDUE("Просрочено"), DONE("Выполнено")
+}
+
+data class TaskSection(val title: String, val tasks: List<Task>)
+
+data class TasksUiState(
+    val loading: Boolean = true,
+    val me: Member? = null,
+    val partner: Member? = null,
+    val family: Family? = null,
+    val filter: TaskFilter = TaskFilter.ALL,
+    val tag: String? = null,
+    val allTags: List<String> = emptyList(),
+    val sections: List<TaskSection> = emptyList(),
+    val counts: Map<TaskFilter, Int> = emptyMap(),
+    /** null — редактор закрыт; Task() с пустым id — создание. */
+    val editing: Task? = null,
+    val message: String? = null,
+) {
+    val memberUids: List<String> get() = listOfNotNull(me?.uid, partner?.uid)
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class TasksViewModel @Inject constructor(
+    private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val tasks: TaskRepository,
+    private val completer: TaskCompleter,
+    private val haptics: DuoHaptics,
+) : ViewModel() {
+
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val family = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(m!!.familyId) }
+    private val members = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else familyRepository.observeMembers(m!!.familyId) }
+    private val taskList = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else tasks.observeTasks(m!!.familyId) }
+    private val ui = MutableStateFlow(TasksUiState())
+
+    val state: StateFlow<TasksUiState> = combine(me, family, members, taskList, ui) { m, f, list, all, u ->
+        val partner = list.firstOrNull { it.uid != m?.uid }
+        val myUid = m?.uid.orEmpty()
+        val today = LocalDate.now()
+        val tagFiltered = if (u.tag != null) all.filter { u.tag in it.tags } else all
+        val filtered = tagFiltered.filter { t -> matches(t, u.filter, myUid, partner?.uid, today) }
+        u.copy(
+            loading = m == null,
+            me = m,
+            partner = partner,
+            family = f,
+            allTags = all.flatMap { it.tags }.distinct().sorted(),
+            sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
+            counts = TaskFilter.entries.associateWith { f2 -> tagFiltered.count { matches(it, f2, myUid, partner?.uid, today) } },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
+
+    fun setFilter(f: TaskFilter) = ui.update { it.copy(filter = f) }
+    fun setTag(tag: String?) = ui.update { it.copy(tag = if (it.tag == tag) null else tag) }
+
+    fun openEditor(task: Task?) = ui.update { it.copy(editing = task ?: Task(assigneeUid = me.value?.uid.orEmpty(), createdByUid = me.value?.uid.orEmpty())) }
+    fun closeEditor() = ui.update { it.copy(editing = null) }
+
+    fun save(task: Task) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            val result = if (task.id.isBlank()) tasks.add(m.familyId, task.copy(createdByUid = m.uid)).map { } else tasks.update(m.familyId, task)
+            result.fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(editing = null, message = if (task.id.isBlank()) "Задача добавлена" else "Сохранено") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить: ${e.message}") } },
+            )
+        }
+    }
+
+    fun delete(task: Task) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            tasks.delete(m.familyId, task.id).fold(
+                onSuccess = { ui.update { it.copy(editing = null, message = "Задача удалена") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
+            )
+        }
+    }
+
+    fun toggleDone(task: Task) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            completer.setDone(m.familyId, task, !task.done, m.uid, state.value.memberUids).fold(
+                onSuccess = { out ->
+                    val msg = buildList {
+                        if (out.next != null) add(if (task.rotate) "Повтор создан — теперь очередь ${assigneeName(out.next.assigneeUid)}" else "Повтор создан на ${Dates.human(out.next.dueDate?.let { Dates.toIso(Dates.epochMillisToLocalDate(it)) })}")
+                        if (out.loggedToCalendar) add("✅ записано в календарь")
+                    }.joinToString(" · ")
+                    if (msg.isNotBlank()) ui.update { it.copy(message = msg) }
+                },
+                onFailure = { e -> ui.update { it.copy(message = "Ошибка: ${e.message}") } },
+            )
+        }
+    }
+
+    fun toggleSubtask(task: Task, index: Int) {
+        val m = me.value ?: return
+        viewModelScope.launch { tasks.setSubtaskDone(m.familyId, task, index, !task.subtasks[index].done).onSuccess { haptics.tap() } }
+    }
+
+    fun nudge(task: Task) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            tasks.nudge(m.familyId, task.id, m.uid).fold(
+                onSuccess = { haptics.nothingPulse(); ui.update { it.copy(message = "Подпихнули: ${assigneeName(task.assigneeUid)} получит напоминание 👉") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    private fun assigneeName(uid: String): String {
+        val s = state.value
+        val partner = s.partner
+        return when {
+            uid == s.me?.uid -> "вас"
+            partner != null && uid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+            else -> "обоих"
+        }
+    }
+
+    companion object {
+        fun matches(t: Task, f: TaskFilter, myUid: String, partnerUid: String?, today: LocalDate): Boolean {
+            if (f == TaskFilter.DONE) return t.done
+            if (t.done) return false
+            val due = t.dueDate?.let { Dates.epochMillisToLocalDate(it) }
+            return when (f) {
+                TaskFilter.ALL -> true
+                TaskFilter.MINE -> t.assigneeUid == myUid
+                TaskFilter.PARTNER -> partnerUid != null && t.assigneeUid == partnerUid
+                TaskFilter.TOGETHER -> t.assigneeUid.isBlank()
+                TaskFilter.TODAY -> due != null && !due.isAfter(today)
+                TaskFilter.OVERDUE -> due != null && due.isBefore(today)
+                TaskFilter.DONE -> t.done
+            }
+        }
+
+        fun openSections(list: List<Task>, today: LocalDate): List<TaskSection> {
+            val endOfWeek = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+            val sorted = list.sortedWith(compareBy<Task> { it.dueDate ?: Long.MAX_VALUE }.thenByDescending { it.priority }.thenBy { it.createdAt })
+            val groups = linkedMapOf<String, MutableList<Task>>()
+            sorted.forEach { t ->
+                val due = t.dueDate?.let { Dates.epochMillisToLocalDate(it) }
+                val key = when {
+                    due == null -> "Без срока"
+                    due.isBefore(today) -> "Просрочено"
+                    due == today -> "Сегодня"
+                    due == today.plusDays(1) -> "Завтра"
+                    !due.isAfter(endOfWeek) -> "На этой неделе"
+                    else -> "Позже"
+                }
+                groups.getOrPut(key) { mutableListOf() } += t
+            }
+            val order = listOf("Просрочено", "Сегодня", "Завтра", "На этой неделе", "Позже", "Без срока")
+            return order.mapNotNull { k -> groups[k]?.let { TaskSection(k, it) } }
+        }
+
+        fun doneSections(list: List<Task>, today: LocalDate): List<TaskSection> {
+            val sorted = list.sortedByDescending { it.doneAt ?: 0L }
+            val groups = linkedMapOf<String, MutableList<Task>>()
+            sorted.forEach { t ->
+                val d = t.doneAt?.let { Dates.epochMillisToLocalDate(it) }
+                val key = when (d) {
+                    null -> "Ранее"
+                    today -> "Сегодня"
+                    today.minusDays(1) -> "Вчера"
+                    else -> "Ранее"
+                }
+                groups.getOrPut(key) { mutableListOf() } += t
+            }
+            return groups.map { (k, v) -> TaskSection(k, v) }
+        }
+    }
+}

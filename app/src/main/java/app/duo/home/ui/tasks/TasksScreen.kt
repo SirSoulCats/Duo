@@ -1,0 +1,275 @@
+package app.duo.home.ui.tasks
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoAvatar
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoLabel
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.EmptyState
+import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.util.Dates
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.Task
+import java.time.LocalDate
+
+/** Раздел «Задачи» (Фаза 2): фильтры, теги, группы по срокам, редактор, повторы, «чья очередь», «подпихнуть». */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltViewModel()) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+
+    DuoScreenContainer(kind = BackgroundKind.TASKS) {
+        if (s.loading) {
+            LoadingState()
+            return@DuoScreenContainer
+        }
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DuoHeadline("Задачи", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                        val open = s.counts[TaskFilter.ALL] ?: 0
+                        Text(if (open == 0) "" else "$open открытых", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TaskFilter.entries.forEach { f ->
+                            if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
+                            val n = s.counts[f] ?: 0
+                            FilterChip(
+                                selected = s.filter == f,
+                                onClick = { viewModel.setFilter(f) },
+                                label = { Text(if (n > 0 && f != TaskFilter.ALL) "${f.title} · $n" else f.title, maxLines = 1) },
+                            )
+                        }
+                    }
+                    if (s.allTags.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            s.allTags.forEach { tag ->
+                                FilterChip(selected = s.tag == tag, onClick = { viewModel.setTag(tag) }, label = { Text("#$tag", maxLines = 1) })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                if (s.sections.isEmpty()) {
+                    item {
+                        val animal = DuoTheme.style.animalTheme
+                        EmptyState(
+                            emoji = animal?.emoji ?: "🧺",
+                            title = if (s.filter == TaskFilter.DONE) "Пока ничего не сделано" else "Здесь пусто",
+                            hint = when (s.filter) {
+                                TaskFilter.DONE -> "Закрытые задачи хранятся здесь две недели."
+                                TaskFilter.OVERDUE -> "Просроченных нет — красота!"
+                                else -> "Нажмите «+», чтобы добавить первую задачу. Можно назначить, задать срок, повтор и «чья очередь»."
+                            },
+                        )
+                    }
+                }
+
+                s.sections.forEach { section ->
+                    item(key = "h_" + section.title) {
+                        DuoLabel(
+                            "${section.title} · ${section.tasks.size}",
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                            color = if (section.title == "Просрочено") MaterialTheme.colorScheme.error else DuoTheme.style.accent,
+                        )
+                    }
+                    items(section.tasks, key = { it.id }) { task ->
+                        TaskRow(
+                            task = task,
+                            me = s.me,
+                            partner = s.partner,
+                            onToggle = { viewModel.toggleDone(task) },
+                            onClick = { viewModel.openEditor(task) },
+                            onSubtask = { i -> viewModel.toggleSubtask(task, i) },
+                        )
+                    }
+                }
+            }
+
+            FloatingActionButton(
+                onClick = { viewModel.openEditor(null) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { Icon(Icons.Filled.Add, contentDescription = "Новая задача") }
+
+            SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+        }
+    }
+
+    s.editing?.let { task ->
+        TaskEditorSheet(
+            task = task,
+            me = s.me,
+            partner = s.partner,
+            onDismiss = viewModel::closeEditor,
+            onSave = viewModel::save,
+            onDelete = viewModel::delete,
+            onNudge = viewModel::nudge,
+        )
+    }
+}
+
+@Composable
+fun TaskRow(
+    task: Task,
+    me: Member?,
+    partner: Member?,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+    onSubtask: ((Int) -> Unit)? = null,
+) {
+    val today = remember { LocalDate.now() }
+    val due = task.dueDate?.let { Dates.epochMillisToLocalDate(it) }
+    val overdue = !task.done && due != null && due.isBefore(today)
+    val assignee = when {
+        task.assigneeUid.isBlank() -> null
+        task.assigneeUid == me?.uid -> me
+        task.assigneeUid == partner?.uid -> partner
+        else -> null
+    }
+    DuoCard(modifier = Modifier.fillMaxWidth().animateContentSize(), onClick = onClick, contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = task.done, onCheckedChange = { onToggle() })
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (task.priority > 0) {
+                        Text(priorityFlag(task.priority), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        task.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textDecoration = if (task.done) TextDecoration.LineThrough else null,
+                        color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                val meta = buildList {
+                    due?.let { add((if (task.dueTime.isNotBlank()) "${dueLabel(it, today)} ${task.dueTime}" else dueLabel(it, today))) }
+                    if (task.isRepeating) add(repeatLabel(task.repeatRule) + if (task.rotate) " · по очереди" else "")
+                    if (task.subtasks.isNotEmpty()) add("${task.subtasksDone}/${task.subtasks.size}")
+                    task.tags.forEach { add("#$it") }
+                }
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                task.nudgedAt?.takeIf { !task.done && Dates.now() - it < 24 * 60 * 60_000L }?.let {
+                    Text("👉 подпихнул(а) ${agoShort(it)}", style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            if (assignee != null) {
+                DuoAvatar(name = assignee.displayName, avatarBase64 = assignee.avatarBase64Webp, colorHex = assignee.avatarColorHex, size = 28.dp)
+            } else {
+                Text("👫", style = MaterialTheme.typography.titleMedium)
+            }
+            if (task.isRepeating) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Filled.Repeat, contentDescription = "Повторяется", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (!task.done && task.subtasks.isNotEmpty() && onSubtask != null) {
+            Column(Modifier.padding(start = 44.dp, bottom = 4.dp)) {
+                task.subtasks.forEachIndexed { i, st ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = st.done, onCheckedChange = { onSubtask(i) }, modifier = Modifier.size(32.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            st.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (st.done) TextDecoration.LineThrough else null,
+                            color = if (st.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun priorityFlag(p: Int): String = when (p) { 3 -> "🔴"; 2 -> "🟠"; 1 -> "🔵"; else -> "" }
+fun priorityTitle(p: Int): String = when (p) { 3 -> "Высокий"; 2 -> "Средний"; 1 -> "Низкий"; else -> "Нет" }
+fun repeatLabel(rule: String): String = when (rule) { "daily" -> "ежедневно"; "weekly" -> "еженедельно"; "monthly" -> "ежемесячно"; else -> "" }
+
+fun dueLabel(due: LocalDate, today: LocalDate): String = when (due) {
+    today -> "сегодня"
+    today.plusDays(1) -> "завтра"
+    today.minusDays(1) -> "вчера"
+    else -> {
+        val f = java.time.format.DateTimeFormatter.ofPattern(if (due.year == today.year) "d MMM" else "d MMM yyyy", java.util.Locale("ru", "RU"))
+        due.format(f).replace(".", "")
+    }
+}
+
+private fun agoShort(at: Long): String {
+    val min = (Dates.now() - at) / 60_000L
+    return when {
+        min < 1 -> "только что"
+        min < 60 -> "$min мин назад"
+        else -> "${min / 60} ч назад"
+    }
+}

@@ -48,6 +48,7 @@ class MainViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val localState: LocalStatePreferences,
     private val iconManager: AppIconManager,
+    private val nudgeWatcher: app.duo.home.sync.NudgeWatcher,
 ) : ViewModel() {
 
     val settings: StateFlow<AppearanceSettings?> = appearance.settings
@@ -103,6 +104,7 @@ class MainViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState())
 
     init {
+        nudgeWatcher.start(viewModelScope)
         viewModelScope.launch {
             auth.authState().collect { uid ->
                 if (uid == null) {

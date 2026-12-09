@@ -60,6 +60,7 @@ import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.theme.DuoStyle
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.ui.tasks.TasksScreen
 
 /** Вкладки нижней навигации. Разделы будущих фаз пока показывают заглушку «скоро». */
 enum class HomeTab(val title: String, val filled: ImageVector, val outlined: ImageVector, val background: BackgroundKind, val readyPhase: Int) {
@@ -127,6 +128,7 @@ fun HomeShell(
             Box(Modifier.fillMaxSize()) {
                 when (current) {
                     HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = onOpenSettings, onOpenTab = { tab = it })
+                    HomeTab.TASKS -> TasksScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
                         onOpenSettings = onOpenSettings,
@@ -153,7 +155,6 @@ fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
         else -> "✨"
     }
     val (title, hint) = when (tab) {
-        HomeTab.TASKS -> "Задачи" to "Приоритеты, теги, подзадачи, повторы и ротация «чья очередь» — Фаза 2. Быстрые задачи уже можно заводить с главного экрана."
         HomeTab.KITCHEN -> "Покупки, холодильник, рецепты" to "Realtime-список покупок, режим «в магазине», холодильник и меню на неделю — Фазы 3–4."
         HomeTab.FINANCE -> "Финансы" to "Общие расходы, чеки по QR, ЖКХ и баланс «кто кому должен» — Фаза 5."
         else -> tab.title to "Скоро."

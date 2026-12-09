@@ -27,12 +27,14 @@ app.duo.home
 │   ├── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl, DashboardRepositoryImpl
 │   └── dev/                  — DevFakePartner + Dev-декораторы репозиториев (тестовая половинка без сервера)
 ├── domain/repository/        — интерфейсы репозиториев
+├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь)
 ├── notifications/            — каналы, DuoNotifier (Cozy / Nothing стиль), DuoMessagingService (FCM)
-├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч)
+├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч), NudgeWatcher («Подпихнуть» → уведомление, пока приложение живо)
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
-    └── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
+    ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
+    └── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet (Фаза 2)
 ```
 
 ### Поток «ворот»
@@ -81,7 +83,8 @@ families/{familyId}
   memberUids[], memberCount
   members/{userId}      — зеркало профиля + customNicknameByPartner (пишет партнёр)
   statuses/{userId}     — statusText, emoji, etaMinutes, batteryLevel, sourceDeviceName, updatedAt
-  tasks/{taskId}        — title, assigneeUid, dueDate, repeatRule, priority, tags[], subtasks[], done, doneByUid, doneAt
+  tasks/{taskId}        — title, notes, assigneeUid ("" = вместе), dueDate (локальная полночь, ms), dueTime "HH:mm", repeatRule none|daily|weekly|monthly,
+                          rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, createdByUid, createdAt, updatedAt
   shoppingItems/{itemId}— name, quantity, unit, category(отдел), checked, checkedByUid, addedFromRecipeId
   purchaseHistory/{id}  — name, category, lastBoughtAt, buyCount
   pantry/{itemId}       — name, expiresAt, quantity

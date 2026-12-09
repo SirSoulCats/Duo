@@ -21,6 +21,7 @@ import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.UserRepository
+import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -91,6 +92,7 @@ class DashboardViewModel @Inject constructor(
     private val dashboard: DashboardRepository,
     private val localState: LocalStatePreferences,
     private val haptics: DuoHaptics,
+    private val completer: TaskCompleter,
 ) : ViewModel() {
 
     private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -192,8 +194,12 @@ class DashboardViewModel @Inject constructor(
 
     fun toggleTask(task: Task) {
         val m = me.value ?: return
+        val memberUids = listOfNotNull(m.uid, state.value.partner?.uid)
         viewModelScope.launch {
-            dashboard.setTaskDone(m.familyId, task.id, !task.done, m.uid).onSuccess { if (!task.done) haptics.success() }
+            completer.setDone(m.familyId, task, !task.done, m.uid, memberUids).onSuccess { out ->
+                if (out.next != null) transient.update { it.copy(message = "Готово! Повтор создан" + if (task.rotate) " — теперь очередь партнёра" else "") }
+                else if (out.loggedToCalendar) transient.update { it.copy(message = "✅ записано в календарь") }
+            }
         }
     }
 
