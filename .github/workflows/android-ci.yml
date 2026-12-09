@@ -45,9 +45,11 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             # Показываем ошибки компиляции/тестов в аннотациях, чтобы их было видно без логов.
-            grep -A6 -E "^e: |^> |What went wrong|Caused by:" build.log | head -60 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            {
+              grep -E "e: file|^e: " build.log | head -40
+              echo "--- последние строки лога ---"
+              tail -40 build.log
+            } | while IFS= read -r line; do echo "::error::$line"; done
             exit $status
           fi
 
