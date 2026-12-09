@@ -1,7 +1,7 @@
 package app.duo.home
 
 import android.app.Application
-import app.duo.home.data.settings.AppearanceRepository
+import app.duo.home.domain.repository.AppearanceRepository
 import app.duo.home.service.DuoNotificationChannels
 import app.duo.home.util.FirebaseStatus
 import dagger.hilt.android.HiltAndroidApp
