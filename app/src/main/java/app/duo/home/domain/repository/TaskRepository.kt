@@ -1,6 +1,7 @@
 package app.duo.home.domain.repository
 
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskTemplate
 import kotlinx.coroutines.flow.Flow
 
 /** Задачи дома (Фаза 2). */
@@ -22,4 +23,11 @@ interface TaskRepository {
 
     /** «Подпихнуть» исполнителя. */
     suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Unit>
+
+    // --- Шаблоны ---
+    fun observeTemplates(familyId: String): Flow<List<TaskTemplate>>
+    suspend fun saveTemplate(familyId: String, template: TaskTemplate): Result<TaskTemplate>
+    suspend fun deleteTemplate(familyId: String, templateId: String): Result<Unit>
+    /** Создать задачу из шаблона (и увеличить счётчик использований). */
+    suspend fun applyTemplate(familyId: String, template: TaskTemplate, task: Task): Result<Task>
 }

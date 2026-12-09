@@ -17,6 +17,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.horizontalScroll
+import app.duo.home.core.designsystem.DuoPrimaryButton
+import app.duo.home.notifications.DuoNotificationChannels
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -112,6 +115,43 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             TextButton(onClick = viewModel::saveMyNickname, modifier = Modifier.align(Alignment.End)) { Text("Сохранить") }
+                        }
+                    }
+                }
+
+                // ---- Уведомления ----
+                SectionTitle("Проверка уведомлений")
+                DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    Text("«Подпихнуть» в свою сторону", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (s.dev.fakePartner && !s.hasRealPartner) {
+                            "Создаст задачу «${DevViewModel.TEST_TASK_TITLE}» на вас и подпихнёт её от имени ${DevFakePartner.NAME} — уведомление придёт так же, как от настоящего партнёра. Повторное нажатие подпихивает ту же задачу ещё раз."
+                        } else {
+                            "Включите тестовую половинку выше — тогда она сможет «подпихнуть» вас."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    DuoPrimaryButton(
+                        text = "👉 Подпихни меня, ${DevFakePartner.NAME.substringBefore(" ")}",
+                        onClick = viewModel::nudgeMeFromFakePartner,
+                        enabled = s.dev.fakePartner && !s.hasRealPartner,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Тестовое уведомление в канал", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            DuoNotificationChannels.NUDGE_URGENT to "Срочно",
+                            DuoNotificationChannels.ETA_HOME to "Еду домой",
+                            DuoNotificationChannels.PARCEL_READY to "Посылки",
+                            DuoNotificationChannels.TIMERS to "Таймеры",
+                            DuoNotificationChannels.GENERAL to "Общие",
+                        ).forEach { (ch, label) ->
+                            OutlinedButton(onClick = { viewModel.showTestNotification(ch) }) { Text(label, maxLines = 1) }
                         }
                     }
                 }

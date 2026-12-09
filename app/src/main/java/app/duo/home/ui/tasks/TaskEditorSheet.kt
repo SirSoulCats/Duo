@@ -3,6 +3,8 @@ package app.duo.home.ui.tasks
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -52,13 +55,16 @@ import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Subtask
+import app.duo.home.data.dev.DevFakePartner
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskTags
+import app.duo.home.data.model.TaskTemplate
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.time.LocalDate
 import java.time.ZoneId
 
 /** Редактор задачи (создание и правка) в нижнем листе. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TaskEditorSheet(
     task: Task,
@@ -68,8 +74,13 @@ fun TaskEditorSheet(
     onSave: (Task) -> Unit,
     onDelete: (Task) -> Unit,
     onNudge: (Task) -> Unit,
+    fromTemplate: TaskTemplate? = null,
+    suggestedTags: List<String> = TaskTags.BASE,
+    onNudgeAsPartner: ((Task) -> Unit)? = null,
+    onSaveAsTemplate: ((Task) -> Unit)? = null,
 ) {
     val isNew = task.id.isBlank()
+    val fakePartner = partner != null && DevFakePartner.isFake(partner.uid)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
@@ -112,7 +123,12 @@ fun TaskEditorSheet(
                 .navigationBarsPadding(),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isNew) "Новая задача" else "Задача", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(if (isNew) "Новая задача" else "Задача", style = MaterialTheme.typography.titleLarge)
+                    if (fromTemplate != null) {
+                        Text("Из шаблона «${fromTemplate.title}» — выберите срок и исполнителя", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 if (!isNew) {
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
                 }
@@ -209,10 +225,29 @@ fun TaskEditorSheet(
                 onValueChange = { tags = it.take(120) },
                 label = { Text("Теги") },
                 placeholder = { Text("дом кот покупки") },
-                supportingText = { Text("Через пробел; # не нужен") },
+                supportingText = { Text("Через пробел; # не нужен. Ниже — готовые теги, нажмите, чтобы добавить") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(4.dp))
+            val currentTags = remember(tags) { tags.split(" ", ",", "#").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet() }
+            var showAllTags by rememberSaveable { mutableStateOf(false) }
+            val visibleTags = if (showAllTags) suggestedTags else suggestedTags.take(14)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                visibleTags.forEach { t ->
+                    val on = t in currentTags
+                    FilterChip(
+                        selected = on,
+                        onClick = {
+                            tags = if (on) (currentTags - t).joinToString(" ") else (currentTags + t).joinToString(" ")
+                        },
+                        label = { Text("#$t") },
+                    )
+                }
+                if (suggestedTags.size > 14) {
+                    TextButton(onClick = { showAllTags = !showAllTags }) { Text(if (showAllTags) "Свернуть" else "Ещё ${suggestedTags.size - 14}…") }
+                }
+            }
 
             // --- Подзадачи ---
             Spacer(Modifier.height(10.dp))
@@ -251,6 +286,24 @@ fun TaskEditorSheet(
                     Text("👉 Подпихнуть ${partner.customNicknameByPartner.ifBlank { partner.displayName }}", maxLines = 1)
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+            if (!isNew && fakePartner && onNudgeAsPartner != null && task.assigneeUid == me?.uid && !task.done) {
+                OutlinedButton(onClick = { onNudgeAsPartner(task) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("🧪 Пусть ${partner!!.displayName} подпихнёт меня", maxLines = 1)
+                }
+                Text(
+                    "Тест уведомления на одном телефоне: придёт так же, как от настоящего партнёра.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+                )
+            }
+            if (onSaveAsTemplate != null) {
+                TextButton(onClick = { onSaveAsTemplate(build()) }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Сохранить как шаблон")
+                }
             }
             DuoPrimaryButton(
                 text = if (isNew) "Добавить задачу" else "Сохранить",

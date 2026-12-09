@@ -4,8 +4,10 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.firestore.FirestorePaths
 import app.duo.home.data.firestore.toObjectOrNull
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskTemplate
 import app.duo.home.domain.repository.TaskRepository
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
@@ -91,6 +93,39 @@ class TaskRepositoryImpl @Inject constructor(
     override suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Unit> = runCatching {
         col(familyId).document(taskId).set(mapOf("nudgedAt" to Dates.now(), "nudgedByUid" to byUid), SetOptions.merge()).await()
     }
+
+    // ---------------- Шаблоны ----------------
+
+    private fun templates(familyId: String): CollectionReference =
+        db.collection(FirestorePaths.FAMILIES).document(familyId).collection(FirestorePaths.TASK_TEMPLATES)
+
+    override fun observeTemplates(familyId: String): Flow<List<TaskTemplate>> = callbackFlow {
+        val reg = templates(familyId).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            val list = snapshot?.documents?.mapNotNull { it.toObjectOrNull<TaskTemplate>() }.orEmpty()
+            trySend(list.sortedWith(compareByDescending<TaskTemplate> { it.useCount }.thenBy { it.title.lowercase() }))
+        }
+        awaitClose { reg.remove() }
+    }
+
+    override suspend fun saveTemplate(familyId: String, template: TaskTemplate): Result<TaskTemplate> = runCatching {
+        val doc = if (template.id.isBlank()) templates(familyId).document() else templates(familyId).document(template.id)
+        val saved = template.copy(id = doc.id, createdAt = if (template.createdAt == 0L) Dates.now() else template.createdAt)
+        doc.set(saved).await()
+        saved
+    }
+
+    override suspend fun deleteTemplate(familyId: String, templateId: String): Result<Unit> = runCatching {
+        templates(familyId).document(templateId).delete().await()
+    }
+
+    override suspend fun applyTemplate(familyId: String, template: TaskTemplate, task: Task): Result<Task> =
+        add(familyId, task).onSuccess {
+            runCatching { templates(familyId).document(template.id).update("useCount", FieldValue.increment(1)).await() }
+        }
 
     companion object {
         /**

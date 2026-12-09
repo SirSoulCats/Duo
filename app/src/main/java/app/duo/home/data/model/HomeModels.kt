@@ -1,6 +1,7 @@
 package app.duo.home.data.model
 
 import com.google.firebase.firestore.DocumentId
+import app.duo.home.core.util.Dates
 import com.google.firebase.firestore.Exclude
 
 // ---------------------------------------------------------------------------
@@ -45,6 +46,78 @@ data class Task(
 
     @get:Exclude
     val subtasksDone: Int get() = subtasks.count { it.done }
+}
+
+/** `taskTemplates/{templateId}` — заготовка задачи: всё, кроме срока и исполнителя (их выбирают при применении). */
+data class TaskTemplate(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val notes: String = "",
+    /** Исполнитель по умолчанию: uid, "" — вместе, null — спрашивать при применении. */
+    val defaultAssigneeUid: String? = null,
+    val repeatRule: String = "none",
+    val rotate: Boolean = false,
+    val priority: Int = 0,
+    val tags: List<String> = emptyList(),
+    val subtasks: List<Subtask> = emptyList(),
+    val createdByUid: String = "",
+    val createdAt: Long = 0L,
+    val useCount: Int = 0,
+) {
+    /** Новая задача из шаблона; срок и исполнитель — на усмотрение вызывающего. */
+    fun toTask(assigneeUid: String, dueDate: Long?, createdByUid: String): Task = Task(
+        title = title,
+        notes = notes,
+        assigneeUid = assigneeUid,
+        dueDate = dueDate,
+        repeatRule = repeatRule,
+        rotate = rotate,
+        priority = priority,
+        tags = tags,
+        subtasks = subtasks.map { it.copy(done = false) },
+        createdByUid = createdByUid,
+    )
+
+    companion object {
+        fun from(task: Task, byUid: String): TaskTemplate = TaskTemplate(
+            title = task.title,
+            notes = task.notes,
+            defaultAssigneeUid = task.assigneeUid.takeIf { it.isNotBlank() },
+            repeatRule = task.repeatRule,
+            rotate = task.rotate,
+            priority = task.priority,
+            tags = task.tags,
+            subtasks = task.subtasks.map { it.copy(done = false) },
+            createdByUid = byUid,
+            createdAt = Dates.now(),
+        )
+    }
+}
+
+/** Базовые теги задач — чтобы не выдумывать с нуля. Свои теги добавляются поверх. */
+object TaskTags {
+    val BASE: List<String> = listOf(
+        // дом
+        "дом", "уборка", "стирка", "глажка", "посуда", "мусор", "ремонт", "порядок", "окна", "балкон",
+        // быт и покупки
+        "покупки", "продукты", "аптека", "хозтовары", "заказ", "доставка", "возврат",
+        // еда
+        "готовка", "ужин", "заготовки",
+        // питомцы и растения
+        "кот", "собака", "питомцы", "цветы",
+        // платежи и документы
+        "оплата", "жкх", "кредит", "документы", "налоги", "страховка",
+        // здоровье и забота
+        "здоровье", "врач", "спорт", "аптечка",
+        // авто и техника
+        "авто", "техника", "телефон", "подписки",
+        // семья и праздники
+        "семья", "родители", "подарок", "праздник", "гости", "годовщина",
+        // планы
+        "поездка", "отпуск", "дача", "сад",
+        // работа и прочее
+        "работа", "учёба", "важно", "срочно", "идея", "когда-нибудь",
+    )
 }
 
 /** `shoppingItems/{itemId}` */

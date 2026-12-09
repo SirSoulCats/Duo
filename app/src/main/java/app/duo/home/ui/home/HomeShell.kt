@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Home
@@ -60,6 +59,7 @@ import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.theme.DuoStyle
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.util.BuildInfo
 import app.duo.home.ui.tasks.TasksScreen
 
 /** Вкладки нижней навигации. Разделы будущих фаз пока показывают заглушку «скоро». */
@@ -74,7 +74,6 @@ enum class HomeTab(val title: String, val filled: ImageVector, val outlined: Ima
 /** Главный экран после входа: нижняя навигация + содержимое вкладки. */
 @Composable
 fun HomeShell(
-    onOpenSettings: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -127,11 +126,10 @@ fun HomeShell(
         ) { current ->
             Box(Modifier.fillMaxSize()) {
                 when (current) {
-                    HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = onOpenSettings, onOpenTab = { tab = it })
+                    HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = { tab = HomeTab.MORE }, onOpenTab = { tab = it })
                     HomeTab.TASKS -> TasksScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
-                        onOpenSettings = onOpenSettings,
                         onOpenProfile = onOpenProfile,
                         onOpenAppearance = onOpenAppearance,
                         onOpenPermissions = onOpenPermissions,
@@ -171,7 +169,6 @@ fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
 @Composable
 fun MoreScreen(
     contentPadding: PaddingValues,
-    onOpenSettings: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -213,12 +210,6 @@ fun MoreScreen(
                     onClick = onOpenPermissions,
                 )
                 SettingRow(
-                    title = "Все настройки",
-                    leading = { Icon(Icons.Filled.Settings, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    onClick = onOpenSettings,
-                )
-                SettingRow(
                     title = "Разработчику",
                     subtitle = "Тестовая половинка, сброс состояния, сборка, последний сбой",
                     leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
@@ -239,6 +230,13 @@ fun MoreScreen(
                     SettingRow(title = title, subtitle = phase)
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Duo · приватное приложение для двоих\n${BuildInfo.summary}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
             Spacer(Modifier.height(24.dp))
         }
     }
