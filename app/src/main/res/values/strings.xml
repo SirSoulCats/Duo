@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Duo</string>
+    <string name="app_tagline">Только для нас двоих</string>
+
+    <!-- Навигация -->
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_settings">Настройки</string>
+
+    <!-- Настройки -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_appearance">Внешний вид</string>
+    <string name="settings_icons">Иконка приложения</string>
+    <string name="settings_devices">Наши устройства</string>
+    <string name="settings_permissions">Разрешения</string>
+    <string name="settings_sign_out">Выйти из аккаунта</string>
+
+    <string name="appearance_title">Внешний вид</string>
+    <string name="appearance_theme">Тема</string>
+    <string name="theme_system">Как в системе</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="theme_amoled">AMOLED Black</string>
+    <string name="appearance_palette">Уютная палитра</string>
+    <string name="appearance_custom_color">Свой цвет</string>
+    <string name="appearance_nothing_mode">Стиль Nothing OS (Дизайн любимой)</string>
+    <string name="appearance_backgrounds">Фоновые иллюстрации</string>
+    <string name="appearance_opacity">Прозрачность фона</string>
+
+    <string name="icons_title">Иконка приложения</string>
+    <string name="icons_auto">Автоматически под тему</string>
+    <string name="icon_light">Светлая уютная</string>
+    <string name="icon_dark">Тёмная уютная</string>
+    <string name="icon_nothing">Nothing OS</string>
+    <string name="icon_cozy">Символичная</string>
+
+    <string name="devices_title">Наши устройства</string>
+    <string name="devices_primary">Основной телефон со мной</string>
+
+    <string name="permissions_title">Разрешения</string>
+    <string name="permissions_open_settings">Настройки приложения</string>
+
+    <!-- Auth -->
+    <string name="auth_welcome">Duo — наш маленький дом</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_password">Пароль</string>
+    <string name="auth_name">Как тебя зовут</string>
+    <string name="auth_family_id">Код семьи</string>
+    <string name="auth_sign_in">Войти</string>
+    <string name="auth_sign_up">Создать аккаунт</string>
+
+    <!-- Общие -->
+    <string name="common_loading">Загружаем…</string>
+    <string name="common_retry">Попробовать снова</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_save">Сохранить</string>
+</resources>

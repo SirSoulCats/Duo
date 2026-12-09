@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="duo_notification_accent_cozy">#FFB08968</color>
+    <color name="duo_notification_accent_nothing">#FFFF0000</color>
+</resources>
