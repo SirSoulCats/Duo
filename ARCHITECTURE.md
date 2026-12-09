@@ -34,7 +34,7 @@ app.duo.home
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
     ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
-    └── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet (Фаза 2)
+    └── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2)
 ```
 
 ### Поток «ворот»
@@ -85,6 +85,7 @@ families/{familyId}
   statuses/{userId}     — statusText, emoji, etaMinutes, batteryLevel, sourceDeviceName, updatedAt
   tasks/{taskId}        — title, notes, assigneeUid ("" = вместе), dueDate (локальная полночь, ms), dueTime "HH:mm", repeatRule none|daily|weekly|monthly,
                           rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, createdByUid, createdAt, updatedAt
+  taskTemplates/{id}    — title, notes, defaultAssigneeUid?, repeatRule, rotate, priority, tags[], subtasks[], createdByUid, createdAt, useCount
   shoppingItems/{itemId}— name, quantity, unit, category(отдел), checked, checkedByUid, addedFromRecipeId
   purchaseHistory/{id}  — name, category, lastBoughtAt, buyCount
   pantry/{itemId}       — name, expiresAt, quantity

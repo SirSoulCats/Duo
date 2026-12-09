@@ -7,6 +7,8 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskTags
+import app.duo.home.data.model.TaskTemplate
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
@@ -45,6 +47,12 @@ data class TasksUiState(
     val counts: Map<TaskFilter, Int> = emptyMap(),
     /** null — редактор закрыт; Task() с пустым id — создание. */
     val editing: Task? = null,
+    /** Шаблон, из которого открыт редактор (для счётчика использований и подписи). */
+    val editingFromTemplate: TaskTemplate? = null,
+    val templates: List<TaskTemplate> = emptyList(),
+    val showTemplates: Boolean = false,
+    /** Подсказки тегов: базовые + уже использованные в доме. */
+    val suggestedTags: List<String> = emptyList(),
     val message: String? = null,
 ) {
     val memberUids: List<String> get() = listOfNotNull(me?.uid, partner?.uid)
@@ -64,9 +72,15 @@ class TasksViewModel @Inject constructor(
     private val family = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(m!!.familyId) }
     private val members = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else familyRepository.observeMembers(m!!.familyId) }
     private val taskList = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else tasks.observeTasks(m!!.familyId) }
+    private val templateList = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else tasks.observeTemplates(m!!.familyId) }
     private val ui = MutableStateFlow(TasksUiState())
 
-    val state: StateFlow<TasksUiState> = combine(me, family, members, taskList, ui) { m, f, list, all, u ->
+    val state: StateFlow<TasksUiState> = combine(
+        combine(me, family, members) { m, f, list -> Triple(m, f, list) },
+        taskList,
+        templateList,
+        ui,
+    ) { (m, f, list), all, tpls, u ->
         val partner = list.firstOrNull { it.uid != m?.uid }
         val myUid = m?.uid.orEmpty()
         val today = LocalDate.now()
@@ -78,6 +92,10 @@ class TasksViewModel @Inject constructor(
             partner = partner,
             family = f,
             allTags = all.flatMap { it.tags }.distinct().sorted(),
+            templates = tpls,
+            suggestedTags = (all.flatMap { it.tags } + tpls.flatMap { it.tags }).groupingBy { it }.eachCount().entries
+                .sortedByDescending { it.value }.map { it.key }
+                .let { used -> used + TaskTags.BASE.filter { it !in used } },
             sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
             counts = TaskFilter.entries.associateWith { f2 -> tagFiltered.count { matches(it, f2, myUid, partner?.uid, today) } },
         )
@@ -86,15 +104,53 @@ class TasksViewModel @Inject constructor(
     fun setFilter(f: TaskFilter) = ui.update { it.copy(filter = f) }
     fun setTag(tag: String?) = ui.update { it.copy(tag = if (it.tag == tag) null else tag) }
 
-    fun openEditor(task: Task?) = ui.update { it.copy(editing = task ?: Task(assigneeUid = me.value?.uid.orEmpty(), createdByUid = me.value?.uid.orEmpty())) }
-    fun closeEditor() = ui.update { it.copy(editing = null) }
+    fun openEditor(task: Task?) = ui.update { it.copy(editing = task ?: Task(assigneeUid = me.value?.uid.orEmpty(), createdByUid = me.value?.uid.orEmpty()), editingFromTemplate = null) }
+    fun closeEditor() = ui.update { it.copy(editing = null, editingFromTemplate = null) }
+
+    // ---- Шаблоны ----
+    fun openTemplates() = ui.update { it.copy(showTemplates = true) }
+    fun closeTemplates() = ui.update { it.copy(showTemplates = false) }
+
+    /** Применить шаблон: открываем редактор с заполненной заготовкой — остаётся выбрать срок и исполнителя. */
+    fun applyTemplate(template: TaskTemplate) {
+        val myUid = me.value?.uid.orEmpty()
+        val today = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val assignee = template.defaultAssigneeUid?.takeIf { it == myUid || it == state.value.partner?.uid } ?: myUid
+        ui.update { it.copy(showTemplates = false, editing = template.toTask(assignee, today, myUid), editingFromTemplate = template) }
+    }
+
+    fun saveAsTemplate(task: Task) {
+        val m = me.value ?: return
+        if (task.title.isBlank()) return
+        viewModelScope.launch {
+            tasks.saveTemplate(m.familyId, TaskTemplate.from(task, m.uid)).fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(message = "Шаблон «${task.title.trim()}» сохранён") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить шаблон: ${e.message}") } },
+            )
+        }
+    }
+
+    fun deleteTemplate(template: TaskTemplate) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            tasks.deleteTemplate(m.familyId, template.id).fold(
+                onSuccess = { ui.update { it.copy(message = "Шаблон удалён") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить шаблон: ${e.message}") } },
+            )
+        }
+    }
 
     fun save(task: Task) {
         val m = me.value ?: return
+        val template = state.value.editingFromTemplate
         viewModelScope.launch {
-            val result = if (task.id.isBlank()) tasks.add(m.familyId, task.copy(createdByUid = m.uid)).map { } else tasks.update(m.familyId, task)
+            val result = when {
+                task.id.isBlank() && template != null -> tasks.applyTemplate(m.familyId, template, task.copy(createdByUid = m.uid)).map { }
+                task.id.isBlank() -> tasks.add(m.familyId, task.copy(createdByUid = m.uid)).map { }
+                else -> tasks.update(m.familyId, task)
+            }
             result.fold(
-                onSuccess = { haptics.tap(); ui.update { it.copy(editing = null, message = if (task.id.isBlank()) "Задача добавлена" else "Сохранено") } },
+                onSuccess = { haptics.tap(); ui.update { it.copy(editing = null, editingFromTemplate = null, message = if (task.id.isBlank()) "Задача добавлена" else "Сохранено") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить: ${e.message}") } },
             )
         }
@@ -104,7 +160,7 @@ class TasksViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             tasks.delete(m.familyId, task.id).fold(
-                onSuccess = { ui.update { it.copy(editing = null, message = "Задача удалена") } },
+                onSuccess = { ui.update { it.copy(editing = null, editingFromTemplate = null, message = "Задача удалена") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
             )
         }
@@ -136,6 +192,22 @@ class TasksViewModel @Inject constructor(
         viewModelScope.launch {
             tasks.nudge(m.familyId, task.id, m.uid).fold(
                 onSuccess = { haptics.nothingPulse(); ui.update { it.copy(message = "Подпихнули: ${assigneeName(task.assigneeUid)} получит напоминание 👉") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /**
+     * Только для тестовой половинки: «подпихнуть» самого себя от её имени, чтобы проверить уведомление
+     * на одном телефоне. С настоящим партнёром кнопка не показывается.
+     */
+    fun nudgeAsPartner(task: Task) {
+        val m = me.value ?: return
+        val partner = state.value.partner ?: return
+        if (!app.duo.home.data.dev.DevFakePartner.isFake(partner.uid)) return
+        viewModelScope.launch {
+            tasks.nudge(m.familyId, task.id, partner.uid).fold(
+                onSuccess = { ui.update { it.copy(editing = null, editingFromTemplate = null, message = "${partner.displayName} подпихнула вас — ждите уведомление 👉") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }

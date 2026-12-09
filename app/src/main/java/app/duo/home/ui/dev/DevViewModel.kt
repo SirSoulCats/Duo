@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.duo.home.core.util.BuildInfo
 import app.duo.home.core.util.CrashReporter
 import app.duo.home.core.util.DevResetGuard
+import app.duo.home.data.dev.DevFakePartner
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.data.preferences.DevModePreferences
@@ -19,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
@@ -46,6 +48,8 @@ class DevViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val userRepository: UserRepository,
     private val familyRepository: FamilyRepository,
+    private val tasks: app.duo.home.domain.repository.TaskRepository,
+    private val notifier: app.duo.home.notifications.DuoNotifier,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DevUiState(lastCrash = CrashReporter.pending(context)))
@@ -85,6 +89,48 @@ class DevViewModel @Inject constructor(
 
     fun signOut() = auth.signOut()
 
+    /**
+     * Тест «Подпихнуть» в свою сторону: создаём задачу на меня (если её ещё нет) и «подпихиваем» её
+     * от имени тестовой половинки — NudgeWatcher покажет уведомление ровно так, как от настоящего партнёра.
+     */
+    fun nudgeMeFromFakePartner() {
+        val s = _state.value
+        val me = s.me ?: return
+        if (me.familyId.isBlank()) return
+        viewModelScope.launch {
+            val existing = tasks.observeTasks(me.familyId).first().firstOrNull { !it.done && it.title == TEST_TASK_TITLE }
+            val task = existing ?: tasks.add(
+                me.familyId,
+                app.duo.home.data.model.Task(
+                    title = TEST_TASK_TITLE,
+                    notes = "Тестовая задача из «Разработчику». Можно смело выполнить или удалить.",
+                    assigneeUid = me.uid,
+                    dueDate = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                    priority = 2,
+                    tags = listOf("тест"),
+                    createdByUid = DevFakePartner.UID,
+                ),
+            ).getOrElse { e -> _state.update { it.copy(message = "Не удалось создать задачу: ${e.message}") }; return@launch }
+            tasks.nudge(me.familyId, task.id, DevFakePartner.UID).fold(
+                onSuccess = { _state.update { it.copy(message = "${DevFakePartner.NAME} подпихнула вас — уведомление сейчас придёт 👉 (задача «$TEST_TASK_TITLE» во вкладке «Задачи»)") } },
+                onFailure = { e -> _state.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Простое тестовое уведомление в выбранный канал (проверка разрешений, звука, стиля Nothing/Cozy). */
+    fun showTestNotification(channelId: String) {
+        val title = when (channelId) {
+            app.duo.home.notifications.DuoNotificationChannels.NUDGE_URGENT -> "${DevFakePartner.NAME} подпихивает 👉"
+            app.duo.home.notifications.DuoNotificationChannels.ETA_HOME -> "${DevFakePartner.NAME} едет домой 🚗"
+            app.duo.home.notifications.DuoNotificationChannels.PARCEL_READY -> "Посылка готова к выдаче 📦"
+            app.duo.home.notifications.DuoNotificationChannels.TIMERS -> "Таймер: паста готова 🍝"
+            else -> "Привет от Duo 💛"
+        }
+        notifier.show(id = 9_000 + channelId.hashCode().mod(1000), channelId = channelId, title = title, text = "Тестовое уведомление — так оно будет выглядеть по-настоящему.")
+        _state.update { it.copy(message = "Отправлено. Если не пришло — проверьте «Разрешения и фон → Уведомления».") }
+    }
+
     fun resetAndRestart() = DevResetGuard.scheduleResetAndRestart(context)
 
     fun clearCrash() {
@@ -93,6 +139,10 @@ class DevViewModel @Inject constructor(
     }
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
+
+    companion object {
+        const val TEST_TASK_TITLE = "Тест: подпихни меня"
+    }
 
     fun infoText(): String {
         val s = _state.value

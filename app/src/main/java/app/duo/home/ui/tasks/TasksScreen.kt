@@ -20,8 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -79,6 +83,11 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                         DuoHeadline("Задачи", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                         val open = s.counts[TaskFilter.ALL] ?: 0
                         Text(if (open == 0) "" else "$open открытых", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = viewModel::openTemplates) {
+                            BadgedBox(badge = { if (s.templates.isNotEmpty()) Badge { Text("${s.templates.size}") } }) {
+                                Icon(Icons.Filled.Bookmarks, contentDescription = "Шаблоны задач")
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,15 +159,31 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
         }
     }
 
+    if (s.showTemplates) {
+        TaskTemplatesSheet(
+            templates = s.templates,
+            me = s.me,
+            partner = s.partner,
+            onDismiss = viewModel::closeTemplates,
+            onApply = viewModel::applyTemplate,
+            onDelete = viewModel::deleteTemplate,
+            onCreateNew = { viewModel.closeTemplates(); viewModel.openEditor(null) },
+        )
+    }
+
     s.editing?.let { task ->
         TaskEditorSheet(
             task = task,
             me = s.me,
             partner = s.partner,
+            fromTemplate = s.editingFromTemplate,
+            suggestedTags = s.suggestedTags,
             onDismiss = viewModel::closeEditor,
             onSave = viewModel::save,
             onDelete = viewModel::delete,
             onNudge = viewModel::nudge,
+            onNudgeAsPartner = viewModel::nudgeAsPartner,
+            onSaveAsTemplate = viewModel::saveAsTemplate,
         )
     }
 }
@@ -198,6 +223,15 @@ fun TaskRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
+                    )
+                }
+                if (task.notes.isNotBlank()) {
+                    Text(
+                        task.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (task.done) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 val meta = buildList {

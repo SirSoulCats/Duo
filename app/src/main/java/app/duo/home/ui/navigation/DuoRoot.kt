@@ -33,12 +33,10 @@ import app.duo.home.ui.profile.ProfileSetupScreen
 import app.duo.home.ui.settings.AppearanceScreen
 import app.duo.home.ui.dev.DevScreen
 import app.duo.home.ui.settings.PermissionsScreen
-import app.duo.home.ui.settings.SettingsScreen
 import kotlinx.serialization.Serializable
 
 // ---- Маршруты (type-safe Navigation Compose) ----
 @Serializable object HomeRoute
-@Serializable object SettingsRoute
 @Serializable object AppearanceRoute
 @Serializable object ProfileRoute
 @Serializable object PermissionsRoute
@@ -142,18 +140,8 @@ private fun HomeNavHost() {
     ) {
         composable<HomeRoute> {
             HomeShell(
-                onOpenSettings = { navController.navigate(SettingsRoute) },
                 onOpenProfile = { navController.navigate(ProfileRoute) },
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
-                onOpenPermissions = { navController.navigate(PermissionsRoute) },
-                onOpenDev = { navController.navigate(DevRoute) },
-            )
-        }
-        composable<SettingsRoute> {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenAppearance = { navController.navigate(AppearanceRoute) },
-                onOpenProfile = { navController.navigate(ProfileRoute) },
                 onOpenPermissions = { navController.navigate(PermissionsRoute) },
                 onOpenDev = { navController.navigate(DevRoute) },
             )

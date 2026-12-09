@@ -2,6 +2,8 @@ package app.duo.home.ui.tasks
 
 import app.duo.home.data.model.Subtask
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskTags
+import app.duo.home.data.model.TaskTemplate
 import app.duo.home.data.repository.TaskRepositoryImpl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,5 +142,45 @@ class TasksLogicTest {
         assertTrue(Task(repeatRule = "weekly").isRepeating)
         assertFalse(Task(repeatRule = "none").isRepeating)
         assertEquals(1, Task(subtasks = listOf(Subtask("a", true), Subtask("b"))).subtasksDone)
+    }
+
+    // ---------- шаблоны и теги ----------
+
+    @Test
+    fun `template keeps everything except due date and resets subtasks`() {
+        val src = Task(
+            id = "t1", title = "Генеральная уборка", notes = "с окнами", assigneeUid = partner, dueDate = millis(today), dueTime = "18:00",
+            repeatRule = "monthly", rotate = true, priority = 2, tags = listOf("дом", "уборка"),
+            subtasks = listOf(Subtask("кухня", true), Subtask("ванная", false)), done = true, doneAt = 1L,
+        )
+        val tpl = TaskTemplate.from(src, me)
+        assertEquals("", tpl.id)
+        assertEquals(me, tpl.createdByUid)
+        assertEquals(partner, tpl.defaultAssigneeUid)
+        assertEquals("monthly", tpl.repeatRule)
+        assertTrue(tpl.rotate)
+        assertTrue(tpl.subtasks.none { it.done })
+
+        val task = tpl.toTask(assigneeUid = me, dueDate = millis(today.plusDays(2)), createdByUid = me)
+        assertEquals("", task.id)
+        assertEquals("Генеральная уборка", task.title)
+        assertEquals(me, task.assigneeUid)
+        assertEquals(today.plusDays(2), date(task))
+        assertEquals("", task.dueTime)
+        assertFalse(task.done)
+        assertNull(task.doneAt)
+        assertEquals(listOf("дом", "уборка"), task.tags)
+    }
+
+    @Test
+    fun `together task gives template without default assignee`() {
+        assertNull(TaskTemplate.from(Task(title = "x", assigneeUid = ""), me).defaultAssigneeUid)
+    }
+
+    @Test
+    fun `base tags are plenty, unique and lowercase`() {
+        assertTrue(TaskTags.BASE.size >= 40)
+        assertEquals(TaskTags.BASE.size, TaskTags.BASE.distinct().size)
+        assertTrue(TaskTags.BASE.all { it == it.lowercase() && it.isNotBlank() && ' ' !in it })
     }
 }
