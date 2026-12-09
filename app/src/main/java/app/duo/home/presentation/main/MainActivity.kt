@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Системная тема могла смениться, пока приложение было в фоне.
         lifecycleScope.launch {
-            val prefs = first(preferencesRepository.preferences)
+            val prefs = preferencesRepository.preferences.first()
             appIconManager.apply(
                 choice = prefs.iconChoice,
                 themeMode = prefs.themeMode,
