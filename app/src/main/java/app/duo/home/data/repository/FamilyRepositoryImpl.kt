@@ -1,6 +1,7 @@
 package app.duo.home.data.repository
 
 import app.duo.home.data.remote.FirestoreMappers
+import app.duo.home.data.remote.toFirestoreMap
 import app.duo.home.di.IoDispatcher
 import app.duo.home.domain.model.DeviceInfo
 import app.duo.home.domain.model.DuoFamily
@@ -126,25 +127,22 @@ class FamilyRepositoryImpl @Inject constructor(
             val familyRef = found.reference
             val now = System.currentTimeMillis()
 
-            firestore.runTransaction<String> { transaction ->
-                val members = transaction.get(
-                    familyRef.collection(FirestoreMappers.COLLECTION_MEMBERS)
-                )
-                val alreadyInside = members.documents.any { it.id == uid }
-                if (!alreadyInside && members.size() >= MAX_MEMBERS) {
-                    throw FamilyError.FamilyIsFull
-                }
-                val member = FamilyMember(
-                    uid = uid,
-                    displayName = displayName,
-                    avatarColorArgb = avatarColorArgb,
-                    joinedAt = now
-                )
-                transaction.set(
-                    familyRef.collection(FirestoreMappers.COLLECTION_MEMBERS).document(uid),
-                    FirestoreMappers.memberToMap(member)
-                )
-                transaction.set(
+            val membersRef = familyRef.collection(FirestoreMappers.COLLECTION_MEMBERS)
+            val members = membersRef.get().await()
+            val alreadyInside = members.documents.any { it.id == uid }
+            if (!alreadyInside && members.size() >= MAX_MEMBERS) {
+                throw FamilyError.FamilyIsFull
+            }
+
+            val member = FamilyMember(
+                uid = uid,
+                displayName = displayName,
+                avatarColorArgb = avatarColorArgb,
+                joinedAt = now
+            )
+            firestore.runBatch { batch ->
+                batch.set(membersRef.document(uid), FirestoreMappers.memberToMap(member))
+                batch.set(
                     users.document(uid),
                     mapOf(
                         FirestoreMappers.FIELD_FAMILY_ID to familyRef.id,
@@ -152,8 +150,8 @@ class FamilyRepositoryImpl @Inject constructor(
                     ),
                     SetOptions.merge()
                 )
-                familyRef.id
             }.await()
+            familyRef.id
         }.mapError()
     }
 
@@ -173,7 +171,7 @@ class FamilyRepositoryImpl @Inject constructor(
                 val upserted = existing.filterNot { it.deviceId == device.deviceId } + device
                 val normalized = normalizePrimary(upserted, preferredId = device.deviceId)
                 val payload = mutableMapOf<String, Any?>(
-                    FirestoreMappers.FIELD_DEVICES to normalized.map { it.toMap() },
+                    FirestoreMappers.FIELD_DEVICES to normalized.map { it.toFirestoreMap() },
                     FirestoreMappers.FIELD_ACTIVE_STATUS_DEVICE_ID to
                         normalized.firstOrNull { it.isPrimaryForStatus }?.deviceId
                 )
@@ -206,7 +204,7 @@ class FamilyRepositoryImpl @Inject constructor(
                 transaction.set(
                     memberRef,
                     mapOf(
-                        FirestoreMappers.FIELD_DEVICES to devices.map { it.toMap() },
+                        FirestoreMappers.FIELD_DEVICES to devices.map { it.toFirestoreMap() },
                         FirestoreMappers.FIELD_ACTIVE_STATUS_DEVICE_ID to deviceId
                     ),
                     SetOptions.merge()
@@ -231,7 +229,7 @@ class FamilyRepositoryImpl @Inject constructor(
                     }
                     transaction.set(
                         memberRef,
-                        mapOf(FirestoreMappers.FIELD_DEVICES to devices.map { it.toMap() }),
+                        mapOf(FirestoreMappers.FIELD_DEVICES to devices.map { it.toFirestoreMap() }),
                         SetOptions.merge()
                     )
                     memberRef.path

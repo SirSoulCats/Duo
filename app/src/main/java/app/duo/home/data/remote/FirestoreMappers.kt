@@ -24,18 +24,6 @@ object FirestoreMappers {
     const val FIELD_ACTIVE_STATUS_DEVICE_ID = "activeStatusDeviceId"
 
     // --- устройства ---
-    fun DeviceInfo.toMap(): Map<String, Any?> = mapOf(
-        "deviceId" to deviceId,
-        "deviceName" to deviceName,
-        "fcmToken" to fcmToken,
-        "isPrimaryForStatus" to isPrimaryForStatus,
-        "lastActiveAt" to lastActiveAt,
-        "manufacturer" to manufacturer,
-        "model" to model,
-        "sdkInt" to sdkInt,
-        "isNothingDevice" to isNothingDevice
-    )
-
     fun deviceFromMap(map: Map<*, *>): DeviceInfo = DeviceInfo(
         deviceId = map["deviceId"] as? String ?: "",
         deviceName = map["deviceName"] as? String ?: "Android",
@@ -57,7 +45,7 @@ object FirestoreMappers {
         FIELD_DISPLAY_NAME to member.displayName,
         "avatarColor" to member.avatarColorArgb,
         FIELD_ACTIVE_STATUS_DEVICE_ID to member.activeStatusDeviceId,
-        FIELD_DEVICES to member.devices.map { it.toMap() },
+        FIELD_DEVICES to member.devices.map { it.toFirestoreMap() },
         "joinedAt" to member.joinedAt
     )
 
@@ -92,3 +80,19 @@ object FirestoreMappers {
         )
     }
 }
+
+/**
+ * Топ-уровневые расширения (а не члены объекта): так их видно в других файлах
+ * без «диспетчера» и не приходится писать with(FirestoreMappers) { … }.
+ */
+internal fun DeviceInfo.toFirestoreMap(): Map<String, Any?> = mapOf(
+    "deviceId" to deviceId,
+    "deviceName" to deviceName,
+    "fcmToken" to fcmToken,
+    "isPrimaryForStatus" to isPrimaryForStatus,
+    "lastActiveAt" to lastActiveAt,
+    "manufacturer" to manufacturer,
+    "model" to model,
+    "sdkInt" to sdkInt,
+    "isNothingDevice" to isNothingDevice
+)

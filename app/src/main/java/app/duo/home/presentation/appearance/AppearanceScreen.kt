@@ -320,7 +320,7 @@ private fun PaletteSwatch(
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(seed)
+                .background(Color(seed))
                 .border(if (selected) 3.dp else 1.dp, borderColor, CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
