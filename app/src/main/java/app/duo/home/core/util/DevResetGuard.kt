@@ -28,6 +28,7 @@ object DevResetGuard {
     private const val TAG = "DevResetGuard"
     private const val PREFS = "duo_dev_reset"
     private const val KEY_BUILD = "build"
+    private const val KEY_FORCE = "force_reset"
 
     /** Префиксы SharedPreferences, которые принадлежат Firebase/Google и чистятся их SDK самостоятельно. */
     private val keepPrefsPrefixes = listOf("com.google", "FirebaseApp", "FirebaseHeartBeat", "WebView", "androidx.work", PREFS)
@@ -39,12 +40,13 @@ object DevResetGuard {
         if (!ENABLED) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getString(KEY_BUILD, null)
+        val forced = prefs.getBoolean(KEY_FORCE, false)
         val current = buildId
-        if (previous == current) return false
+        if (previous == current && !forced) return false
 
         var didReset = false
-        if (previous != null) {
-            Log.w(TAG, "Новая сборка $current (была $previous) — сбрасываем локальное состояние")
+        if (previous != null || forced) {
+            Log.w(TAG, "Новая сборка $current (была $previous, forced=$forced) — сбрасываем локальное состояние")
             didReset = true
             runCatching { FirebaseAuth.getInstance().signOut() }.onFailure { Log.w(TAG, "signOut", it) }
             runCatching { FirebaseFirestore.getInstance().clearPersistence() }.onFailure { Log.w(TAG, "clearPersistence", it) }
@@ -52,11 +54,25 @@ object DevResetGuard {
             clearSharedPrefs(context)
             clearDirs(context)
             runCatching {
-                Toast.makeText(context, "Новая сборка ${BuildConfig.GIT_SHA}: состояние приложения сброшено", Toast.LENGTH_LONG).show()
+                val text = if (forced) "Состояние приложения сброшено" else "Новая сборка ${BuildConfig.GIT_SHA}: состояние приложения сброшено"
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             }
         }
-        prefs.edit().putString(KEY_BUILD, current).commit()
+        prefs.edit().putString(KEY_BUILD, current).putBoolean(KEY_FORCE, false).commit()
         return didReset
+    }
+
+    /**
+     * Ручной сброс из «Режима разработчика»: ставим флаг и перезапускаем процесс —
+     * чистка выполнится при старте, когда Firestore ещё не запущен (иначе кэш не очистить).
+     */
+    fun scheduleResetAndRestart(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FORCE, true).commit()
+        runCatching { FirebaseAuth.getInstance().signOut() }
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (launch != null) context.startActivity(launch)
+        Runtime.getRuntime().exit(0)
     }
 
     private fun clearDataStore(context: Context) {

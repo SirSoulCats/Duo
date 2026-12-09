@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
@@ -41,6 +42,7 @@ fun SettingsScreen(
     onOpenAppearance: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenDev: () -> Unit,
 ) {
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Scaffold(
@@ -82,6 +84,16 @@ fun SettingsScreen(
                         leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = DuoTheme.style.accent) },
                         trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                         onClick = onOpenPermissions,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+                    SettingRow(
+                        title = "Разработчику",
+                        subtitle = "Тестовая половинка для проверки с одного телефона, сброс состояния, информация о сборке, последний сбой",
+                        leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = DuoTheme.style.accent) },
+                        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        onClick = onOpenDev,
                     )
                 }
                 Spacer(Modifier.height(24.dp))

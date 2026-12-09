@@ -64,15 +64,14 @@ val AccentPresets = listOf(
 fun Color.toHex(): String = "#%06X".format(0xFFFFFF and toArgb())
 
 /**
- * Общая форма профиля: аватарка (галерея/камера + круговая обрезка), имя, ласковое обращение,
- * акцентный цвет и дата рождения.
+ * Общая форма профиля: аватарка (галерея/камера + круговая обрезка), имя, акцентный цвет и дата рождения.
+ * Прозвище себе не задают — его даёт партнёр (см. «Профиль и пара»).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileForm(
     state: ProfileFormState,
     onName: (String) -> Unit,
-    onAffectionateTitle: (String) -> Unit,
     onColor: (String) -> Unit,
     onBirthDate: (LocalDate?) -> Unit,
     onImagePicked: (Uri?) -> Unit,
@@ -129,18 +128,7 @@ fun ProfileForm(
             label = { Text("Как вас зовут?") },
             singleLine = true,
             supportingText = { Text("Имя увидит партнёр в приложении") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = state.affectionateTitle,
-            onValueChange = onAffectionateTitle,
-            label = { Text("Ласковое обращение") },
-            singleLine = true,
-            placeholder = { Text("Любимый / Солнышко") },
-            supportingText = { Text("Так вы будете подписаны в уведомлениях у партнёра") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
 

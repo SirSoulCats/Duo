@@ -111,7 +111,6 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                     ProfileForm(
                         state = s.form,
                         onName = viewModel::onName,
-                        onAffectionateTitle = viewModel::onAffectionateTitle,
                         onColor = viewModel::onColor,
                         onBirthDate = viewModel::onBirthDate,
                         onImagePicked = viewModel::onImagePicked,
@@ -139,9 +138,11 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(partner.displayName, style = MaterialTheme.typography.titleMedium)
-                                if (partner.affectionateTitle.isNotBlank()) {
-                                    Text("Просит называть: ${partner.affectionateTitle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                Text(
+                                    if (s.myNicknameFromPartner.isNotBlank()) "Называет вас: «${s.myNicknameFromPartner}»" else "Пока не дал(а) вам прозвище",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -151,7 +152,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                             label = { Text("Как я называю партнёра") },
                             placeholder = { Text("Котик / Зайка / Любимая") },
                             singleLine = true,
-                            supportingText = { Text("Это прозвище увидите только вы — в карточках и уведомлениях") },
+                            supportingText = { Text("Прозвище даёте вы — так партнёр будет подписан у вас в карточках и уведомлениях") },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         TextButton(onClick = viewModel::savePartnerNickname, modifier = Modifier.align(Alignment.End)) { Text("Сохранить прозвище") }

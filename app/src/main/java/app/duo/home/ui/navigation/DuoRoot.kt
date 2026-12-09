@@ -31,6 +31,7 @@ import app.duo.home.ui.pairing.QrScannerScreen
 import app.duo.home.ui.profile.ProfileScreen
 import app.duo.home.ui.profile.ProfileSetupScreen
 import app.duo.home.ui.settings.AppearanceScreen
+import app.duo.home.ui.dev.DevScreen
 import app.duo.home.ui.settings.PermissionsScreen
 import app.duo.home.ui.settings.SettingsScreen
 import kotlinx.serialization.Serializable
@@ -41,6 +42,7 @@ import kotlinx.serialization.Serializable
 @Serializable object AppearanceRoute
 @Serializable object ProfileRoute
 @Serializable object PermissionsRoute
+@Serializable object DevRoute
 @Serializable object PairingRoute
 @Serializable object QrScannerRoute
 
@@ -147,11 +149,13 @@ private fun HomeNavHost() {
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
                 onOpenProfile = { navController.navigate(ProfileRoute) },
                 onOpenPermissions = { navController.navigate(PermissionsRoute) },
+                onOpenDev = { navController.navigate(DevRoute) },
             )
         }
         composable<AppearanceRoute> { AppearanceScreen(onBack = { navController.popBackStack() }) }
         composable<ProfileRoute> { ProfileScreen(onBack = { navController.popBackStack() }) }
         composable<PermissionsRoute> { PermissionsScreen(onBack = { navController.popBackStack() }) }
+        composable<DevRoute> { DevScreen(onBack = { navController.popBackStack() }) }
     }
 }
 

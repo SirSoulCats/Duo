@@ -98,7 +98,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, viewModel: HomeViewModel = hiltViewMo
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     DuoLabel(greeting())
-                    DuoHeadline(me.displayName, style = MaterialTheme.typography.headlineSmall, rows = 8)
+                    // Если партнёр дал прозвище — встречаем им, иначе именем.
+                    DuoHeadline(state.myNickname.ifBlank { me.displayName }, style = MaterialTheme.typography.headlineSmall, rows = 8)
                 }
                 IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") }
             }
@@ -220,7 +221,7 @@ private fun PartnerCard(partner: Member, family: Family?) {
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                val title = partner.customNicknameByPartner.ifBlank { partner.affectionateTitle.ifBlank { partner.displayName } }
+                val title = partner.customNicknameByPartner.ifBlank { partner.displayName }
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 val device = partner.primaryDevice
                 Text(
