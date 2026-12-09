@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" width="720" height="480">
+<title>Рецепты и продукты</title>
+<rect width="360" height="240" fill="#F2F5EC"/>
+<g stroke="#6E9455" stroke-width="1.6" fill="none" opacity="1.0" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M 70,210 C 74,160 66,120 78,64"/>
+  <path d="M 74,140 C 52,132 44,116 42,102 C 60,104 72,116 74,132"/>
+  <path d="M 72,110 C 92,100 100,86 100,72 C 84,76 74,88 72,102"/>
+  <path d="M 78,84 C 60,78 54,64 54,52 C 70,54 78,66 78,78"/>
+  <path d="M 190,206 C 196,150 186,116 198,60"/>
+  <path d="M 194,150 C 172,144 164,128 162,114 C 180,116 192,128 194,144"/>
+  <path d="M 192,120 C 212,110 220,96 220,82 C 204,86 194,98 192,112"/>
+  <ellipse cx="300" cy="86" rx="22" ry="14"/>
+  <path d="M 284,96 C 288,150 286,180 290,212"/>
+  <circle cx="252" cy="60" r="5"/><circle cx="268" cy="44" r="3.5"/><circle cx="346" cy="52" r="4"/>
+  <circle cx="120" cy="46" r="4"/><circle cx="150" cy="38" r="3"/>
+</g>
+</svg>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" width="720" height="480">
+<title>Дашборд</title>
+<rect width="360" height="240" fill="#FBEFE4"/>
+<g stroke="#B4552D" stroke-width="1.6" fill="none" opacity="1.0" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M 60,150 L 60,98 A 44,44 0 0 1 148,98 L 148,150"/>
+  <path d="M 46,150 L 162,150"/>
+  <rect x="86" y="102" width="36" height="30" rx="4"/>
+  <path d="M 104,102 L 104,132 M 86,117 L 122,117"/>
+  <path d="M 74,120 q 6,26 0,30"/>
+  <path d="M 0,196 q 60,-26 120,0 t 120,0 t 120,0"/>
+  <path d="M 0,214 q 60,-22 120,0 t 120,0 t 120,0"/>
+  <circle cx="300" cy="56" r="16"/>
+  <path d="M 300,32 L 300,24 M 324,56 L 332,56 M 300,80 L 300,88 M 276,56 L 268,56"/>
+</g>
+</svg>

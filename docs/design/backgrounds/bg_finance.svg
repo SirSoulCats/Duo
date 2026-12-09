@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" width="720" height="480">
+<title>Финансы и ЖКХ</title>
+<rect width="360" height="240" fill="#EAF1F4"/>
+<g stroke="#4E7F92" stroke-width="1.6" fill="none" opacity="1.0" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M 20,60 C 90,20 270,20 340,60"/>
+  <path d="M 20,100 C 90,60 270,60 340,100"/>
+  <path d="M 20,140 C 90,100 270,100 340,140"/>
+  <path d="M 20,180 C 90,140 270,140 340,180"/>
+  <circle cx="180" cy="118" r="26"/>
+  <path d="M 180,102 L 180,134 M 170,110 C 170,104 190,104 190,111 C 190,120 170,118 170,127 C 170,134 190,134 190,128"/>
+  <circle cx="70" cy="196" r="3"/><circle cx="300" cy="196" r="3"/><circle cx="180" cy="212" r="3"/>
+</g>
+</svg>
