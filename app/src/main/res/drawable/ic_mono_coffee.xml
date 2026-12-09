@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DuoIconCoffee: monochrome (сгенерировано tools/gen_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M54.7,61 C54.7,63.87 52.37,66.2 49.5,66.2 C46.63,66.2 44.3,63.87 44.3,61 C44.3,58.13 46.63,55.8 49.5,55.8 C52.37,55.8 54.7,58.13 54.7,61 Z M52.3,61 C52.3,59.45 51.05,58.2 49.5,58.2 C47.95,58.2 46.7,59.45 46.7,61 C46.7,62.55 47.95,63.8 49.5,63.8 C51.05,63.8 52.3,62.55 52.3,61 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M36.5,54 L45.5,54 C47.71,54 49.5,55.79 49.5,58 L49.5,66 C49.5,68.21 47.71,70 45.5,70 L36.5,70 C34.29,70 32.5,68.21 32.5,66 L32.5,58 C32.5,55.79 34.29,54 36.5,54 Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M63.7,61 C63.7,63.87 61.37,66.2 58.5,66.2 C55.63,66.2 53.3,63.87 53.3,61 C53.3,58.13 55.63,55.8 58.5,55.8 C61.37,55.8 63.7,58.13 63.7,61 Z M61.3,61 C61.3,59.45 60.05,58.2 58.5,58.2 C56.95,58.2 55.7,59.45 55.7,61 C55.7,62.55 56.95,63.8 58.5,63.8 C60.05,63.8 61.3,62.55 61.3,61 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M62.5,54 L71.5,54 C73.71,54 75.5,55.79 75.5,58 L75.5,66 C75.5,68.21 73.71,70 71.5,70 L62.5,70 C60.29,70 58.5,68.21 58.5,66 L58.5,58 C58.5,55.79 60.29,54 62.5,54 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,44.5 C53,43.5 49,41 49,38.5 C49,36.5 50.4,35.5 51.5,35.5 C52.8,35.5 54,36.5 54,37.8 C54,36.5 55.2,35.5 56.5,35.5 C57.6,35.5 59,36.5 59,38.5 C59,41 55,43.5 54,44.5 Z" />
+</vector>

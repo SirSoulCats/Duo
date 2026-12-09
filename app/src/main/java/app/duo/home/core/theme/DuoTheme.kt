@@ -33,6 +33,8 @@ data class DuoStyle(
     /** Итоговая альфа фоновых иллюстраций 0f..0.2f (в тёмной теме автоматически мягче). */
     val backgroundAlpha: Float,
     val seedColor: Color,
+    /** Активная зверо-тема (null — обычные фоновые узоры разделов). */
+    val animalTheme: AnimalTheme? = null,
 ) {
     /** Фирменный акцент: красный Nothing или primary палитры. */
     val accent: Color @Composable get() = if (nothingMode) NothingRed else MaterialTheme.colorScheme.primary
@@ -79,6 +81,11 @@ fun DuoTheme(
 
     val colorScheme: ColorScheme = when {
         settings.nothingMode -> SchemeGenerator.nothing(isDark)
+        settings.animalTheme != null -> SchemeGenerator.fromSeed(
+            seed = settings.animalTheme.seed,
+            dark = isDark,
+            amoled = settings.amoledBlack,
+        )
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val dyn = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             if (isDark && settings.amoledBlack) dyn.withAmoledSurfaces() else dyn
@@ -99,6 +106,7 @@ fun DuoTheme(
         backgroundsEnabled = settings.backgroundsEnabled,
         backgroundAlpha = if (settings.backgroundsEnabled) (if (isDark) baseAlpha * 0.75f else baseAlpha) else 0f,
         seedColor = settings.seedColor,
+        animalTheme = settings.activeAnimalTheme,
     )
 
     CompositionLocalProvider(LocalDuoStyle provides style) {

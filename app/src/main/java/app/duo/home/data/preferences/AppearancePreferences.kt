@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.duo.home.core.theme.AnimalTheme
 import app.duo.home.core.theme.AppearanceSettings
 import app.duo.home.core.theme.CozyPalette
 import app.duo.home.core.theme.DuoIcon
@@ -39,6 +40,7 @@ class AppearancePreferences @Inject constructor(
         val BACKGROUNDS = booleanPreferencesKey("backgrounds_enabled")
         val BG_OPACITY = intPreferencesKey("background_opacity")
         val INITIALIZED = booleanPreferencesKey("initialized")
+        val ANIMAL_THEME = stringPreferencesKey("animal_theme")
     }
 
     val settings: Flow<AppearanceSettings> = context.appearanceDataStore.data.map { p ->
@@ -56,6 +58,7 @@ class AppearancePreferences @Inject constructor(
             backgroundOpacityPercent = (p[Keys.BG_OPACITY] ?: defaults.backgroundOpacityPercent)
                 .coerceIn(0, AppearanceSettings.MAX_BACKGROUND_OPACITY),
             initialized = p[Keys.INITIALIZED] ?: false,
+            animalTheme = p[Keys.ANIMAL_THEME]?.toEnumOrNull<AnimalTheme>(),
         )
     }
 
@@ -76,6 +79,7 @@ class AppearancePreferences @Inject constructor(
             p[Keys.BACKGROUNDS] = new.backgroundsEnabled
             p[Keys.BG_OPACITY] = new.backgroundOpacityPercent.coerceIn(0, AppearanceSettings.MAX_BACKGROUND_OPACITY)
             p[Keys.INITIALIZED] = new.initialized
+            p[Keys.ANIMAL_THEME] = new.animalTheme?.name ?: ""
         }
     }
 
@@ -93,8 +97,12 @@ class AppearancePreferences @Inject constructor(
             backgroundsEnabled = p[Keys.BACKGROUNDS] ?: d.backgroundsEnabled,
             backgroundOpacityPercent = p[Keys.BG_OPACITY] ?: d.backgroundOpacityPercent,
             initialized = p[Keys.INITIALIZED] ?: false,
+            animalTheme = p[Keys.ANIMAL_THEME]?.toEnumOrNull<AnimalTheme>(),
         )
     }
+
+    private inline fun <reified T : Enum<T>> String.toEnumOrNull(): T? =
+        enumValues<T>().firstOrNull { it.name == this }
 
     private inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
         this?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default

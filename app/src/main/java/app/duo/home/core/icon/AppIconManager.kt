@@ -14,7 +14,7 @@ import javax.inject.Singleton
 /**
  * Переключение иконки на рабочем столе через `activity-alias`.
  *
- * Все 4 alias-а объявлены в манифесте внутри namespace `app.duo.home`; в debug-сборке
+ * Все alias-ы (4 базовых + пак зверо-иконок) объявлены в манифесте внутри namespace `app.duo.home`; в debug-сборке
  * packageName = `app.duo.home.debug`, но имя класса alias-а остаётся `app.duo.home.DuoIconX`.
  */
 @Singleton
@@ -67,6 +67,7 @@ class AppIconManager @Inject constructor(@ApplicationContext private val context
             }
             when {
                 settings.nothingMode -> DuoIcon.NOTHING
+                settings.animalTheme != null -> settings.animalTheme.icon
                 dark -> DuoIcon.DARK
                 else -> DuoIcon.LIGHT
             }
