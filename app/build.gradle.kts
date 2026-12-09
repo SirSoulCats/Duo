@@ -81,6 +81,19 @@ android {
     }
 }
 
+/**
+ * Hilt 2.57 приносит kotlin-metadata-jvm, который читает метаданные только до Kotlin 2.2.
+ * Мы собираем Kotlin 2.3, поэтому поднимаем библиотеку чтения метаданных во всех
+ * конфигурациях — API обратно совместим, а сборка перестаёт падать на hiltJavaCompile.
+ */
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion(libs.versions.kotlin.get())
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
