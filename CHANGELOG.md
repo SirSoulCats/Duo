@@ -6,6 +6,7 @@
 
 ### Шаг 0.1 — Концепты
 - 4 вариации иконки Duo (Светлая / Тёмная / Nothing / Символичная) + 4 уютных фона, PNG-превью в `docs/concepts/`.
+- SVG-версии всех иконок (`docs/concepts/svg/`) и руководство по палитре/мотивам (`docs/CONCEPTS.md`).
 
 ### Фаза 0 — Фундамент
 - Структура проекта `app.duo.home` (Kotlin 2.1, Compose + Material 3, Hilt, DataStore, Firebase).

@@ -1,6 +1,7 @@
 # Duo — приватное семейное приложение для двоих
 
 ![CI](https://github.com/SirSoulCats/Duo/actions/workflows/android-ci.yml/badge.svg)
+![Версия](https://img.shields.io/badge/версия-0.1.0%20(Фаза%200)-8FAE8B)
 
 **Duo** (`app.duo.home`) — уютное Android-приложение для пары: задачи, покупки, рецепты, финансы, статусы заботы, посылки и домашняя вики. Работает офлайн (Firestore persistence), синхронизируется между всеми смартфонами пары, распространяется только как APK из GitHub Releases (без Google Play).
 
@@ -28,7 +29,17 @@
 - **4 иконки** (`activity-alias` + `<monochrome>` для Android 13–16): Светлая / Тёмная / Nothing / Символичная. Авто-подбор под тему или ручной выбор.
 - **Уютные фоны** — полупрозрачные Canvas-паттерны (5–10% opacity, ползунок 0–20%, тумблер вкл/выкл).
 
-Концепты: [`docs/concepts/`](docs/concepts/) (PNG-превью + VectorDrawable в `app/src/main/res/drawable/`).
+Концепты: [`docs/CONCEPTS.md`](docs/CONCEPTS.md), PNG в [`docs/concepts/`](docs/concepts/), SVG в [`docs/concepts/svg/`](docs/concepts/svg/).
+
+## Скриншоты концептов
+
+| Иконки | Фоны |
+|---|---|
+| `docs/concepts/icon_light.png` · `icon_dark.png` · `icon_nothing.png` · `icon_cozy.png` | `docs/concepts/bg_dashboard.png` · `bg_recipes.png` · `bg_tasks.png` · `bg_finance.png` |
+
+`docs/concepts/` содержит PNG-превью, `docs/concepts/svg/` — чистые SVG, а рабочие
+ресурсы лежат в `app/src/main/res/drawable/` (VectorDrawable, монохром-слои).
+Подробности палитры и мотивов — в [`docs/CONCEPTS.md`](docs/CONCEPTS.md).
 
 ## Структура
 
