@@ -55,7 +55,17 @@ class AuthRepositoryImpl @Inject constructor(
                 is FirebaseAuthUserCollisionException -> "Эта почта уже занята — попробуйте войти."
                 is FirebaseAuthWeakPasswordException -> "Пароль слишком простой: нужно хотя бы 6 символов."
                 is FirebaseNetworkException -> "Нет связи с интернетом. Попробуем, когда появится сеть."
-                else -> e.message ?: "Не получилось. Попробуйте ещё раз."
+                else -> when {
+                    e.message?.contains("API key not valid", ignoreCase = true) == true ->
+                        "Эта сборка не подключена к Firebase (ключ недействителен). Скачайте свежий APK из Releases → test-latest" +
+                            " и проверьте внизу экрана строку «Firebase: duohome-a6584». Если проблема останется — ключ ограничен в Google Cloud."
+                    e.message?.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) == true ->
+                        "В Firebase не включён вход по почте: Authentication → Sign-in method → Email/Password → Enable."
+                    e.message?.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) == true ||
+                        e.message?.contains("ADMIN_ONLY_OPERATION", ignoreCase = true) == true ->
+                        "Регистрация закрыта в настройках Firebase (Authentication → Settings → User actions)."
+                    else -> e.message ?: "Не получилось. Попробуйте ещё раз."
+                }
             },
             e,
         )

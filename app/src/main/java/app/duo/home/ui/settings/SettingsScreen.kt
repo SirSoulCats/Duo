@@ -26,7 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import app.duo.home.BuildConfig
+import app.duo.home.core.util.BuildInfo
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
@@ -85,7 +85,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "Duo ${BuildConfig.VERSION_NAME} · приватное приложение для двоих",
+                    "Duo · приватное приложение для двоих\n${BuildInfo.summary}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp),

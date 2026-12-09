@@ -24,6 +24,14 @@ val releaseKeyAlias: String? = System.getenv("KEY_ALIAS") ?: keystoreProps.getPr
 val releaseKeyPassword: String? = System.getenv("KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
 val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreFile!!).exists()
 
+/** Короткий хеш коммита для экрана «О приложении» (из CI или из локального git). */
+val gitSha: String = (System.getenv("GITHUB_SHA")?.take(7))
+    ?: runCatching {
+        val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD").directory(rootDir).start()
+        proc.inputStream.bufferedReader().readText().trim().ifBlank { null }
+    }.getOrNull()
+    ?: "local"
+
 android {
     namespace = "app.duo.home"
     compileSdk = 35
@@ -38,6 +46,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         resValue("string", "app_name", "Duo")
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
     }
 
     signingConfigs {
