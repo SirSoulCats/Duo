@@ -131,16 +131,20 @@ object TlsClientHello {
         if (mid > recordEnd - 1) mid = recordEnd - 1
         if (mid <= 5 || mid >= recordEnd) return record to ByteArray(0)
 
+        // Обе части оборачиваются в валидные TLS Record-заголовки [0x16, 0x03, 0x03, len BE]
         val first = record.copyOfRange(0, mid)
         val firstLen = mid - 5
+        first[0] = 0x16
+        first[1] = 0x03
+        first[2] = 0x03
         first[3] = ((firstLen shr 8) and 0xFF).toByte()
         first[4] = (firstLen and 0xFF).toByte()
 
         val secondLen = recordEnd - mid
         val second = ByteArray(5 + secondLen)
         second[0] = 0x16
-        second[1] = record[1]
-        second[2] = record[2]
+        second[1] = 0x03
+        second[2] = 0x03
         second[3] = ((secondLen shr 8) and 0xFF).toByte()
         second[4] = (secondLen and 0xFF).toByte()
         record.copyInto(second, 5, mid, recordEnd)

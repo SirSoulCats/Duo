@@ -396,8 +396,9 @@ class DpiBypassProxyEngine(
          * payload возвращается как есть. Список байтов пишется во внешний сокет последовательно.
          */
         fun splitTlsClientHelloBySni(payload: ByteArray, strategy: BypassStrategy): List<ByteArray> {
-            if (payload.isEmpty() || payload[0] != 0x16.toByte()) return listOf(payload)
             if (payload.size < 5) return listOf(payload)
+            // Заголовок TLS Handshake: тип 0x16, версия записи 0x03xx
+            if (payload[0] != 0x16.toByte() || payload[1] != 0x03.toByte()) return listOf(payload)
             val recordLen = 5 + TlsClientHello.u16(payload, 3)
             if (recordLen < 5 || recordLen > payload.size) return listOf(payload)
             val record = payload.copyOfRange(0, recordLen)

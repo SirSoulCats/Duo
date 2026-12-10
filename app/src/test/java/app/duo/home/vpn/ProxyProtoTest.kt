@@ -66,9 +66,11 @@ class ProxyProtoTest {
         val greeting = ProxyProto.socksGreetingReply()
         assertArrayEqualsHelper(byteArrayOf(0x05, 0x00), greeting)
         val ok = ProxyProto.socksConnectReply(0)
-        assertEquals(10, ok.size)
-        assertEquals(5, ok[0].toInt())
-        assertEquals(0, ok[1].toInt())
+        // RFC 1928 success reply: VER=5 REP=0 RSV=0 ATYP=1 + 0.0.0.0:0 — байт-в-байт
+        assertArrayEqualsHelper(
+            byteArrayOf(0x05, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00),
+            ok,
+        )
         val fail = ProxyProto.socksFailureReply()
         assertEquals(5, fail[0].toInt())
         assertEquals(1, fail[1].toInt())

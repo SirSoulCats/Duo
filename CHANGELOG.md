@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [0.8.3.2] - 2026-12-10
+
+Срочный хотфикс по трём симптомам с телефона: «Прокси недоступен» в Telegram, не грузящиеся YouTube/Discord и «серверы молчат» в автоподборе.
+
+### Исправлено
+- **Telegram «Прокси недоступен»** (`TgWsProxyEngine`): строгий RFC 1928 — приветствие `[05, N, M1..MN]` → немедленный `[05, 00]` (массив методов любой длины), CONNECT `[05, 01, 00, ATYP, …]` (0x01 IPv4 / 0x03 домен / 0x04 IPv6, порт Big-Endian) → **немедленный** ответ успеха `05 00 00 01 00 00 00 00 00 00` до открытия WebSocket (раньше ответ ждал WS до 10 с — Telegram засекал таймаут). DC: заголовок MTProto Obfuscated2 → IP назначения → хост Telegram (DEFAULT_DC), WebSocket-мост `wss://kws{dc}.web.telegram.org/apiws` → двунаправленный пайп; при недоступном шлюзе/не-Telegram — прямой релей с уже прочитанной 64-байтовой преамбулой. Бинд литералом `InetSocketAddress("127.0.0.1", 10808)` + `SO_REUSEADDR`.
+- **YouTube/Discord не грузятся**: `splitTlsClientHelloBySni` проверяет `payload[0]==0x16 && payload[1]==0x03`; обе части `TLS_RECORD_SPLIT` оборачиваются в валидные заголовки TLS Record `[0x16, 0x03, 0x03, len>>8, len&0xFF]`, отправка с `tcpNoDelay` + flush между частями. DNS из tun: прямой protect-форвард `1.1.1.1:53` → фолбэк `8.8.8.8` → **DoH** `https://1.1.1.1/dns-query` (чистые `parseQueryName`/`buildAResponse` в `DnsOverHttps`, тот же id запроса приложения) когда оператор режет UDP/53. UDP 443 (QUIC) дропается, `addDisallowedApplication` для банков/маркетов/Яндекса/Госуслуг/Duo — на месте.
+- **«Серверы молчат» / автоподбор**: честные пинги — YouTube/Discord/Instagram реальным TCP+TLS через движок `127.0.0.1:10809` (HTTP CONNECT → ClientHello с применённым `TLS_RECORD_SPLIT` → первый байт ответа сервера), Telegram — реальный SOCKS5-handshake через `127.0.0.1:10808` до `kws1.web.telegram.org:443`, замер `System.nanoTime()`. VPN выключен → `PingResult` с `inactive=true` (серые строки «—», не красные ошибки). «Подобрать обход»: последовательно `TLS_RECORD_SPLIT → TCP_MULTI_SPLIT → OOB_URGENT_DESYNC → CHUNKED_8B`, таймаут 1.5 с на стратегию, первая, вернувшая ответ от youtube/discord, сохраняется активной.
+
 ## [0.8.3.1] - 2026-12-10
 
 Хотфикс раздела «VPN»: честное выключение, реальный перехват TUN→TCP, пинги через движки и WARP-сканер.

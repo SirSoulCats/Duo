@@ -56,10 +56,10 @@ class TgWsProxyEngine(
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
         acceptJob = newScope.launch {
-            // SO_REUSEADDR ДО bind: рестарт движка не падает на «Address already in use»
+            // Бинд на 127.0.0.1:10808, SO_REUSEADDR ДО bind: рестарт не падает на «Address already in use»
             val srv = ServerSocket()
             srv.reuseAddress = true
-            srv.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50)
+            srv.bind(InetSocketAddress("127.0.0.1", port), 50)
             server = srv
             running = true
             VpnRuntime.log("TG WS bridge слушает 127.0.0.1:$port")
@@ -100,41 +100,53 @@ class TgWsProxyEngine(
             val input = client.getInputStream()
             val output = client.getOutputStream()
 
-            // --- SOCKS5 приветствие: 05 01 00 → 05 00 ---
+            // --- RFC 1928 приветствие: [0x05, N, M1..MN] → [0x05, 0x00] ---
+            // Массив методов — любой длины (Telegram шлёт несколько вариантов).
             val version = input.read()
-            if (version != 5) return
+            if (version != 5) return // не SOCKS5 — закрываем сокет
             val nMethods = input.read()
-            if (nMethods <= 0) return
-            if (ProxyProto.readFully(input, nMethods) == null) return
-            output.write(ProxyProto.socksGreetingReply())
+            if (nMethods < 0) return
+            if (nMethods > 0 && ProxyProto.readFully(input, nMethods) == null) return
+            output.write(ProxyProto.socksGreetingReply()) // 05 00 — без аутентификации
             output.flush()
 
-            // --- CONNECT host:port ---
+            // --- CONNECT: [0x05, 0x01, 0x00, ATYP, DST_ADDR, DST_PORT] ---
+            // ATYP: 0x01 IPv4 (4 байта), 0x03 Domain (1 байт длины + имя), 0x04 IPv6 (16 байт);
+            // порт — 2 байта Big-Endian.
             val reqVersion = input.read()
             val cmd = input.read()
             input.read() // RSV
             val atyp = input.read()
-            if (reqVersion != 5 || cmd != 1) {
+            if (reqVersion != 5 || cmd != 1 || atyp !in SUPPORTED_ATYP) {
                 output.write(ProxyProto.socksFailureReply())
                 output.flush()
                 return
             }
             val host = ProxyProto.readAddress(input, atyp) ?: return replyFailure(output)
             val portTarget = ProxyProto.readPort(input) ?: return replyFailure(output)
+            // СРАЗУ отвечаем успехом (05 00 00 01 + 0.0.0.0:0): Telegram не должен ждать
+            // открытия WebSocket — иначе его проверка прокси таймаутится («Прокси недоступен»).
+            output.write(ProxyProto.socksConnectReply(0))
+            output.flush()
+            client.soTimeout = 0
+
             val target = ProxyProto.Target(host, portTarget, isDomain = atyp == 0x03)
 
-            // --- Определение DC: подсеть (или хост) Telegram → WebSocket-мост ---
+            // --- Первые 64 байта от клиента: заголовок MTProto Obfuscated2 ---
+            val first64 = ProxyProto.readFully(input, 64)
+            if (first64 == null) return
+
+            // Дата-центр: 1) из заголовка (AES-CTR), 2) по IP назначения, 3) хост Telegram → DC3
             val resolvedIp = runCatching { InetAddress.getByName(target.host).hostAddress }.getOrNull()
-            val dc0 = when {
-                TrafficClass.isTelegramHost(target.host) ->
-                    resolvedIp?.let { TelegramDc.dcForIpv4(it) } ?: DEFAULT_DC
-                else -> resolvedIp?.let { TelegramDc.dcForIpv4(it) }
+            val dc = TelegramDc.extractTelegramDc(first64)
+                ?: resolvedIp?.let { TelegramDc.dcForIpv4(it) }
+                ?: if (TrafficClass.isTelegramHost(target.host)) DEFAULT_DC else null
+
+            // WebSocket-мост Telegram; если шлюз недоступен или это не Telegram — прямой релей
+            val bridged = dc != null && bridgeViaWs(client, input, output, dc, first64)
+            if (!bridged) {
+                relayDirect(client, input, output, target, prelude = first64, replyAlreadySent = true)
             }
-
-            if (dc0 != null && bridgeTelegram(client, input, output, target, dc0)) return
-
-            // Не Telegram (или мост не поднялся) — прямой TCP-релей
-            relayDirect(client, input, output, target)
         } finally {
             runCatching { client.close() }
         }
@@ -148,57 +160,30 @@ class TgWsProxyEngine(
     }
 
     /**
-     * Полный путь Telegram: WS → SOCKS-ответ → 64 байта MTProto → пайп.
-     * `false`, если поднять мост не удалось (клиент уходит в прямой релей).
+     * Полный путь Telegram: 64 байта MTProto → WebSocket-шлюз `wss://kws{dc}` → двунаправленный
+     * пайп (клиент → binary-фреймы, входящие фреймы → клиенту). Ответ SOCKS5 уже отправлен
+     * вызывающим — здесь только мост. `false` — шлюз не поднялся (клиент уходит в прямой релей).
      */
-    private suspend fun bridgeTelegram(
+    private suspend fun bridgeViaWs(
         client: Socket,
         input: InputStream,
         output: OutputStream,
-        target: ProxyProto.Target,
-        dc0: Int,
+        dc: Int,
+        first64: ByteArray,
     ): Boolean {
-        val firstWs = openWs(TelegramDc.gatewayForDc(dc0), output)
-        val firstOpened = firstWs?.let {
-            runCatching { withTimeoutOrNull(WS_OPEN_TIMEOUT_MS) { it.opened.await() } }.getOrNull()
-        }
-        if (firstWs == null || firstOpened == null) {
-            firstWs?.let { runCatching { it.ws.close(1001, "ws open failed") } }
+        val gateway = TelegramDc.gatewayForDc(dc)
+        val ws = openWs(gateway, output) ?: return false
+        val opened = runCatching { withTimeoutOrNull(WS_OPEN_TIMEOUT_MS) { ws.opened.await() } }.getOrNull()
+        if (opened == null) {
+            runCatching { ws.ws.close(1001, "ws open failed") }
             return false
         }
-
-        // SOCKS-ответ — только когда шлюз готов принимать
-        output.write(ProxyProto.socksConnectReply(0))
-        output.flush()
-        client.soTimeout = 0
-
-        val first64 = ProxyProto.readFully(input, 64)
-        if (first64 == null) {
-            runCatching { firstWs.ws.close(1000, "no mtproto") }
-            return true
-        }
-
-        // DC из заголовка Obfuscated2 уточняет шлюз (редко расходится с подсетью)
-        var bridge: WsBridge = firstWs
-        val dcHeader = TelegramDc.extractTelegramDc(first64)
-        if (dcHeader != null && dcHeader != dc0) {
-            runCatching { bridge.ws.close(1000, "re-dc") }
-            val reWs = openWs(TelegramDc.gatewayForDc(dcHeader), output)
-                ?: return fallbackWithFirst64(client, input, output, target, first64)
-            val reOpened = runCatching { withTimeoutOrNull(WS_OPEN_TIMEOUT_MS) { reWs.opened.await() } }.getOrNull()
-            if (reOpened == null) {
-                runCatching { reWs.ws.close(1001, "ws open failed") }
-                return fallbackWithFirst64(client, input, output, target, first64)
-            }
-            bridge = reWs
-        }
-
-        val currentBridge = bridge
-        if (!currentBridge.ws.send(first64.toByteString())) {
-            return fallbackWithFirst64(client, input, output, target, first64)
+        if (!ws.ws.send(first64.toByteString())) {
+            runCatching { ws.ws.close(1000, "send failed") }
+            return false
         }
         VpnRuntime.onTgBridge()
-        VpnRuntime.log("MTProto → ${TelegramDc.gatewayForDc(dcHeader ?: dc0)}")
+        VpnRuntime.log("MTProto → $gateway")
 
         val engineScope = scope ?: return true
         val pump = engineScope.launch {
@@ -208,29 +193,17 @@ class TgWsProxyEngine(
                     val read = input.read(buf)
                     if (read <= 0) break
                     VpnRuntime.addBytes(read.toLong())
-                    if (!currentBridge.ws.send(buf.copyOf(read).toByteString())) break
+                    if (!ws.ws.send(buf.copyOf(read).toByteString())) break
                 }
             } catch (_: Exception) {
                 // клиент отвалился — закрываем мост ниже
             }
-            runCatching { currentBridge.ws.close(1000, "client eof") }
+            runCatching { ws.ws.close(1000, "client eof") }
         }
 
         // WS закрылся/упал → выходим, клиент закроется в finally handle()
-        currentBridge.closed.await()
+        ws.closed.await()
         pump.cancel()
-        return true
-    }
-
-    /** Мост не удался, но 64 байта уже прочитаны — прямой релей с этим преамбулой. */
-    private suspend fun fallbackWithFirst64(
-        client: Socket,
-        input: InputStream,
-        output: OutputStream,
-        target: ProxyProto.Target,
-        first64: ByteArray,
-    ): Boolean {
-        relayDirect(client, input, output, target, prelude = first64, replyAlreadySent = true)
         return true
     }
 
@@ -405,5 +378,8 @@ class TgWsProxyEngine(
         private const val WS_OPEN_TIMEOUT_MS = 10_000L
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val TAG = "TgWsProxy"
+
+        /** Поддерживаемые ATYP из RFC 1928: IPv4, Domain, IPv6. */
+        private val SUPPORTED_ATYP = setOf(0x01, 0x03, 0x04)
     }
 }

@@ -1,10 +1,8 @@
 package app.duo.home.vpn
 
-import android.os.SystemClock
 import app.duo.home.vpn.engine.BypassPicker
 import app.duo.home.vpn.engine.BypassStrategies
 import app.duo.home.vpn.engine.BypassStrategy
-import app.duo.home.vpn.engine.DohResolver
 import app.duo.home.vpn.engine.ProbeResult
 import app.duo.home.vpn.engine.TlsClientHello
 import java.net.InetSocketAddress
@@ -13,43 +11,59 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * «🔧 Подобрать обход (3 сек)»: прогон всех 5 стратегий по реальному ClientHello
- * с бюджетом ~3 секунды и выбор лучшей ([BypassPicker]). Всё на `Dispatchers.IO`.
+ * «🔧 Подобрать обход»: последовательный перебор стратегий по реальному ClientHello —
+ * TLS_RECORD_SPLIT → TCP_MULTI_SPLIT → OOB_URGENT_DESYNC → CHUNKED_8B, таймаут 1.5 с
+ * на каждую цель (всё на `Dispatchers.IO`). Первая стратегия, вернувшая ответ от сервера,
+ * считается рабочей ([VpnViewModel] берёт `firstOrNull { latencyMs != null }`).
  * Пинги живой диагностики — в [VpnPingTester] (честные, через движки).
  */
 object VpnProbes {
 
-    private const val PROBE_HOST = "www.youtube.com"
-    private const val PROBE_TOTAL_BUDGET_MS = 3_000L
-    private const val PROBE_PER_STRATEGY_MS = 700L
+    private const val CONNECT_TIMEOUT_MS = 1_500
+    private const val STRATEGY_TIMEOUT_MS = 1_500
 
-    private val doh = DohResolver()
+    /** Тестовые цели: сервер должен ответить на ClientHello с применённой стратегией. */
+    private val TARGETS = listOf("www.youtube.com", "discord.com")
 
-    /** Прогон всех стратегий с общим бюджетом ~3 с; результат — по каждой стратегии. */
+    /** Порядок перебора «подобрать обход»: сначала самые щадящие. */
+    private val ORDER = listOf(
+        BypassStrategy.TLS_RECORD_SPLIT,
+        BypassStrategy.TCP_MULTI_SPLIT,
+        BypassStrategy.OOB_URGENT_DESYNC,
+        BypassStrategy.CHUNKED_8B,
+    )
+
+    /** Последовательный прогон: по каждой стратегии — latency от первого ответа или null. */
     suspend fun probeAllStrategies(): List<ProbeResult> = withContext(Dispatchers.IO) {
-        val deadline = System.currentTimeMillis() + PROBE_TOTAL_BUDGET_MS
-        BypassStrategy.entries.map { strategy ->
-            val remaining = deadline - System.currentTimeMillis()
-            if (remaining <= 100) {
-                ProbeResult(strategy, null)
-            } else {
-                val timeout = minOf(PROBE_PER_STRATEGY_MS, remaining)
-                ProbeResult(strategy, probeOnce(strategy, timeout))
-            }
+        ORDER.map { strategy ->
+            val latencyMs = probeStrategy(strategy)
+            VpnRuntime.log("probe: ${strategy.name} → ${latencyMs?.let { "$it мс" } ?: "молчит"}")
+            ProbeResult(strategy, latencyMs)
         }
     }
 
-    /** Замер одной стратегии: подключение, отправка ClientHello по плану, первый байт-ответ. */
-    private suspend fun probeOnce(strategy: BypassStrategy, timeoutMs: Long): Long? {
-        val started = SystemClock.elapsedRealtime()
+    /** Стратегия на всех целях: первый отвечавший сервер и даёт latency. */
+    private fun probeStrategy(strategy: BypassStrategy): Long? {
+        for (host in TARGETS) {
+            val latencyMs = probeOnce(host, strategy)
+            if (latencyMs != null) return latencyMs
+        }
+        return null
+    }
+
+    /**
+     * Замер одной стратегии: TCP → план [BypassStrategies.plan] → первый байт ответа
+     * сервера (0x16 = TLS ServerHello → дальше идёт HTTP 200/301/302; `-1`/сбой = молчит).
+     */
+    private fun probeOnce(host: String, strategy: BypassStrategy): Long? {
+        val started = System.nanoTime()
         return runCatching {
             Socket().use { socket ->
                 socket.tcpNoDelay = true
-                socket.soTimeout = timeoutMs.toInt().coerceAtLeast(150)
-                val ip = doh.resolve(PROBE_HOST)?.firstOrNull() ?: PROBE_HOST
-                socket.connect(InetSocketAddress(ip, 443), timeoutMs.toInt().coerceAtLeast(150))
+                socket.connect(InetSocketAddress(host, 443), CONNECT_TIMEOUT_MS)
+                socket.soTimeout = STRATEGY_TIMEOUT_MS
 
-                val flight = TlsClientHello.build(PROBE_HOST)
+                val flight = TlsClientHello.build(host)
                 val plan = BypassStrategies.plan(strategy, flight)
                 val out = socket.getOutputStream()
                 for (chunk in plan) {
@@ -58,10 +72,10 @@ object VpnProbes {
                         out.write(chunk.bytes)
                         out.flush()
                     }
-                    if (chunk.delayMs > 0) Thread.sleep(chunk.delayMs)
+                    if (chunk.delayMs > 0) Thread.sleep(minOf(chunk.delayMs, 200))
                 }
                 val firstByte = socket.getInputStream().read()
-                if (firstByte >= 0) SystemClock.elapsedRealtime() - started else null
+                if (firstByte >= 0) (System.nanoTime() - started) / 1_000_000 else null
             }
         }.getOrNull()
     }

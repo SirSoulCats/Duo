@@ -179,9 +179,10 @@ class VpnViewModel @Inject constructor(
     fun runDiagnostics() {
         if (extra.value.diagnosticsRunning) return
         if (!VpnRuntime.state.value.enabled) {
-            // Движки не запущены — не ходим в сеть и не красим ничего в красный/зелёный:
-            // UI показывает серый статус «VPN выключен»
-            updateExtra { it.copy(diagnostics = emptyList(), diagnosticsRunning = false) }
+            // Движки не запущены — не ходим в сеть: серые строки «—» (не ошибка, не красный)
+            updateExtra {
+                it.copy(diagnostics = VpnPingTester.inactiveTargets(), diagnosticsRunning = false)
+            }
             return
         }
         viewModelScope.launch {
@@ -191,19 +192,23 @@ class VpnViewModel @Inject constructor(
         }
     }
 
-    /** «🔧 Подобрать обход (3 сек)»: прогон 5 стратегий и выбор самой быстрой. */
+    /**
+     * «🔧 Подобрать обход»: последовательный перебор (1.5 с на стратегию), первая,
+     * вернувшая валидный ответ от youtube/discord, и сохраняется активной.
+     */
     fun autoPick() {
         if (extra.value.probing) return
         viewModelScope.launch {
             updateExtra { it.copy(probing = true, probeResults = emptyList(), probeStatus = null) }
             val results = VpnProbes.probeAllStrategies()
-            val best = VpnProbes.pickBest(results)
+            // Первая вернувшая latency — победитель (порядок ORDER, а не «самая быстрая»)
+            val best = results.firstOrNull { it.latencyMs != null }?.strategy
             updateExtra {
                 it.copy(
                     probing = false,
                     probeResults = results,
                     probeStatus = if (best != null) {
-                        "Лучший: ${best.title}"
+                        "Лучший: ${best.title} — сервер ответил"
                     } else {
                         "Серверы молчат — оставляю текущую стратегию"
                     },

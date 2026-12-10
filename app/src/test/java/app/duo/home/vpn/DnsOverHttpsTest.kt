@@ -3,6 +3,7 @@ package app.duo.home.vpn
 import app.duo.home.vpn.engine.DnsOverHttps
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,31 @@ class DnsOverHttpsTest {
         // Ломаем RCODE (нибble младших4 байтов flags)
         response[3] = ((response[3].toInt() and 0xF0) or 0x03).toByte()
         assertTrue(DnsOverHttps.parseAResponse(response, expectId = 7).isEmpty())
+    }
+
+    @Test
+    fun `query name parses and build a response roundtrips through the parser`() {
+        val query = DnsOverHttps.buildQuery("www.youtube.com", 0x5555)
+        val parsed = DnsOverHttps.parseQueryName(query)!!
+        assertEquals("www.youtube.com", parsed.first)
+        assertEquals(1, u16(query, parsed.second)) // QTYPE = A
+
+        // Собираем ответ с двумя A-записями (указатель 0xC00C на QNAME) — ровно то,
+        // что шлёт туннельный форвардер, когда UDP/53 режут
+        val response = DnsOverHttps.buildAResponse(query, listOf("142.250.1.1", "142.250.1.2"))!!
+        assertEquals(listOf("142.250.1.1", "142.250.1.2"), DnsOverHttps.parseAResponse(response, expectId = 0x5555))
+        assertTrue(DnsOverHttps.parseAResponse(response, expectId = 0x1111).isEmpty())
+    }
+
+    @Test
+    fun `build a response rejects garbage and non a queries`() {
+        assertNull(DnsOverHttps.buildAResponse(ByteArray(4), listOf("1.2.3.4")))
+        // QTYPE → AAAA (28): форвардер отвечает только на A
+        val aaaa = DnsOverHttps.buildQuery("example.com", 1)
+        aaaa[aaaa.size - 4] = 0
+        aaaa[aaaa.size - 3] = 28
+        assertNull(DnsOverHttps.buildAResponse(aaaa, listOf("1.2.3.4")))
+        assertNull(DnsOverHttps.buildAResponse(DnsOverHttps.buildQuery("x.test", 2), emptyList()))
     }
 
     @Test

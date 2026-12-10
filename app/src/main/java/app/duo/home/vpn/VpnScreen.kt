@@ -275,16 +275,25 @@ fun VpnScreen(
                     )
                 }
                 state.diagnostics.forEach { ping ->
+                    // Серый — VPN выключен (не ошибка); красный — живой VPN, но молчит; акцент — живой пинг
+                    val color = when {
+                        ping.inactive -> MaterialTheme.colorScheme.outline
+                        ping.latencyMs != null -> DuoTheme.style.accent
+                        else -> MaterialTheme.colorScheme.error
+                    }
                     SettingRow(
                         title = "${ping.emoji} ${ping.label}",
                         subtitle = ping.host,
                         trailing = {
                             Text(
-                                ping.latencyMs?.let { "$it мс" } ?: "—",
+                                text = when {
+                                    ping.inactive -> "—"
+                                    ping.latencyMs != null -> "${ping.latencyMs} мс"
+                                    else -> "✗"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (ping.latencyMs != null) DuoTheme.style.accent
-                                else MaterialTheme.colorScheme.outline,
+                                color = color,
                             )
                         },
                     )

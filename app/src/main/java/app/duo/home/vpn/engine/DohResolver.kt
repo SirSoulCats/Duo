@@ -78,6 +78,65 @@ object DnsOverHttps {
         return ips
     }
 
+    /**
+     * QNAME из DNS-запроса (начинается со смещения 12) + позиция после нуль-терминатора
+     * (указывает на QTYPE). `null` — битый запрос или компрессия (в запросе не ожидается).
+     */
+    fun parseQueryName(query: ByteArray): Pair<String, Int>? {
+        if (query.size < 12) return null
+        val labels = ArrayList<String>()
+        var pos = 12
+        var jumps = 0
+        while (pos < query.size) {
+            val len = query[pos].toInt() and 0xFF
+            if (len == 0) {
+                pos++ // после нуль-терминатора
+                break
+            }
+            if ((len and 0xC0) == 0xC0) return null
+            if ((len and 0xC0) != 0 || pos + 1 + len > query.size) return null
+            labels += String(query, pos + 1, len, Charsets.US_ASCII)
+            pos += 1 + len
+            if (++jumps > 64) return null
+        }
+        if (labels.isEmpty() || pos + 4 > query.size) return null
+        return labels.joinToString(".") to pos
+    }
+
+    /**
+     * Собрать DNS-ответ A/IN из ответа DoH: QR|RD|RA, вопрос скопирован из [query],
+     * ответы — [ips] с указателем 0xC00C на QNAME. `null` — битый запрос или не-A.
+     * Используется туннельным форвардером, когда оператор режет UDP/53.
+     */
+    fun buildAResponse(query: ByteArray, ips: List<String>): ByteArray? {
+        if (ips.isEmpty()) return null
+        val parsed = parseQueryName(query) ?: return null
+        val qtypeAt = parsed.second
+        if (u16(query, qtypeAt) != 1) return null // только A
+        val question = query.copyOfRange(12, qtypeAt + 4) // QNAME + QTYPE + QCLASS
+        val id = u16(query, 0)
+
+        val out = ByteArrayOutputStream()
+        out.write((id shr 8) and 0xFF); out.write(id and 0xFF)
+        out.write(0x81); out.write(0x80) // QR | RD | RA, RCODE=0
+        out.write(0); out.write(1) // QDCOUNT = 1
+        out.write((ips.size shr 8) and 0xFF); out.write(ips.size and 0xFF) // ANCOUNT
+        out.write(0); out.write(0) // NSCOUNT
+        out.write(0); out.write(0) // ARCOUNT
+        out.write(question)
+        for (ip in ips) {
+            val octets = ip.split('.').mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..255 } }
+            if (octets.size != 4) continue
+            out.write(0xC0); out.write(0x0C) // pointer → QNAME (offset 12)
+            out.write(0); out.write(1) // type A
+            out.write(0); out.write(1) // class IN
+            out.write(0); out.write(0); out.write(0); out.write(60) // TTL 60
+            out.write(0); out.write(4) // RDLENGTH
+            for (octet in octets) out.write(octet)
+        }
+        return out.toByteArray()
+    }
+
     /** Позиция после DNS-имени (понимает 0xC0-указатели сжатия). */
     private fun skipName(b: ByteArray, start: Int): Int? {
         var pos = start
@@ -137,5 +196,24 @@ class DohResolver(
         if (ips.isEmpty()) return@withContext null
         cache[host] = Entry(ips, System.currentTimeMillis())
         ips
+    }
+
+    /**
+     * Синхронный A-запрос с конкретным DNS-id (нужен туннельному форвардеру, чтобы id
+     * ответа совпал с id запроса приложения). `null` — DoH недоступен.
+     */
+    fun queryA(name: String, id: Int): List<String>? {
+        return runCatching {
+            val query = DnsOverHttps.buildQuery(name, id)
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/dns-message")
+                .post(query.toRequestBody("application/dns-message".toMediaType()))
+                .build()
+            val body = client.newCall(request).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes() else null
+            } ?: return null
+            DnsOverHttps.parseAResponse(body, id).takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 }

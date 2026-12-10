@@ -1,10 +1,11 @@
 package app.duo.home.vpn.tun
 
 import app.duo.home.vpn.VpnRuntime
+import app.duo.home.vpn.engine.BypassStrategy
+import app.duo.home.vpn.engine.DnsOverHttps
 import app.duo.home.vpn.engine.DohResolver
 import app.duo.home.vpn.engine.DpiBypassProxyEngine
 import app.duo.home.vpn.engine.IpPackets
-import app.duo.home.vpn.engine.BypassStrategy
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.DatagramPacket
@@ -116,14 +117,34 @@ class TunTcpForwarder(
         }
     }
 
-    /** DNS-запрос → `1.1.1.1:53`; `protect()` вызывается ДО отправки. Ответ — пакетом в tun. */
+    /**
+     * DNS из tun: сначала прямой форвард на `1.1.1.1:53` (protect() ДО отправки),
+     * фолбэк `8.8.8.8`; если оператор режет UDP/53 совсем — отвечаем сами через чистый
+     * DoH (`https://1.1.1.1/dns-query`) с тем же id запроса приложения.
+     */
     private fun forwardDns(query: IpPackets.UdpDatagram) {
-        val reply = runCatching {
+        val direct = tryForwardDns(query, DOH_DNS) ?: tryForwardDns(query, "8.8.8.8")
+        if (direct != null) {
+            VpnRuntime.onDnsForwarded()
+            writeTun(direct)
+            return
+        }
+        val viaDoh = dnsResponseViaDoh(query)
+        if (viaDoh != null) {
+            VpnRuntime.log("UDP/53 не отвечает — DNS через DoH")
+            VpnRuntime.onDnsForwarded()
+            writeTun(viaDoh)
+        }
+    }
+
+    /** Один форвард DNS-запроса на [resolver]: protect() → send → ответ пакетом в tun. */
+    private fun tryForwardDns(query: IpPackets.UdpDatagram, resolver: String): ByteArray? =
+        runCatching {
             DatagramSocket().use { sock ->
                 protectDatagram(sock)
                 sock.soTimeout = DNS_TIMEOUT_MS
                 val payload = query.payload
-                sock.send(DatagramPacket(payload, payload.size, InetAddress.getByName(DOH_DNS), 53))
+                sock.send(DatagramPacket(payload, payload.size, InetAddress.getByName(resolver), 53))
                 val buffer = ByteArray(2048)
                 val response = DatagramPacket(buffer, buffer.size)
                 sock.receive(response)
@@ -135,9 +156,25 @@ class TunTcpForwarder(
                     payload = buffer.copyOf(response.length),
                 )
             }
-        }.getOrNull() ?: return
-        VpnRuntime.onDnsForwarded()
-        writeTun(reply)
+        }.getOrNull()
+
+    /** DoH-фолбэк: A-запрос приложения → DoH → DNS-ответ с тем же id → UDP-пакет в tun. */
+    private fun dnsResponseViaDoh(query: IpPackets.UdpDatagram): ByteArray? {
+        return runCatching {
+            val payload = query.payload
+            if (payload.size < 12) return null
+            val parsed = DnsOverHttps.parseQueryName(payload) ?: return null
+            val id = ((payload[0].toInt() and 0xFF) shl 8) or (payload[1].toInt() and 0xFF)
+            val ips = doh.queryA(parsed.first, id) ?: return null
+            val dnsResponse = DnsOverHttps.buildAResponse(payload, ips) ?: return null
+            IpPackets.buildUdpIpv4(
+                srcIp = query.dstIp,
+                dstIp = query.srcIp,
+                srcPort = query.dstPort,
+                dstPort = query.srcPort,
+                payload = dnsResponse,
+            )
+        }.getOrNull()
     }
 
     // ------------------------------------------------------------ TCP-сессии
