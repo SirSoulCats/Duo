@@ -22,8 +22,11 @@ import java.io.File
  * репозитории и Firestore ещё не «стартовал» (иначе `clearPersistence()` бросит исключение).
  */
 object DevResetGuard {
-    /** Выключить после Фазы 3 (см. ROADMAP). */
-    const val ENABLED: Boolean = true
+    /**
+     * Выключено с Фазы 3 (v0.4.0): новые сборки больше не сбрасывают состояние — обновление ставится поверх,
+     * как у обычного приложения. Ручной сброс по-прежнему доступен в «Разработчику».
+     */
+    const val ENABLED: Boolean = false
 
     private const val TAG = "DevResetGuard"
     private const val PREFS = "duo_dev_reset"
@@ -31,17 +34,18 @@ object DevResetGuard {
     private const val KEY_FORCE = "force_reset"
 
     /** Префиксы SharedPreferences, которые принадлежат Firebase/Google и чистятся их SDK самостоятельно. */
-    private val keepPrefsPrefixes = listOf("com.google", "FirebaseApp", "FirebaseHeartBeat", "WebView", "androidx.work", PREFS)
+    private val keepPrefsPrefixes = listOf("com.google", "FirebaseApp", "FirebaseHeartBeat", "WebView", "androidx.work", PREFS, app.duo.home.core.security.CredentialVault.PREFS)
 
     val buildId: String get() = "${BuildConfig.VERSION_CODE}-${BuildConfig.GIT_SHA}"
 
     /** @return true, если сброс был выполнен. */
     fun runIfNeeded(context: Context): Boolean {
-        if (!ENABLED) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = prefs.getString(KEY_BUILD, null)
         val forced = prefs.getBoolean(KEY_FORCE, false)
         val current = buildId
+        // Автосброс выключен — срабатывает только ручной («Сбросить всё» в «Разработчику»).
+        if (!ENABLED && !forced) return false
         if (previous == current && !forced) return false
 
         var didReset = false
@@ -68,6 +72,8 @@ object DevResetGuard {
      */
     fun scheduleResetAndRestart(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FORCE, true).commit()
+        // Логин и пароль остаются подставленными на экране входа, но входить сами не будем — сброс нужен для чистого старта.
+        app.duo.home.core.security.CredentialVault.markManualSignOut(context)
         runCatching { FirebaseAuth.getInstance().signOut() }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)

@@ -1,5 +1,6 @@
 package app.duo.home.data.repository
 
+import app.duo.home.core.security.CredentialVault
 import app.duo.home.domain.repository.AuthRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -18,6 +19,7 @@ import javax.inject.Singleton
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val auth: FirebaseAuth,
+    private val vault: CredentialVault,
 ) : AuthRepository {
 
     override val currentUid: String? get() = auth.currentUser?.uid
@@ -44,7 +46,11 @@ class AuthRepositoryImpl @Inject constructor(
         Unit
     }.mapError()
 
-    override fun signOut() = auth.signOut()
+    /** Ручной выход: сохранённую пару не трогаем, но автоматически входить обратно не будем. */
+    override fun signOut() {
+        vault.markManualSignOut()
+        auth.signOut()
+    }
 
     /** Переводим ошибки Firebase в тёплые понятные сообщения. */
     private fun <T> Result<T>.mapError(): Result<T> = recoverCatching { e ->
@@ -72,4 +78,8 @@ class AuthRepositoryImpl @Inject constructor(
     }
 }
 
-class AuthException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class AuthException(message: String, cause: Throwable? = null) : Exception(message, cause) {
+    /** Почта/пароль отвергнуты сервером (а не «нет сети») — сохранённую пару можно забывать. */
+    val invalidCredentials: Boolean
+        get() = cause is FirebaseAuthInvalidCredentialsException || cause is FirebaseAuthInvalidUserException
+}

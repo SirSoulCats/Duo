@@ -12,7 +12,9 @@ import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Poke
 import app.duo.home.data.model.MenuPlanEntry
+import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.Promocode
 import app.duo.home.data.model.Recipe
@@ -22,6 +24,7 @@ import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.PokeRepository
+import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -77,6 +80,10 @@ data class DashboardUiState(
     val activeParcels: List<Parcel> = emptyList(),
     val activePromocodes: List<Promocode> = emptyList(),
     val upcoming: List<UpcomingEvent> = emptyList(),
+    /** Открытые позиции списка покупок (для карточки). */
+    val shoppingOpen: List<ShoppingItem> = emptyList(),
+    /** Продуктов в холодильнике со сроком ≤ 3 дней (или просроченных). */
+    val pantrySoon: List<PantryItem> = emptyList(),
     val monthTotal: Double = 0.0,
     /** > 0 — партнёр должен мне, < 0 — я должен партнёру. */
     val balance: Double = 0.0,
@@ -96,6 +103,7 @@ class DashboardViewModel @Inject constructor(
     private val haptics: DuoHaptics,
     private val completer: TaskCompleter,
     private val pokes: PokeRepository,
+    private val shopping: ShoppingRepository,
 ) : ViewModel() {
 
     private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -114,11 +122,13 @@ class DashboardViewModel @Inject constructor(
     private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
     private val dates = perFamily(emptyList<ImportantDate>()) { dashboard.observeImportantDates(it) }
     private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, monthStartMillis()) }
+    private val shoppingItems = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
+    private val pantryItems = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it) }
 
     private val transient = MutableStateFlow(DashboardUiState())
 
     val state: StateFlow<DashboardUiState> = combine(
-        listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient),
+        listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient, shoppingItems, pantryItems),
     ) { v ->
         @Suppress("UNCHECKED_CAST")
         val m = v[0] as Member?
@@ -133,6 +143,8 @@ class DashboardViewModel @Inject constructor(
         val dateList = v[9] as List<ImportantDate>
         val expenseList = v[10] as List<Expense>
         val t = v[11] as DashboardUiState
+        val shopList = v[12] as List<ShoppingItem>
+        val pantryList = v[13] as List<PantryItem>
 
         val partner = list.firstOrNull { it.uid != m?.uid }
         val today = LocalDate.now()
@@ -158,6 +170,8 @@ class DashboardViewModel @Inject constructor(
             activeParcels = parcelList.filter { it.status != "забрано" },
             activePromocodes = promoList.filter { !it.used && (it.expiresAt == null || it.expiresAt > now) }.sortedBy { it.expiresAt ?: Long.MAX_VALUE },
             upcoming = upcomingEvents(today, m, partner, f, dateList),
+            shoppingOpen = shopList.filter { !it.checked }.sortedBy { it.createdAt },
+            pantrySoon = pantryList.filter { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(3)) } == true }.sortedBy { it.expiresAt },
             monthTotal = expenseList.sumOf { it.amount },
             balance = balance(expenseList, m?.uid, partner?.uid),
         )

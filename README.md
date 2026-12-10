@@ -70,4 +70,4 @@ MIT — см. [LICENSE](LICENSE).
 
 ## Версии и релизы
 
-Схема версий (фаза = minor, фиксы = patch, Фаза 11 = 1.0.0), разница между скользящей `test-latest` и релизами `vX.Y.Z`, порядок выпуска — в [`docs/RELEASING.md`](docs/RELEASING.md). История изменений — [`CHANGELOG.md`](CHANGELOG.md).
+Схема версий `MAJOR.MINOR.PATCH` (MAJOR — крупный релиз: `1.0.0` = Фаза 11; MINOR — завершённая фаза ROADMAP, PATCH обнуляется; PATCH — правки и фиксы между фазами), разница между скользящей `test-latest` и релизами `vX.Y.Z`, порядок выпуска — в [`docs/RELEASING.md`](docs/RELEASING.md). История изменений — [`CHANGELOG.md`](CHANGELOG.md).

@@ -185,6 +185,11 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
+                    ShoppingCard(open = s.shoppingOpen, soon = s.pantrySoon, onClick = { onOpenTab(HomeTab.KITCHEN) })
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenTab(HomeTab.KITCHEN) })
                         ParcelsCard(count = s.activeParcels.size, nearest = s.activeParcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
@@ -369,10 +374,10 @@ private fun PartnerStatusCard(
                         }
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                FilledTonalButton(onClick = onPoke, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                    Text("👋 Тыкнуть", maxLines = 1)
-                }
+            }
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(onClick = onPoke, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                Text("👋 Тыкнуть ${partner.customNicknameByPartner.ifBlank { partner.displayName }}", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
         } else {
@@ -447,6 +452,36 @@ private fun TasksCard(
                 }
             }
             if (tasks.size > 4) Hint("и ещё ${tasks.size - 4}…")
+        }
+    }
+}
+
+@Composable
+private fun ShoppingCard(open: List<app.duo.home.data.model.ShoppingItem>, soon: List<app.duo.home.data.model.PantryItem>, onClick: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        CardTitle("🛒", "Покупки") {
+            if (open.isNotEmpty()) Text("${open.size}", style = MaterialTheme.typography.titleMedium, color = DuoTheme.style.accent)
+        }
+        Spacer(Modifier.height(6.dp))
+        if (open.isEmpty()) {
+            Hint("Список пуст — добавьте, что купить, и партнёр увидит сразу.")
+        } else {
+            Text(
+                open.take(4).joinToString(" · ") { it.name } + if (open.size > 4) " · ещё ${open.size - 4}" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (soon.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "⏳ Съешь скоро: " + soon.take(3).joinToString(", ") { it.name } + if (soon.size > 3) " и ещё ${soon.size - 3}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

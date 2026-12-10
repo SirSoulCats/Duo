@@ -19,6 +19,7 @@ app.duo.home
 │   ├── designsystem/         — DuoScreenContainer, CozyBackground, DotMatrixText, DuoCard, состояния, аватарки, ColorPicker
 │   ├── icon/AppIconManager   — activity-alias переключение 4 иконок
 │   ├── haptics/DuoHaptics    — tap / success / nothingPulse / heartbeat
+│   ├── security/             — CredentialVault: «запомнить логин и пароль» (AES-GCM, ключ в Android Keystore)
 │   └── util/                 — ImageCompressor (WebP), InviteCodes, QrCodeGenerator, Dates, SmartClipboard, DevResetGuard, CrashReporter
 ├── data/
 │   ├── model/                — все модели Firestore (см. §3)
@@ -34,7 +35,8 @@ app.duo.home
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
     ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
-    └── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2)
+    ├── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2)
+    └── kitchen/              — KitchenScreen (Покупки + режим «В магазине» + Холодильник), KitchenViewModel, KitchenSheets (Фаза 3)
 ```
 
 ### Поток «ворот»
@@ -87,9 +89,9 @@ families/{familyId}
                           rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, createdByUid, createdAt, updatedAt
   taskTemplates/{id}    — title, notes, defaultAssigneeUid?, repeatRule, rotate, priority, tags[], subtasks[], createdByUid, createdAt, useCount
   pokes/{pokeId}        — fromUid, toUid, emoji, text, kind attention|love|urgent, createdAt («тыкнуть» партнёра)
-  shoppingItems/{itemId}— name, quantity, unit, category(отдел), checked, checkedByUid, addedFromRecipeId
-  purchaseHistory/{id}  — name, category, lastBoughtAt, buyCount
-  pantry/{itemId}       — name, expiresAt, quantity
+  shoppingItems/{itemId}— name, quantity, unit, category(отдел из ShoppingCatalog), checked, checkedByUid, checkedAt, addedByUid, note, addedFromRecipeId
+  purchaseHistory/{key} — name, category, lastBoughtAt, buyCount (key = нормализованное название)
+  pantry/{itemId}       — name, quantity, unit, category, expiresAt (локальная полночь), note, addedByUid
   recipes/{recipeId}    — title, photoBase64Webp, ingredients[{name, qty, unit}], steps[], sourceUrl, portions
   menuPlan/{dateId}     — date, recipeId, mealType
   expenses/{expenseId}  — title, amount, paidByUid, splitRatio, category, date, receiptFnQrRaw
