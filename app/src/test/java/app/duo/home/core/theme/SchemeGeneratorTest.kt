@@ -43,9 +43,12 @@ class SchemeGeneratorTest {
     }
 
     @Test
-    fun `nothing scheme is black with red tertiary`() {
+    fun `nothing scheme is graphite with red tertiary`() {
         val nothing = SchemeGenerator.nothing(dark = true)
-        assertEquals(Color.Black, nothing.background)
+        // Графит, а не чистый чёрный: заметно темнее карточек, но не #000.
+        assertEquals(Color(0xFF171717), nothing.background)
+        assertTrue(nothing.background.luminance() > 0.05f)
+        assertTrue(nothing.surfaceContainerLow.luminance() > nothing.background.luminance())
         assertEquals(Color(0xFFFF0000), nothing.tertiary)
     }
 
