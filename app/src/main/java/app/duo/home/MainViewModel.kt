@@ -153,6 +153,10 @@ class MainViewModel @Inject constructor(
     /** Приложение ушло в фон — безопасно переключить alias иконки. */
     fun applyPendingIcon() = iconManager.applyPendingIfAny()
 
+    /** Иконка, которая сейчас соответствует настройкам (для брендового сплэша). */
+    fun currentIcon(settings: AppearanceSettings, systemDark: Boolean): app.duo.home.core.theme.DuoIcon =
+        iconManager.resolve(settings, systemDark)
+
     fun onDeepLink(raw: String?) {
         InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it }
     }

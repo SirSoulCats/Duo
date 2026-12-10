@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,7 +20,7 @@ import javax.inject.Singleton
 /**
  * Показ уведомлений в стиле текущего «мира»:
  * - Cozy: стандартный Material-стиль;
- * - Nothing: DecoratedCustomViewStyle с точечной типографикой, красной точкой и коротким вибро.
+ * - Nothing: капс-заголовок с красной точкой, красный акцент и короткое вибро (стандартный стиль — без RemoteViews).
  */
 @Singleton
 class DuoNotifier @Inject constructor(
@@ -55,16 +54,16 @@ class DuoNotifier @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
 
         if (nothingMode) {
-            val compact = RemoteViews(context.packageName, R.layout.notification_nothing_compact).apply {
-                setTextViewText(R.id.nothing_title, title.uppercase())
-                setTextViewText(R.id.nothing_text, text)
-            }
+            // Без кастомных RemoteViews: на части прошивок (в т.ч. Nothing OS) системе не удавалось их
+            // раздуть, и уведомление молча отбрасывалось. Стиль задаём стандартными средствами:
+            // капс + разрядка в заголовке, красная точка, красный акцент, короткое вибро.
             builder
-                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-                .setCustomContentView(compact)
+                .setContentTitle(nothingTitle(title))
+                .setSubText("DUO")
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text).setBigContentTitle(nothingTitle(title)))
                 .setColor(0xFFFF0000.toInt())
                 .setVibrate(longArrayOf(0, 30, 40, 30))
-            haptics.nothingPulse()
+            runCatching { haptics.nothingPulse() }
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         }
@@ -96,6 +95,9 @@ class DuoNotifier @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_LOW)
         runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
     }
+
+    /** «● ЗАГОЛОВОК» — моно-капс в духе Nothing OS. */
+    private fun nothingTitle(title: String): String = "● " + title.uppercase()
 
     fun cancel(id: Int) {
         runCatching { NotificationManagerCompat.from(context).cancel(id) }

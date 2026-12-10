@@ -65,14 +65,14 @@ enum class AnimalTheme(
  * [seed] — исходный цвет, из которого генерируется гармоничная Material 3 схема.
  */
 enum class CozyPalette(val title: String, val seed: Color, val description: String) {
-    WARM_LATTE("Тёплый латте", Color(0xFFC58B5B), "карамель, молоко и корица"),
+    WARM_LATTE("Тёплый латте", Color(0xFFC58B5B), "карамель и корица"),
     SAGE_FOREST("Шалфей и лес", Color(0xFF6B8F71), "спокойная зелень и хвоя"),
     LAVENDER_EVENING("Лавандовый вечер", Color(0xFF8B7BB8), "мягкие сумерки"),
     SEA_BREEZE("Морской бриз", Color(0xFF4A90A4), "прохлада и свежесть"),
     PEACH_SUNSET("Персиковый закат", Color(0xFFE58F6B), "тёплый вечерний свет"),
     CRANBERRY_PLAID("Клюквенный плед", Color(0xFFA64B5C), "уютно, как под пледом"),
     MINT_TEA("Мятный чай", Color(0xFF5FA68A), "бодрость и лёгкость"),
-    NOTHING_RED_MONO("Nothing Red/Mono", Color(0xFFFF0000), "строгое моно с красным акцентом"),
+    NOTHING_RED_MONO("Nothing Red/Mono", Color(0xFFFF0000), "моно и красный акцент"),
     CUSTOM("Свой цвет", Color(0xFF7D5BA6), "любой цвет на ваш вкус"),
 }
 

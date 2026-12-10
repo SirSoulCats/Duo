@@ -102,7 +102,7 @@ fun DuoTheme(
     val style = DuoStyle(
         nothingMode = settings.nothingMode,
         isDark = isDark,
-        amoled = isDark && (settings.amoledBlack || settings.nothingMode),
+        amoled = isDark && settings.amoledBlack && !settings.nothingMode,
         backgroundsEnabled = settings.backgroundsEnabled,
         backgroundAlpha = if (settings.backgroundsEnabled) (if (isDark) baseAlpha * 0.75f else baseAlpha) else 0f,
         seedColor = settings.seedColor,
