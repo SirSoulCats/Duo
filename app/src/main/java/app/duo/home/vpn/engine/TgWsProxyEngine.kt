@@ -41,7 +41,7 @@ import okio.ByteString.Companion.toByteString
  */
 class TgWsProxyEngine(
     private val port: Int = DEFAULT_PORT,
-    private val socketProtector: ((Socket) -> Boolean)? = null,
+    private val socketProtector: ((Socket) -> Unit)? = null,
 ) {
     private var scope: CoroutineScope? = null
     private var server: ServerSocket? = null
@@ -56,7 +56,10 @@ class TgWsProxyEngine(
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
         acceptJob = newScope.launch {
-            val srv = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
+            // SO_REUSEADDR ДО bind: рестарт движка не падает на «Address already in use»
+            val srv = ServerSocket()
+            srv.reuseAddress = true
+            srv.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50)
             server = srv
             running = true
             VpnRuntime.log("TG WS bridge слушает 127.0.0.1:$port")
@@ -364,7 +367,7 @@ class TgWsProxyEngine(
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS) // долгоживущий мост
-            .pingInterval(20, TimeUnit.SECONDS)
+            .pingInterval(25, TimeUnit.SECONDS) // keepalive WS-шлюза (по ТЗ)
             .socketFactory(protectedSocketFactory())
             .build()
     }

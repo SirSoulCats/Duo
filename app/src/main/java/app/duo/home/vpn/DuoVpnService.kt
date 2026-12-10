@@ -84,8 +84,8 @@ class DuoVpnService : VpnService() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
 
-        // Движки проксирования работают во всех режимах
-        val protectSocket: (Socket) -> Boolean = { s -> protect(s) }
+        // Движки проксирования работают во всех режимах; protect() исключает их сокеты из tun0
+        val protectSocket: (Socket) -> Unit = { s -> protect(s) }
         tgEngine = TgWsProxyEngine(socketProtector = protectSocket).also { it.start() }
         dpiEngine = DpiBypassProxyEngine(strategy = strategy, socketProtector = protectSocket).also { it.start() }
 

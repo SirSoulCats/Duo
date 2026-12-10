@@ -168,9 +168,15 @@ class VpnViewModel @Inject constructor(
 
     fun runDiagnostics() {
         if (extra.value.diagnosticsRunning) return
+        if (!VpnRuntime.state.value.enabled) {
+            // Движки не запущены — не ходим в сеть и не красим ничего в красный/зелёный:
+            // UI показывает серый статус «VPN выключен»
+            updateExtra { it.copy(diagnostics = emptyList(), diagnosticsRunning = false) }
+            return
+        }
         viewModelScope.launch {
             updateExtra { it.copy(diagnosticsRunning = true) }
-            val results = VpnProbes.runDiagnostics()
+            val results = VpnPingTester.runAll()
             updateExtra { it.copy(diagnostics = results, diagnosticsRunning = false) }
         }
     }

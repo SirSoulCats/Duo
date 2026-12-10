@@ -93,8 +93,10 @@ fun VpnScreen(
         if (consent == null) viewModel.startVpn() else consentLauncher.launch(consent)
     }
 
-    // Живые замеры при первом открытии экрана
-    LaunchedEffect(Unit) { viewModel.runDiagnostics() }
+    // Честные замеры через движки — при открытии и при включении VPN
+    LaunchedEffect(state.runtime.enabled) {
+        if (state.runtime.enabled) viewModel.runDiagnostics()
+    }
 
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Column(
@@ -219,9 +221,18 @@ fun VpnScreen(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
-                if (state.diagnosticsRunning && state.diagnostics.isEmpty()) {
+                if (!state.runtime.enabled) {
+                    // Движки не запущены — серый статус вместо красных/зелёных замеров
                     Text(
-                        "Меряю отклик до сервисов…",
+                        "VPN выключен",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                } else if (state.diagnosticsRunning && state.diagnostics.isEmpty()) {
+                    Text(
+                        "Меряю отклик через движки…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

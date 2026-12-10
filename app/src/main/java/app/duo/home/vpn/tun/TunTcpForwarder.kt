@@ -365,11 +365,15 @@ class TunTcpForwarder(
     // ------------------------------------------------------------ исходящее соединение
 
     /**
-     * Новое исходящее соединение из tun: цель — [dstIp] (литерал из пакета; домен резолвится
-     * через чистый DoH), сокет защищён (`protect()` до connect) + `tcpNoDelay`, таймаут 5 с.
+     * Новое исходящее соединение из tun. Путь через [DpiBypassProxyEngine.handleTunSocketFlow]:
+     * Telegram → WebSocket-мост, остальные → DoH + защищённый сокет. Если движок недоступен —
+     * прямой connect (`protect()` до connect, `tcpNoDelay`, таймаут 5 с).
      */
-    private suspend fun connectRemote(dstIp: String, dstPort: Int): Socket? =
-        withContext(Dispatchers.IO) {
+    private suspend fun connectRemote(dstIp: String, dstPort: Int): Socket? {
+        dpiEngine()?.let { dpi ->
+            return dpi.handleTunSocketFlow(dstIp, dstPort, firstPayload = ByteArray(0))
+        }
+        return withContext(Dispatchers.IO) {
             val target = if (TunPackets.ipv4ToBytes(dstIp) != null) {
                 dstIp
             } else {
@@ -383,6 +387,7 @@ class TunTcpForwarder(
                 socket
             }.getOrNull()
         }
+    }
 
     companion object {
         private const val MAX_TCP_PAYLOAD = 1200

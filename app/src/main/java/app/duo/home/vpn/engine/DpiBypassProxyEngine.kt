@@ -2,6 +2,7 @@ package app.duo.home.vpn.engine
 
 import android.util.Log
 import app.duo.home.vpn.VpnRuntime
+import app.duo.home.vpn.tun.TunPackets
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -30,7 +31,7 @@ class DpiBypassProxyEngine(
     private val port: Int = DEFAULT_PORT,
     private val tgBridgePort: Int = TgWsProxyEngine.DEFAULT_PORT,
     private val strategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT,
-    private val socketProtector: ((Socket) -> Boolean)? = null,
+    private val socketProtector: ((Socket) -> Unit)? = null,
     private val doh: DohResolver = DohResolver(),
 ) {
     private var scope: CoroutineScope? = null
@@ -46,7 +47,10 @@ class DpiBypassProxyEngine(
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
         acceptJob = newScope.launch {
-            val srv = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
+            // SO_REUSEADDR ДО bind: рестарт не падает на «Address already in use»
+            val srv = ServerSocket()
+            srv.reuseAddress = true
+            srv.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 50)
             server = srv
             running = true
             VpnRuntime.log("DPI bypass слушает 127.0.0.1:$port · ${strategy.title}")
@@ -212,6 +216,61 @@ class DpiBypassProxyEngine(
             }
             output.flush()
         }
+    }
+
+    /**
+     * Исходящее соединение из [app.duo.home.vpn.tun.TunTcpForwarder] (Block 2/3 интеграция):
+     *
+     *  - `dstIp` из подсетей Telegram (`149.154.*`, `91.108.*`, `95.161.*`) → поток заворачивается
+     *    внутрь [TgWsProxyEngine] (локальный SOCKS5 10808 → WebSocket-шлюз);
+     *  - иначе → чистый DoH-резолв (для доменов) + прямой защищённый сокет; если передан
+     *    непустой [firstPayload] с TLS ClientHello — он уходит сразу с разрезом по SNI.
+     *
+     * Возвращает готовый сокет или `null`, если соединение не поднялось.
+     */
+    suspend fun handleTunSocketFlow(dstIp: String, dstPort: Int, firstPayload: ByteArray): Socket? =
+        withContext(Dispatchers.IO) {
+            val isTelegram = TelegramDc.dcForIpv4(dstIp) != null
+            if (isTelegram) {
+                val viaBridge = connectViaTgBridge(ProxyProto.Target(dstIp, dstPort, isDomain = false))
+                if (viaBridge != null) {
+                    if (firstPayload.isNotEmpty()) writeFirstFlightWithBypassBytes(viaBridge, firstPayload)
+                    return@withContext viaBridge
+                }
+                // Мост упал — идём напрямую, чтобы соединение не сдохло впустую
+            }
+
+            val remoteIp = if (TunPackets.ipv4ToBytes(dstIp) != null) {
+                dstIp
+            } else {
+                doh.resolve(dstIp)?.firstOrNull() ?: return@withContext null
+            }
+            val socket = runCatching {
+                val s = Socket()
+                socketProtector?.invoke(s)
+                s.tcpNoDelay = true
+                s.connect(InetSocketAddress(InetAddress.getByName(remoteIp), dstPort), CONNECT_TIMEOUT_MS)
+                s
+            }.getOrNull() ?: return@withContext null
+            if (firstPayload.isNotEmpty()) writeFirstFlightWithBypassBytes(socket, firstPayload)
+            socket
+        }
+
+    /** Отправка готового первого flight (стратегия + фрагменты) в уже подключённый сокет. */
+    private fun writeFirstFlightWithBypassBytes(remote: Socket, flight: ByteArray) {
+        val fragments = if (flight.isNotEmpty() && flight[0] == 0x16.toByte()) {
+            splitTlsClientHelloBySni(flight, strategy)
+        } else {
+            listOf(flight)
+        }
+        runCatching {
+            val out = remote.getOutputStream()
+            for (fragment in fragments) {
+                if (fragment.isEmpty()) continue
+                out.write(fragment)
+                out.flush()
+            }
+        }.onFailure { Log.w(TAG, "first flight: $it") }
     }
 
     private suspend fun connectViaTgBridge(target: ProxyProto.Target): Socket? =
