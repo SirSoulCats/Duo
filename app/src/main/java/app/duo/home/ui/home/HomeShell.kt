@@ -173,7 +173,7 @@ fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
         else -> "✨"
     }
     val (title, hint) = when (tab) {
-        HomeTab.FINANCE -> "Финансы" to "Общие расходы, чеки по QR, ЖКХ и баланс «кто кому должен» — Фаза 5."
+        HomeTab.FINANCE -> "Финансы" to "Общие расходы, чеки по QR, регулярные платежи и счётчики — Фаза 5."
         else -> tab.title to "Скоро."
     }
     DuoScreenContainer(kind = tab.background) {
