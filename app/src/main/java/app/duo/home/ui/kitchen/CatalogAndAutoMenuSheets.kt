@@ -1,6 +1,20 @@
 package app.duo.home.ui.kitchen
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import app.duo.home.data.model.RecipeTags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,16 +68,36 @@ import java.util.Locale
 
 // ---------------------------------------------------------------- Каталог рецептов
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
 fun RecipeCatalogSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var sectionIndex by rememberSaveable { mutableStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var cuisine by rememberSaveable { mutableStateOf<String?>(null) }
     val sections = RecipeCatalog.sections
     val section = sections.getOrNull(sectionIndex) ?: sections.first()
     val added = s.catalogAdded
-    val newInSection = section.recipes.filter { it.id !in added }
+    // Поиск по всему каталогу (название + теги + ингредиенты) и фильтр по кухне — в фоне, с debounce 150 мс.
+    var found by remember { mutableStateOf<List<RecipeCatalog.CatalogRecipe>?>(null) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { query.trim().lowercase() to cuisine }
+            .debounce(150L)
+            .distinctUntilChanged()
+            .collect { (q, c) ->
+                found = if (q.isBlank() && c == null) null else withContext(Dispatchers.Default) {
+                    RecipeCatalog.all.filter { cr ->
+                        val r = cr.recipe
+                        (c == null || RecipeTags.cuisineOf(r.tags) == c) &&
+                            (q.isBlank() || r.title.lowercase().contains(q) || r.tags.any { it.lowercase().contains(q) } || r.ingredients.any { it.name.lowercase().contains(q) })
+                    }
+                }
+            }
+    }
+    val searching = found != null
+    val shownRecipes = found ?: section.recipes
+    val newInSection = shownRecipes.filter { it.id !in added }
 
     ModalBottomSheet(onDismissRequest = viewModel::closeCatalog, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp).navigationBarsPadding()) {
@@ -78,28 +112,54 @@ fun RecipeCatalogSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                 TextButton(onClick = viewModel::closeCatalog) { Text("Закрыть") }
             }
             Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(60) },
+                placeholder = { Text("Поиск: название, тег, ингредиент") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                sections.forEachIndexed { i, sec ->
-                    val left = sec.recipes.count { it.id !in added }
-                    FilterChip(
-                        selected = i == sectionIndex,
-                        onClick = { sectionIndex = i },
-                        label = { Text("${sec.emoji} ${sec.title}" + if (left == 0) " ✓" else "") },
-                    )
+                Text("🌍", modifier = Modifier.padding(top = 10.dp))
+                RecipeTags.CUISINE_FILTERS.map { it.first }.forEach { c ->
+                    FilterChip(selected = cuisine == c, onClick = { cuisine = if (cuisine == c) null else c }, label = { Text(c) })
+                }
+            }
+            if (!searching) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    sections.forEachIndexed { i, sec ->
+                        val left = sec.recipes.count { it.id !in added }
+                        FilterChip(
+                            selected = i == sectionIndex,
+                            onClick = { sectionIndex = i },
+                            label = { Text("${sec.emoji} ${sec.title}" + if (left == 0) " ✓" else "") },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${section.emoji} ${section.title} · ${section.recipes.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(
+                    if (searching) "🔍 Нашли ${shownRecipes.size}" else "${section.emoji} ${section.title} · ${section.recipes.size}",
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                )
                 if (newInSection.isNotEmpty()) {
                     val allPicked = newInSection.all { it.id in selected }
                     TextButton(onClick = { selected = if (allPicked) selected - newInSection.map { it.id }.toSet() else selected + newInSection.map { it.id } }) {
-                        Text(if (allPicked) "Снять выбор" else "Выбрать раздел")
+                        Text(if (allPicked) "Снять выбор" else if (searching) "Выбрать найденное" else "Выбрать раздел")
                     }
                 }
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(section.recipes, key = { it.id }) { c ->
+                if (searching && shownRecipes.isEmpty()) {
+                    item(key = "none", contentType = "empty") { Text("Ничего не нашлось — попробуйте другое слово или снимите фильтр кухни.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp)) }
+                }
+                items(shownRecipes, key = { it.id }, contentType = { "catalog" }) { c ->
                     val r = c.recipe
                     val isAdded = c.id in added
                     val checked = c.id in selected
@@ -119,7 +179,11 @@ fun RecipeCatalogSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                                 add("${r.ingredients.size} ингр.")
                             }
                             Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            Text(r.tags.take(4).joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val cuisineTag = RecipeTags.cuisineOf(r.tags)
+                            Text(
+                                (listOfNotNull(cuisineTag?.let { "🌍 $it" }) + r.tags.filter { it != cuisineTag }.take(3).map { "#$it" }).joinToString("  "),
+                                style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         if (isAdded) {
                             Text("✓ есть", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -87,7 +87,7 @@ fun TaskTemplatesSheet(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(templates, key = { it.id }) { t ->
+                    items(templates, key = { it.id }, contentType = { "template" }) { t ->
                         val author = when (t.createdByUid) {
                             me?.uid -> me
                             partner?.uid -> partner

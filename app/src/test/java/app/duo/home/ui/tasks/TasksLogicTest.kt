@@ -183,4 +183,36 @@ class TasksLogicTest {
         assertEquals(TaskTags.BASE.size, TaskTags.BASE.distinct().size)
         assertTrue(TaskTags.BASE.all { it == it.lowercase() && it.isNotBlank() && ' ' !in it })
     }
+
+    // ---------- 0.8.1: календарь ----------
+
+    @Test
+    fun `month grid starts on monday and covers whole month`() {
+        val grid = TasksViewModel.monthGrid(LocalDate.of(2026, 12, 1)) // 1 декабря 2026 — вторник
+        assertEquals(0, grid.size % 7)
+        assertNull(grid[0])
+        assertEquals(LocalDate.of(2026, 12, 1), grid[1])
+        assertEquals(31, grid.count { it != null })
+        assertEquals(LocalDate.of(2026, 12, 31), grid.last { it != null })
+        val feb = TasksViewModel.monthGrid(LocalDate.of(2027, 2, 15)) // 1 февраля 2027 — понедельник
+        assertEquals(LocalDate.of(2027, 2, 1), feb[0])
+        assertEquals(28, feb.size)
+    }
+
+    @Test
+    fun `tasks by day and day list sort open first`() {
+        val all = listOf(
+            Task(id = "a", title = "A", dueDate = millis(today), priority = 1),
+            Task(id = "b", title = "B", dueDate = millis(today), priority = 3),
+            Task(id = "c", title = "C", dueDate = millis(today), done = true, priority = 3),
+            Task(id = "d", title = "D", dueDate = millis(today.plusDays(1))),
+            Task(id = "e", title = "E", dueDate = millis(today.plusMonths(1))),
+            Task(id = "f", title = "F", dueDate = null),
+        )
+        val byDay = TasksViewModel.byDay(all, today.withDayOfMonth(1))
+        assertEquals(setOf(today, today.plusDays(1)), byDay.keys)
+        assertEquals(3, byDay[today]?.size)
+        assertEquals(listOf("b", "a", "c"), TasksViewModel.tasksOn(all, today).map { it.id })
+        assertTrue(TasksViewModel.tasksOn(all, today.plusDays(5)).isEmpty())
+    }
 }

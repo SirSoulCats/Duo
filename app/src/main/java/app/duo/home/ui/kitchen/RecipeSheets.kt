@@ -338,7 +338,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                 DuoLabel("Ингредиенты · ${ingredients.size}")
                 Spacer(Modifier.height(4.dp))
             }
-            items(ingredients.size) { i ->
+            items(ingredients.size, key = { "ing_$it" }, contentType = { "ingredient" }) { i ->
                 val ing = ingredients[i]
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(ing.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -358,7 +358,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                 DuoLabel("Шаги · ${steps.size}")
                 Spacer(Modifier.height(4.dp))
             }
-            items(steps.size) { i ->
+            items(steps.size, key = { "step_$it" }, contentType = { "step" }) { i ->
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text("${i + 1}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DuoTheme.style.accent, modifier = Modifier.width(24.dp))
                     Text(steps[i], style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -484,7 +484,7 @@ fun MenuPickSheet(date: LocalDate, meal: MealType, s: RecipesUiState, viewModel:
                 Text("Рецептов пока нет — напишите блюдо текстом или добавьте рецепты во вкладке «Рецепты».", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
             }
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(list, key = { it.id }) { r ->
+                items(list, key = { it.id }, contentType = { "recipe" }) { r ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().clickable { viewModel.setMenu(date, meal, r) }.padding(vertical = 6.dp),

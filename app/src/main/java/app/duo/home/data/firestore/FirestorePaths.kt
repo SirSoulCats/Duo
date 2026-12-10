@@ -27,6 +27,7 @@ object FirestorePaths {
     const val MAINTENANCE = "maintenance"
     const val IMPORTANT_DATES = "importantDates"
     const val LINKS = "links"
+    const val DOCUMENTS = "documents"
 
     // Поля, по которым строятся запросы
     const val FIELD_MEMBER_COUNT = "memberCount"

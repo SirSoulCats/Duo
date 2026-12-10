@@ -160,7 +160,7 @@ class DevViewModel @Inject constructor(
                 it.copy(
                     message = when {
                         created == 0 && failed == 0 -> "Всё уже на месте — ${DevFakePartner.NAME} ничего не добавила."
-                        failed == 0 -> "${DevFakePartner.NAME} добавила записей: $created — смотрите «Кухня» и «Дом»."
+                        failed == 0 -> "${DevFakePartner.NAME} добавила записей: $created — смотрите «Дом»."
                         else -> "Добавлено $created, не удалось $failed (нет сети или прав)."
                     },
                 )
@@ -205,8 +205,8 @@ class DevViewModel @Inject constructor(
         val DEMO_SHOPPING: List<Pair<String, String>> = listOf("Молоко" to "Молочное и яйца", "Хлеб" to "Хлеб и выпечка", "Помидоры" to "Овощи и фрукты", "Губки для посуды" to "Бытовая химия")
         val DEMO_STOCK: List<Pair<app.duo.home.data.model.StockKind, List<app.duo.home.data.model.PantryItem>>> = listOf(
             app.duo.home.data.model.StockKind.FOOD to listOf(pantry("Гречка", "Бакалея", 180, 1.0, "кг"), pantry("Йогурт", "Молочное и яйца", 3, 4.0, "шт"), pantry("Сыр", "Колбасы и сыры", 10, 300.0, "г")),
-            app.duo.home.data.model.StockKind.HOUSEHOLD to listOf(pantry("Стиральный порошок", "Бытовая химия", null, 1.0, "уп"), pantry("Мешки для мусора", "Для дома", null, 2.0, "уп")),
-            app.duo.home.data.model.StockKind.MEDS to listOf(pantry("Парацетамол", "Аптека", 400, 1.0, "уп", purpose = "от температуры"), pantry("Пластырь", "Аптека", 700, 1.0, "уп", purpose = "порезы")),
+            app.duo.home.data.model.StockKind.CHEMISTRY to listOf(pantry("Стиральный порошок", "Бытовая химия", null, 1.0, "уп"), pantry("Мешки для мусора", "Для дома", null, 2.0, "уп")),
+            app.duo.home.data.model.StockKind.MEDICINE to listOf(pantry("Парацетамол", "Аптека", 400, 1.0, "уп", purpose = "от температуры"), pantry("Пластырь", "Аптека", 700, 1.0, "уп", purpose = "порезы")),
         )
         val DEMO_WIKI: List<app.duo.home.data.model.WikiArticle> = listOf(
             app.duo.home.data.model.WikiArticle(title = "Размеры Алисы", category = "Размеры", content = "Одежда: S (42–44)\nОбувь: 37\nКольцо: 16,5\nЛюбимые цвета: бордовый, мятный"),

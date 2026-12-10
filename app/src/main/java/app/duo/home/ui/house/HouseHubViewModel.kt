@@ -1,0 +1,231 @@
+package app.duo.home.ui.house
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.util.Dates
+import app.duo.home.data.model.FamilyDocument
+import app.duo.home.data.model.ImportantDate
+import app.duo.home.data.model.MaintenanceItem
+import app.duo.home.data.model.MealType
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.MenuPlanEntry
+import app.duo.home.data.model.PantryItem
+import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.Promocode
+import app.duo.home.data.model.Recipe
+import app.duo.home.data.model.ShoppingCatalog
+import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockKind
+import app.duo.home.data.model.WikiArticle
+import app.duo.home.domain.repository.DashboardRepository
+import app.duo.home.domain.repository.DocumentsRepository
+import app.duo.home.domain.repository.HouseRepository
+import app.duo.home.domain.repository.RecipeRepository
+import app.duo.home.domain.repository.ShoppingRepository
+import app.duo.home.domain.repository.UserRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+/** Плитки хаба «Дом» (0.8.1): 12 разделов, каждый — отдельный экран с шапкой «← Дом» и чипами переходов. */
+enum class HouseSection(val id: String, val emoji: String, val title: String) {
+    SHOPPING("shopping", "🛒", "Закупки"),
+    FOOD("food", "🍎", "Продукты дома"),
+    RECIPES("recipes", "📖", "Книга рецептов"),
+    MENU("menu", "📅", "Меню на неделю"),
+    CHEMISTRY("chemistry", "🧼", "Бытовая химия"),
+    MEDICINE("medicine", "💊", "Аптечка"),
+    DOCUMENTS("documents", "📄", "Документы"),
+    WIKI("wiki", "🏡", "Семейная Вики"),
+    MAINTENANCE("maintenance", "🔧", "ТО дома"),
+    PETS("pets", "🐾", "Питомцы"),
+    DATES("dates", "🎉", "Радар дат"),
+    PARCELS("parcels", "📦", "Посылки и Промо");
+
+    companion object {
+        fun of(id: String?): HouseSection? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** Живые бейджи плиток. */
+data class HouseHubState(
+    val loading: Boolean = true,
+    val me: Member? = null,
+    val shoppingOpen: Int = 0,
+    val foodCount: Int = 0,
+    val foodSoon: Int = 0,
+    val recipesCount: Int = 0,
+    /** Сегодняшнее блюдо (ужин → обед → завтрак) или null. */
+    val todayDish: String? = null,
+    val chemistryCount: Int = 0,
+    val medsCount: Int = 0,
+    val medsSoon: Int = 0,
+    val docsCount: Int = 0,
+    val docsExpiring: Int = 0,
+    val wikiCount: Int = 0,
+    val maintenanceCount: Int = 0,
+    val maintenanceOverdue: Int = 0,
+    val petsArticles: List<WikiArticle> = emptyList(),
+    val petSupplies: List<PantryItem> = emptyList(),
+    /** Ближайшая дата: название и через сколько дней. */
+    val nearestDate: Pair<String, Long>? = null,
+    val parcels: List<Parcel> = emptyList(),
+    val promocodes: List<Promocode> = emptyList(),
+    val message: String? = null,
+) {
+    val parcelsActive: Int get() = parcels.count { it.status != "забрано" }
+    val promoActive: Int get() = promocodes.count { !it.used }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class HouseHubViewModel @Inject constructor(
+    private val userRepository: UserRepository,
+    private val shopping: ShoppingRepository,
+    private val recipes: RecipeRepository,
+    private val house: HouseRepository,
+    private val documents: DocumentsRepository,
+    private val dashboard: DashboardRepository,
+    private val haptics: DuoHaptics,
+) : ViewModel() {
+
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private fun <T> perFamily(empty: T, block: (String) -> Flow<T>) =
+        me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
+
+    private val items = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
+    private val food = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.FOOD) }
+    private val chemistry = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.CHEMISTRY) }
+    private val meds = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.MEDICINE) }
+    private val recipeList = perFamily(emptyList<Recipe>()) { recipes.observeRecipes(it) }
+    private val todayMenu = perFamily(emptyList<MenuPlanEntry>()) { val t = Dates.toIso(LocalDate.now()); recipes.observeMenu(it, t, t) }
+    private val wiki = perFamily(emptyList<WikiArticle>()) { house.observeWiki(it) }
+    private val maintenance = perFamily(emptyList<MaintenanceItem>()) { house.observeMaintenance(it) }
+    private val dates = perFamily(emptyList<ImportantDate>()) { house.observeDates(it) }
+    private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
+    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
+    private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
+    private val ui = MutableStateFlow(HouseHubState())
+
+    private val kitchen = combine(items, food, chemistry, meds) { i, f, c, m -> KitchenCounts(i, f, c, m) }
+    private val cooking = combine(recipeList, todayMenu) { r, menu -> r to menu }
+    private val houseFlows = combine(wiki, maintenance, dates, docs) { w, mt, d, dc -> HouseCounts(w, mt, d, dc) }
+    private val extras = combine(parcels, promocodes) { p, pr -> p to pr }
+
+    val state: StateFlow<HouseHubState> = combine(me, kitchen, cooking, houseFlows, extras, ui) { arr ->
+        @Suppress("UNCHECKED_CAST")
+        val m = arr[0] as Member?
+        val k = arr[1] as KitchenCounts
+        val (recipeAll, menu) = arr[2] as Pair<List<Recipe>, List<MenuPlanEntry>>
+        val h = arr[3] as HouseCounts
+        val (p, pr) = arr[4] as Pair<List<Parcel>, List<Promocode>>
+        val u = arr[5] as HouseHubState
+        val today = LocalDate.now()
+        u.copy(
+            loading = m == null,
+            me = m,
+            shoppingOpen = k.items.count { !it.checked },
+            foodCount = k.food.size,
+            foodSoon = k.food.count { soon(it, today, 3) },
+            recipesCount = recipeAll.size,
+            todayDish = todayDish(menu, recipeAll),
+            chemistryCount = k.chemistry.size,
+            medsCount = k.meds.size,
+            medsSoon = k.meds.count { soon(it, today, 30) },
+            docsCount = h.docs.size,
+            docsExpiring = h.docs.count { d -> d.expiresOn?.let { !it.isAfter(today.plusDays(60)) } == true },
+            wikiCount = h.wiki.size,
+            maintenanceCount = h.maintenance.size,
+            maintenanceOverdue = HouseViewModel.maintenanceRows(h.maintenance, today).count { it.overdue || it.dueSoon },
+            petsArticles = h.wiki.filter { it.category == WikiCategories.PETS }.sortedByDescending { it.updatedAt },
+            petSupplies = k.chemistry.filter { it.category == PETS_DEPARTMENT || PET_WORDS.any { w -> it.name.lowercase().contains(w) } }.sortedBy { it.name.lowercase() },
+            nearestDate = HouseViewModel.dateRows(h.dates, today).firstOrNull { it.daysLeft != null && it.daysLeft >= 0 }?.let { it.date.title to it.daysLeft!! },
+            parcels = p.sortedByDescending { it.createdAt },
+            promocodes = pr.sortedWith(compareBy<Promocode> { it.used }.thenBy { it.expiresAt ?: Long.MAX_VALUE }),
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseHubState())
+
+    fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    // ---- Питомцы ----
+
+    /** Быстрое «корм / наполнитель / лакомства» → в Закупки. */
+    fun addPetSupply(name: String) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            shopping.add(m.familyId, ShoppingItem(name = name, category = ShoppingCatalog.guessDepartment(name).ifBlank { PETS_DEPARTMENT }, addedByUid = m.uid)).fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(message = "«$name» — в Закупках") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Запас питомца закончился → в Закупки и убрать из «Бытовой химии». */
+    fun petSupplyOut(item: PantryItem) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            shopping.stockToShopping(m.familyId, item, StockKind.CHEMISTRY, m.uid, removeFromStock = true).fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(message = "«${item.name}» — в Закупках") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    // ---- Промокоды ----
+
+    fun setPromoUsed(promo: Promocode, used: Boolean) {
+        val m = me.value ?: return
+        viewModelScope.launch { dashboard.setPromocodeUsed(m.familyId, promo.id, used).onSuccess { haptics.tap() } }
+    }
+
+    fun savePromo(shop: String, code: String, discount: String, expires: LocalDate?) {
+        val m = me.value ?: return
+        val clean = code.trim().uppercase()
+        if (clean.isBlank()) return
+        val promo = Promocode(
+            id = Promocode.hashId(shop.trim(), clean),
+            shop = shop.trim().ifBlank { "Магазин" },
+            code = clean,
+            discount = discount.trim(),
+            expiresAt = expires?.let { app.duo.home.ui.kitchen.KitchenViewModel.dayMillis(it) },
+            createdAt = Dates.now(),
+        )
+        viewModelScope.launch {
+            dashboard.savePromocode(m.familyId, promo).fold(
+                onSuccess = { haptics.success(); ui.update { it.copy(message = "Промокод сохранён") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    private class KitchenCounts(val items: List<ShoppingItem>, val food: List<PantryItem>, val chemistry: List<PantryItem>, val meds: List<PantryItem>)
+    private class HouseCounts(val wiki: List<WikiArticle>, val maintenance: List<MaintenanceItem>, val dates: List<ImportantDate>, val docs: List<FamilyDocument>)
+
+    companion object {
+        const val PETS_DEPARTMENT = "Для питомцев"
+        private val PET_WORDS = listOf("корм", "наполнител", "лакомств", "для кота", "для кошк", "для собак", "когтеточ")
+        val PET_QUICK: List<String> = listOf("Корм для кота", "Корм для собаки", "Наполнитель для лотка", "Лакомства для питомца", "Пакеты для выгула", "Витамины для питомца")
+
+        fun soon(p: PantryItem, today: LocalDate, days: Long): Boolean = p.expiresOn?.let { !it.isAfter(today.plusDays(days)) } == true
+
+        /** Что сегодня готовим: ужин → обед → завтрак (разогрев остатков тоже считается). */
+        fun todayDish(menu: List<MenuPlanEntry>, recipes: List<Recipe>): String? =
+            listOf(MealType.DINNER, MealType.LUNCH, MealType.BREAKFAST).firstNotNullOfOrNull { meal ->
+                menu.firstOrNull { it.mealType == meal.id }?.let { e -> "${meal.emoji} " + e.title.ifBlank { recipes.firstOrNull { it.id == e.recipeId }?.title ?: "блюдо" } }
+            }
+    }
+}

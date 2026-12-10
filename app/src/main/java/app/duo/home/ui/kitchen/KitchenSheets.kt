@@ -1,6 +1,17 @@
 package app.duo.home.ui.kitchen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -177,7 +189,7 @@ fun PantryItemSheet(
                 when {
                     !isNew -> "Позиция"
                     kind == StockKind.FOOD -> "В продукты"
-                    kind == StockKind.HOUSEHOLD -> "В бытовую химию"
+                    kind == StockKind.CHEMISTRY -> "В бытовую химию"
                     else -> "В аптечку"
                 },
                 style = MaterialTheme.typography.titleLarge,
@@ -191,8 +203,8 @@ fun PantryItemSheet(
                     Text(
                         when (kind) {
                             StockKind.FOOD -> "Сметана, курица, сыр…"
-                            StockKind.HOUSEHOLD -> "Порошок, губки, мешки для мусора…"
-                            StockKind.MEDS -> "Нурофен, пластырь, активированный уголь…"
+                            StockKind.CHEMISTRY -> "Порошок, губки, мешки для мусора…"
+                            StockKind.MEDICINE -> "Нурофен, пластырь, активированный уголь…"
                         },
                     )
                 },
@@ -206,7 +218,7 @@ fun PantryItemSheet(
                     nameHints.forEach { h -> SuggestionChip(onClick = { name = h }, label = { Text(h, maxLines = 1) }) }
                 }
             }
-            if (kind == StockKind.MEDS) {
+            if (kind == StockKind.MEDICINE) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = purpose,
@@ -241,7 +253,7 @@ fun PantryItemSheet(
             Spacer(Modifier.height(12.dp))
             DuoLabel("Срок годности")
             Spacer(Modifier.height(4.dp))
-            val quick = if (kind == StockKind.MEDS) listOf(90 to "+3 месяца", 180 to "+полгода", 365 to "+год", 730 to "+2 года", 1095 to "+3 года")
+            val quick = if (kind == StockKind.MEDICINE) listOf(90 to "+3 месяца", 180 to "+полгода", 365 to "+год", 730 to "+2 года", 1095 to "+3 года")
             else listOf(1 to "Завтра", 3 to "+3 дня", 7 to "+неделя", 14 to "+2 недели", 30 to "+месяц", 90 to "+3 месяца")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = expIso == null, onClick = { expIso = null }, label = { Text("Без срока") })
@@ -275,8 +287,8 @@ fun PantryItemSheet(
                     Text(
                         when (kind) {
                             StockKind.FOOD -> "Открыто 5 декабря, для борща…"
-                            StockKind.HOUSEHOLD -> "Под раковиной, осталось полпачки…"
-                            StockKind.MEDS -> "Дозировка 200 мг, по 1 таблетке после еды…"
+                            StockKind.CHEMISTRY -> "Под раковиной, осталось полпачки…"
+                            StockKind.MEDICINE -> "Дозировка 200 мг, по 1 таблетке после еды…"
                         },
                     )
                 },
@@ -296,7 +308,7 @@ fun PantryItemSheet(
                 Spacer(Modifier.height(8.dp))
             }
             DuoPrimaryButton(
-                text = if (isNew) (if (kind == StockKind.MEDS) "В аптечку" else "Положить") else "Сохранить",
+                text = if (isNew) (if (kind == StockKind.MEDICINE) "В аптечку" else "Положить") else "Сохранить",
                 enabled = name.isNotBlank(),
                 onClick = {
                     onSave(
@@ -329,29 +341,43 @@ fun PantryItemSheet(
 private val MED_PURPOSES = listOf("От головы", "От температуры", "При простуде", "От кашля", "От горла", "От насморка", "От аллергии", "От живота", "От давления", "Первая помощь", "Витамины")
 
 /**
- * Каталог товаров по отделам: мгновенный поиск по всем ~5000 позициям (уже с первой буквы), чипы отделов,
- * список товаров с иконками. Тап по товару добавляет его в список (повторный тап — прибавляет количество),
- * галочка показывает, что товар уже в списке.
+ * Каталог товаров (~5000 позиций, 20 отделов). Для товара, которого нет в списке, — `[+]`;
+ * для уже добавленного — живой степпер `[−] 400 г [+]`, привязанный к shoppingItems: минус до нуля удаляет,
+ * тап по числу — диалог ручного количества («400 г», «1,5 кг»). Поиск считается в фоне с debounce 150 мс.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
-fun CatalogSheet(inList: Set<String>, onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+fun CatalogSheet(
+    openByNorm: Map<String, ShoppingItem>,
+    onDismiss: () -> Unit,
+    onAdd: (String) -> Unit,
+    onInc: (ShoppingItem) -> Unit,
+    onDec: (ShoppingItem) -> Unit,
+    onSetQty: (ShoppingItem, String) -> Boolean,
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
     var department by rememberSaveable { mutableStateOf(ShoppingCatalog.departments.first().name) }
-    var justAdded by remember { mutableStateOf(mapOf<String, Int>()) }
+    var qtyFor by remember { mutableStateOf<ShoppingItem?>(null) }
     val searching = query.trim().isNotEmpty()
-    // Поиск синхронный и дешёвый (индекс в памяти), поэтому результаты обновляются на каждую букву без задержки.
-    val results = remember(query) { if (searching) ShoppingCatalog.searchIndexed(query, 120) else emptyList() }
+    // Поиск по индексу ~5000 товаров — вне главного потока и не чаще раза в 150 мс.
+    var results by remember { mutableStateOf<List<ShoppingCatalog.Indexed>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { query.trim() }
+            .debounce(150L)
+            .distinctUntilChanged()
+            .collect { q -> results = if (q.isEmpty()) emptyList() else withContext(Dispatchers.Default) { ShoppingCatalog.searchIndexed(q, 120) } }
+    }
     val browse = remember(department) { ShoppingCatalog.products(department).map { ShoppingCatalog.Indexed(it, department, ShoppingCatalog.norm(it), emptyList()) } }
     val shown = if (searching) results else browse
+    val inListCount = openByNorm.size
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Каталог", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 Text(
-                    "${ShoppingCatalog.allProducts.size} товаров",
+                    "${ShoppingCatalog.allProducts.size} товаров" + if (inListCount > 0) " · в списке $inListCount" else "",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -385,49 +411,107 @@ fun CatalogSheet(inList: Set<String>, onDismiss: () -> Unit, onAdd: (String) -> 
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 if (searching && query.trim().length >= 2) {
-                    item(key = "custom") {
+                    item(key = "custom", contentType = "custom") {
                         val custom = query.trim().replaceFirstChar { it.uppercase() }
                         val exact = results.any { it.name.equals(custom, true) }
                         if (!exact) {
                             CatalogRow(
                                 emoji = "➕", name = "Добавить «$custom»",
                                 hint = "Отдел: ${ShoppingCatalog.guessDepartment(custom)}",
-                                added = custom.lowercase() in inList, count = justAdded[custom.lowercase()] ?: 0,
-                                onClick = { justAdded = justAdded + (custom.lowercase() to (justAdded[custom.lowercase()] ?: 0) + 1); onAdd(custom) },
+                                inList = openByNorm[ShoppingCatalog.norm(custom)],
+                                onAdd = { onAdd(custom) }, onInc = onInc, onDec = onDec, onQty = { qtyFor = it },
                             )
                         }
                     }
                 }
-                items(shown, key = { it.department + "|" + it.norm }) { p ->
+                items(shown, key = { it.department + "|" + it.norm }, contentType = { "product" }) { p ->
                     CatalogRow(
                         emoji = ShoppingCatalog.emojiFor(p.name, p.department),
                         name = p.name,
                         hint = if (searching) "${ShoppingCatalog.department(p.department).emoji} ${p.department}" else null,
-                        added = p.norm in inList, count = justAdded[p.norm] ?: 0,
-                        onClick = { justAdded = justAdded + (p.norm to (justAdded[p.norm] ?: 0) + 1); onAdd(p.name) },
+                        inList = openByNorm[p.norm],
+                        onAdd = { onAdd(p.name) }, onInc = onInc, onDec = onDec, onQty = { qtyFor = it },
                     )
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                item(contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
+
+    qtyFor?.let { item ->
+        var text by remember(item.id) { mutableStateOf(app.duo.home.data.model.formatQuantity(item.quantity, item.unit)) }
+        var error by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { qtyFor = null },
+            title = { Text(item.name) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it.take(16); error = false },
+                        label = { Text("Количество") },
+                        placeholder = { Text("400 г · 2 · 1,5 кг") },
+                        isError = error,
+                        supportingText = { Text(if (error) "Не поняли: напишите число и единицу, например «400 г»" else "Единицы: шт, кг, г, л, мл, уп, пач, бут, банка, пучок") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("1 шт", "2 шт", "200 г", "400 г", "500 г", "1 кг", "1 л", "1 уп").forEach { preset ->
+                            SuggestionChip(onClick = { text = preset; error = false }, label = { Text(preset) })
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { if (onSetQty(item, text)) qtyFor = null else error = true }) { Text("Готово") } },
+            dismissButton = { TextButton(onClick = { qtyFor = null }) { Text("Отмена") } },
+        )
+    }
 }
 
+/** Строка каталога: `[+]`, если товара нет в списке, иначе степпер `[−] qty [+]` (тап по числу — ручной ввод). */
 @Composable
-private fun CatalogRow(emoji: String, name: String, hint: String?, added: Boolean, count: Int, onClick: () -> Unit) {
+private fun CatalogRow(
+    emoji: String,
+    name: String,
+    hint: String?,
+    inList: ShoppingItem?,
+    onAdd: () -> Unit,
+    onInc: (ShoppingItem) -> Unit,
+    onDec: (ShoppingItem) -> Unit,
+    onQty: (ShoppingItem) -> Unit,
+) {
+    val accent = DuoTheme.style.accent
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable { if (inList == null) onAdd() else onInc(inList) }.padding(vertical = 6.dp, horizontal = 4.dp),
     ) {
         Text(emoji, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(32.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (inList != null) accent else MaterialTheme.colorScheme.onSurface)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        when {
-            count > 1 -> Text("+$count", style = MaterialTheme.typography.labelLarge, color = DuoTheme.style.accent)
-            added || count == 1 -> Icon(Icons.Filled.Check, contentDescription = "В списке", tint = DuoTheme.style.accent, modifier = Modifier.size(20.dp))
-            else -> Icon(Icons.Filled.Add, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        if (inList == null) {
+            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+            ) {
+                IconButton(onClick = { onDec(inList) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Меньше", tint = accent, modifier = Modifier.size(18.dp)) }
+                Text(
+                    inList.quantityLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accent,
+                    maxLines = 1,
+                    modifier = Modifier.clickable { onQty(inList) }.padding(horizontal = 4.dp),
+                )
+                IconButton(onClick = { onInc(inList) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Add, contentDescription = "Больше", tint = accent, modifier = Modifier.size(18.dp)) }
+            }
         }
     }
 }

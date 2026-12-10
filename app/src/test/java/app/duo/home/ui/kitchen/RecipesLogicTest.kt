@@ -202,7 +202,9 @@ class RecipesLogicTest {
         }
         assertEquals(RecipeCatalog.all.size, RecipeCatalog.all.map { it.id }.distinct().size)
         assertEquals(RecipeCatalog.all.size, RecipeCatalog.all.map { it.recipe.title.lowercase() }.distinct().size)
-        assertTrue(RecipeCatalog.all.size >= 190)
+        assertTrue(RecipeCatalog.all.size >= 280)
+        // 0.8.1: фильтр по кухням мира покрывает хотя бы 8 кухонь
+        assertTrue(RecipeCatalog.all.mapNotNull { RecipeTags.cuisineOf(it.recipe.tags) }.distinct().size >= 8)
         // Картинки лежат в assets и указаны через file:///android_asset
         val withPhoto = RecipeCatalog.all.filter { it.hasPhoto }
         assertTrue(withPhoto.isNotEmpty())

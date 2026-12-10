@@ -23,7 +23,14 @@ import app.duo.home.domain.repository.UserRepository
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.notifications.DuoNotifier
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import app.duo.home.data.model.RecipeTags
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +56,8 @@ sealed interface RecipeFilter {
     /** «Из холодильника»: сортировка по доле ингредиентов, которые уже есть. */
     data object FromPantry : RecipeFilter
     data class Tag(val tag: String) : RecipeFilter
+    /** Кухня мира из RecipeTags.CUISINE_FILTERS. */
+    data class Cuisine(val name: String) : RecipeFilter
 }
 
 /** Рецепт с подсчётом того, что уже есть дома. */
@@ -83,6 +92,12 @@ data class RecipesUiState(
     val filter: RecipeFilter = RecipeFilter.All,
     val cards: List<RecipeCard> = emptyList(),
     val availableTags: List<String> = emptyList(),
+    /** Кухни мира, которые есть в книге (в порядке RecipeTags.CUISINE_FILTERS). */
+    val availableCuisines: List<String> = emptyList(),
+    /** «🎲 Удиви меня»: случайный рецепт в модалке. */
+    val surprise: Recipe? = null,
+    /** «🗑 Очистить меню»: выбор «день / вся неделя». */
+    val confirmClearMenu: Boolean = false,
     // --- карточка рецепта ---
     val open: Recipe? = null,
     val openPortions: Int = 2,
@@ -113,7 +128,7 @@ data class RecipesUiState(
     val isCurrentWeek: Boolean get() = weekStart == LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class RecipesViewModel @Inject constructor(
     private val userRepository: UserRepository,
@@ -137,13 +152,27 @@ class RecipesViewModel @Inject constructor(
         if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else recipes.observeMenu(m!!.familyId, Dates.toIso(ws), Dates.toIso(ws.plusDays(6)))
     }
 
-    val state: StateFlow<RecipesUiState> = combine(
-        combine(me, all) { m, list -> m to list },
-        pantry, shoppingItems, menu, ui,
-    ) { (m, list), pan, shop, menuEntries, u ->
+    /**
+     * Поиск и фильтр по книге (300+ рецептов: название + теги + ингредиенты) — в фоне на Dispatchers.Default
+     * и с debounce 150 мс по строке запроса, чтобы ввод не тормозил главный поток.
+     */
+    private val cardsFlow: Flow<List<RecipeCard>> = combine(
+        all,
+        ui.map { it.query }.distinctUntilChanged().debounce(150L),
+        ui.map { it.filter }.distinctUntilChanged(),
+        pantry,
+    ) { list, query, filter, pan ->
         val today = LocalDate.now()
         val soon = pan.filter { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(3)) } == true }
-        val cards = cards(list, u.query, u.filter, pan, soon)
+        cards(list, query, filter, pan, soon)
+    }.flowOn(Dispatchers.Default)
+
+    val state: StateFlow<RecipesUiState> = combine(
+        combine(me, all) { m, list -> m to list },
+        combine(pantry, cardsFlow) { pan, cards -> pan to cards },
+        shoppingItems, menu, ui,
+    ) { (m, list), (pan, cards), shop, menuEntries, u ->
+        val today = LocalDate.now()
         val openRecipe = u.open?.let { o -> list.firstOrNull { it.id == o.id } ?: o }
         val week = (0..6).map { d ->
             val date = u.weekStart.plusDays(d.toLong())
@@ -157,7 +186,8 @@ class RecipesViewModel @Inject constructor(
             me = m,
             recipes = list,
             cards = cards,
-            availableTags = list.flatMap { it.tags }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(12),
+            availableTags = list.flatMap { it.tags }.filter { RecipeTags.cuisineOf(listOf(it)) == null }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(12),
+            availableCuisines = RecipeTags.CUISINE_FILTERS.map { it.first }.filter { c -> list.any { r -> RecipeTags.cuisineOf(r.tags) == c } },
             open = openRecipe,
             openLines = openRecipe?.let { lines(it, u.openPortions, pan, shop) }.orEmpty(),
             week = week,
@@ -171,6 +201,64 @@ class RecipesViewModel @Inject constructor(
     fun consumeMessage() = ui.update { it.copy(message = null) }
     fun setQuery(q: String) = ui.update { it.copy(query = q.take(60)) }
     fun setFilter(f: RecipeFilter) = ui.update { it.copy(filter = if (it.filter == f) RecipeFilter.All else f) }
+
+    // ---------------------------------------------------------------- 🎲 Удиви меня
+
+    /** Случайный рецепт из книги (любимые — чаще, текущий — не повторяем). */
+    fun surprise() {
+        val list = state.value.recipes
+        if (list.isEmpty()) { ui.update { it.copy(message = "Сначала добавьте рецепты — например, из каталога") }; return }
+        val current = state.value.surprise?.id
+        val pool = list.filter { it.id != current }.ifEmpty { list }
+        val weighted = pool.flatMap { r -> List(if (r.favorite) 3 else 1) { r } }
+        haptics.tap()
+        ui.update { it.copy(surprise = weighted.random()) }
+    }
+
+    fun closeSurprise() = ui.update { it.copy(surprise = null) }
+
+    /** «📅 В меню»: на сегодняшний ужин, если он свободен, иначе — на ближайший свободный ужин недели. */
+    fun surpriseToMenu() {
+        val r = state.value.surprise ?: return
+        val today = LocalDate.now()
+        val week = state.value.week
+        val slot = (0..6).map { today.plusDays(it.toLong()) }.firstOrNull { d -> week.firstOrNull { it.date == d }?.entries?.get(MealType.DINNER) == null } ?: today
+        setMenu(slot, MealType.DINNER, r)
+        ui.update { it.copy(surprise = null, message = "«${r.title}» — ужин ${if (slot == today) "сегодня" else Dates.human(Dates.toIso(slot))}") }
+    }
+
+    /** «🛒 Ингредиенты в Закупки»: недостающее одним WriteBatch. */
+    fun surpriseToShopping() {
+        val r = state.value.surprise ?: return
+        addMissingToShopping(r, r.portions)
+        ui.update { it.copy(surprise = null) }
+    }
+
+    /** Открыть карточку рецепта из модалки. */
+    fun openSurprise() {
+        val r = state.value.surprise ?: return
+        ui.update { it.copy(surprise = null) }
+        open(r)
+    }
+
+    // ---------------------------------------------------------------- 🗑 Очистить меню
+
+    fun askClearMenu() = ui.update { it.copy(confirmClearMenu = true) }
+    fun dismissClearMenu() = ui.update { it.copy(confirmClearMenu = false) }
+
+    /** Очистить день (или всю неделю при [date] == null) — одним WriteBatch. */
+    fun clearMenuRange(date: LocalDate?) {
+        val fid = familyId ?: return
+        val ids = state.value.week.filter { date == null || it.date == date }.flatMap { d -> d.entries.values.map { it.id } }
+        ui.update { it.copy(confirmClearMenu = false) }
+        if (ids.isEmpty()) { ui.update { it.copy(message = "Здесь и так пусто") }; return }
+        viewModelScope.launch {
+            recipes.clearMenuMany(fid, ids).fold(
+                onSuccess = { n -> haptics.success(); ui.update { it.copy(message = if (date == null) "Меню недели очищено · $n" else "Меню на ${Dates.human(Dates.toIso(date))} очищено") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
 
     // ---------------------------------------------------------------- карточка
 
@@ -331,7 +419,7 @@ class RecipesViewModel @Inject constructor(
                 if (used.isNotEmpty()) shopping.deletePantryMany(fid, used.map { it.id }).onSuccess { removed = it }
             }
             haptics.success()
-            ui.update { it.copy(cooking = null, cookFinished = false, timer = null, message = "Приятного аппетита! 🍽️" + if (removed > 0) " Из холодильника убрали $removed." else "") }
+            ui.update { it.copy(cooking = null, cookFinished = false, timer = null, message = "Приятного аппетита! 🍽️" + if (removed > 0) " Из «Продуктов дома» убрали $removed." else "") }
         }
     }
 
@@ -513,6 +601,7 @@ class RecipesViewModel @Inject constructor(
                     RecipeFilter.All, RecipeFilter.FromPantry -> true
                     RecipeFilter.Favorites -> r.favorite
                     is RecipeFilter.Tag -> r.tags.any { it.equals(filter.tag, true) }
+                    is RecipeFilter.Cuisine -> RecipeTags.cuisineOf(r.tags) == filter.name
                 }
                 matchesQuery && matchesFilter
             }

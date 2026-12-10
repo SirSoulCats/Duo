@@ -36,6 +36,8 @@ enum class TaskFilter(val title: String) {
 
 data class TaskSection(val title: String, val tasks: List<Task>)
 
+enum class TasksMode(val title: String) { LIST("📋 Список"), CALENDAR("📅 Календарь") }
+
 data class TasksUiState(
     val loading: Boolean = true,
     val me: Member? = null,
@@ -43,6 +45,15 @@ data class TasksUiState(
     val family: Family? = null,
     val filter: TaskFilter = TaskFilter.ALL,
     val tag: String? = null,
+    /** 0.8.1: режим «📋 Список | 📅 Календарь». */
+    val mode: TasksMode = TasksMode.LIST,
+    /** Месяц календаря (первое число) и выбранный день. */
+    val month: LocalDate = LocalDate.now().withDayOfMonth(1),
+    val selectedDay: LocalDate = LocalDate.now(),
+    /** Открытые/недавно закрытые задачи по дням текущего месяца — для точек в сетке. */
+    val tasksByDay: Map<LocalDate, List<Task>> = emptyMap(),
+    /** Задачи выбранного дня (открытые первыми). */
+    val dayTasks: List<Task> = emptyList(),
     val allTags: List<String> = emptyList(),
     val sections: List<TaskSection> = emptyList(),
     val counts: Map<TaskFilter, Int> = emptyMap(),
@@ -100,12 +111,29 @@ class TasksViewModel @Inject constructor(
                 .sortedByDescending { it.value }.map { it.key }
                 .let { used -> used + TaskTags.BASE.filter { it !in used } },
             sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
+            tasksByDay = byDay(tagFiltered, u.month),
+            dayTasks = tasksOn(tagFiltered, u.selectedDay),
             counts = TaskFilter.entries.associateWith { f2 -> tagFiltered.count { matches(it, f2, myUid, partner?.uid, today) } },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     fun setFilter(f: TaskFilter) = ui.update { it.copy(filter = f) }
     fun setTag(tag: String?) = ui.update { it.copy(tag = if (it.tag == tag) null else tag) }
+    fun setMode(mode: TasksMode) = ui.update { it.copy(mode = mode) }
+    fun shiftMonth(delta: Long) = ui.update { it.copy(month = it.month.plusMonths(delta).withDayOfMonth(1)) }
+    fun selectDay(day: LocalDate) {
+        haptics.tap()
+        ui.update { it.copy(selectedDay = day, month = day.withDayOfMonth(1)) }
+    }
+    fun goToday() = selectDay(LocalDate.now())
+
+    /** «+» в календаре: редактор с уже проставленной датой выбранного дня. */
+    fun openEditorOn(day: LocalDate) = ui.update {
+        it.copy(
+            editing = Task(assigneeUid = me.value?.uid.orEmpty(), createdByUid = me.value?.uid.orEmpty(), dueDate = day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()),
+            editingFromTemplate = null,
+        )
+    }
 
     fun openEditor(task: Task?) = ui.update { it.copy(editing = task ?: Task(assigneeUid = me.value?.uid.orEmpty(), createdByUid = me.value?.uid.orEmpty()), editingFromTemplate = null) }
     fun closeEditor() = ui.update { it.copy(editing = null, editingFromTemplate = null) }
@@ -267,6 +295,29 @@ class TasksViewModel @Inject constructor(
     }
 
     companion object {
+        /** Задачи месяца по дням: открытые + закрытые (точки в календаре). */
+        fun byDay(list: List<Task>, month: LocalDate): Map<LocalDate, List<Task>> {
+            val from = month.withDayOfMonth(1)
+            val to = from.plusMonths(1)
+            return list.asSequence()
+                .mapNotNull { t -> t.dueDate?.let { Dates.epochMillisToLocalDate(it) }?.takeIf { !it.isBefore(from) && it.isBefore(to) }?.let { it to t } }
+                .groupBy({ it.first }, { it.second })
+        }
+
+        /** Задачи конкретного дня: открытые первыми по приоритету, затем закрытые. */
+        fun tasksOn(list: List<Task>, day: LocalDate): List<Task> =
+            list.filter { t -> t.dueDate?.let { Dates.epochMillisToLocalDate(it) } == day }
+                .sortedWith(compareBy<Task> { it.done }.thenByDescending { it.priority }.thenBy { it.dueTime }.thenBy { it.createdAt })
+
+        /** 6 недель × 7 дней, начиная с понедельника недели первого числа; дни соседних месяцев — null. */
+        fun monthGrid(month: LocalDate): List<LocalDate?> {
+            val first = month.withDayOfMonth(1)
+            val lead = first.dayOfWeek.value - 1
+            val days = first.lengthOfMonth()
+            val cells = ((lead + days + 6) / 7) * 7
+            return (0 until cells).map { i -> val d = i - lead; if (d in 0 until days) first.plusDays(d.toLong()) else null }
+        }
+
         fun matches(t: Task, f: TaskFilter, myUid: String, partnerUid: String?, today: LocalDate): Boolean {
             if (f == TaskFilter.DONE) return t.done
             if (t.done) return false

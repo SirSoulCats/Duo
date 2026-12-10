@@ -219,9 +219,9 @@ data class PurchaseHistoryItem(
  * `medicine` (Аптечка). Купленное из «Закупок» раскладывается по ним автоматически по отделу товара.
  */
 enum class StockKind(val id: String, val title: String, val emoji: String, val collection: String) {
-    FOOD("food", "Продукты", "🥦", "pantry"),
-    HOUSEHOLD("household", "Бытовая химия", "🧴", "household"),
-    MEDS("meds", "Аптечка", "💊", "medicine");
+    FOOD("food", "Продукты дома", "🍎", "pantry"),
+    CHEMISTRY("household", "Бытовая химия", "🧴", "household"),
+    MEDICINE("meds", "Аптечка", "💊", "medicine");
 
     companion object {
         fun of(id: String?): StockKind = entries.firstOrNull { it.id == id } ?: FOOD
@@ -489,6 +489,43 @@ data class ImportantDate(
     val note: String = "",
     val createdByUid: String = "",
 )
+
+/** `documents/{docId}` — семейный архив: сканы и номера документов (Фаза 9.1). */
+data class FamilyDocument(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    /** Личные / Квартира / Авто / Медицина / Гарантии и чеки. */
+    val category: String = "",
+    /** Чей документ: uid владельца или пусто — общий. */
+    val ownerUid: String = "",
+    /** Серия/номер — копируется в один тап. */
+    val documentNumber: String = "",
+    /** ISO yyyy-MM-dd или пусто. */
+    val issueDate: String = "",
+    val expiryDate: String = "",
+    val notes: String = "",
+    /** Страницы: WebP ≤ 1024 px по длинной стороне, base64. */
+    val pagesBase64Webp: List<String> = emptyList(),
+    val createdByUid: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    @get:Exclude
+    val expiresOn: java.time.LocalDate? get() = expiryDate.takeIf { it.isNotBlank() }?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+}
+
+/** Категории документов (в порядке показа). */
+object DocumentCategories {
+    const val PERSONAL = "Личные"
+    const val FLAT = "Квартира"
+    const val CAR = "Авто"
+    const val MEDICAL = "Медицина"
+    const val WARRANTY = "Гарантии и чеки"
+    val all: List<String> = listOf(PERSONAL, FLAT, CAR, MEDICAL, WARRANTY)
+    fun emoji(category: String): String = when (category) {
+        PERSONAL -> "🪪"; FLAT -> "🏢"; CAR -> "🚗"; MEDICAL -> "🩺"; WARRANTY -> "🧾"; else -> "📄"
+    }
+}
 
 /** `links/{linkId}` */
 data class SavedLink(
