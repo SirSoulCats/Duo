@@ -9,6 +9,7 @@ import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.vpn.engine.BypassStrategy
 import app.duo.home.vpn.engine.ProbeResult
+import app.duo.home.vpn.warp.WarpEndpointScanner
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,6 +40,9 @@ data class VpnUiState(
     val diagnosticsRunning: Boolean = false,
     val shared: FamilyVpnConfig? = null,
     val sharedStatus: String? = null,
+    val warpScanning: Boolean = false,
+    val warpStatus: String? = null,
+    val warpEndpoints: List<WarpEndpointScanner.Endpoint> = emptyList(),
 )
 
 /**
@@ -65,6 +69,9 @@ class VpnViewModel @Inject constructor(
         val diagnosticsRunning: Boolean = false,
         val shared: FamilyVpnConfig? = null,
         val sharedStatus: String? = null,
+        val warpScanning: Boolean = false,
+        val warpStatus: String? = null,
+        val warpEndpoints: List<WarpEndpointScanner.Endpoint> = emptyList(),
     )
 
     private val local = MutableStateFlow(LocalSel(VpnMode.SMART, BypassStrategy.TLS_RECORD_SPLIT))
@@ -101,6 +108,9 @@ class VpnViewModel @Inject constructor(
             diagnosticsRunning = ex.diagnosticsRunning,
             shared = ex.shared,
             sharedStatus = ex.sharedStatus,
+            warpScanning = ex.warpScanning,
+            warpStatus = ex.warpStatus,
+            warpEndpoints = ex.warpEndpoints,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), VpnUiState())
 
@@ -202,6 +212,42 @@ class VpnViewModel @Inject constructor(
             if (best != null) {
                 local.update { sel -> sel.copy(strategy = best) }
                 pushShared()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ WARP-сканер
+
+    /**
+     * Скан WARP-эндпоинтов: 60 IP × 4 порта, WireGuard initiation + ожидание ответа.
+     * Если UDP не отвечает вовсе — статус «UDP заблокирован провайдером…» и авто-переключение
+     * на Режим 2 (Турбо), а не ошибка.
+     */
+    fun scanWarp() {
+        if (extra.value.warpScanning) return
+        viewModelScope.launch {
+            updateExtra {
+                it.copy(warpScanning = true, warpStatus = "Сканирую WARP-эндпоинты (60 IP × 4 порта)…", warpEndpoints = emptyList())
+            }
+            val scanner = WarpEndpointScanner(protect = DuoVpnService.datagramProtector)
+            val result = scanner.scan()
+            if (result.udpBlocked) {
+                updateExtra {
+                    it.copy(
+                        warpScanning = false,
+                        warpEndpoints = emptyList(),
+                        warpStatus = "UDP заблокирован провайдером, работает Турбо-режим (YouTube+TG)",
+                    )
+                }
+                selectMode(VpnMode.TURBO) // Режим 2 — вместо ошибки
+            } else {
+                updateExtra {
+                    it.copy(
+                        warpScanning = false,
+                        warpEndpoints = result.top3,
+                        warpStatus = "Живых: ${result.endpoints.size} · топ-3 по скорости",
+                    )
+                }
             }
         }
     }

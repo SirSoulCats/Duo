@@ -26,6 +26,7 @@ import app.duo.home.vpn.engine.TgWsProxyEngine
 import app.duo.home.vpn.tun.TunTcpForwarder
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.DatagramSocket
 import java.net.Socket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,9 @@ class DuoVpnService : VpnService() {
             return START_NOT_STICKY
         }
         VpnRuntime.onStarted(mode, strategy)
+        // Protect()-хук для WARP-сканера (и любого UDP вне сервиса): пока сервис жив,
+        // его DatagramSocket'ы исключаются из маршрута tun0
+        datagramProtector = { ds -> protect(ds) }
 
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
@@ -260,6 +264,7 @@ class DuoVpnService : VpnService() {
         }
         networkCallback = null
 
+        datagramProtector = null
         scope?.cancel()
         scope = null
         runCatching { stopForeground(Service.STOP_FOREGROUND_REMOVE) }
@@ -269,6 +274,13 @@ class DuoVpnService : VpnService() {
     companion object {
         const val ACTION_START = "app.duo.home.vpn.START"
         const val ACTION_STOP = "app.duo.home.vpn.STOP"
+
+        /**
+         * Protect()-хук для DatagramSocket вне процесса сервиса — им пользуется
+         * [app.duo.home.vpn.warp.WarpEndpointScanner]; `null`, пока сервис не запущен.
+         */
+        @Volatile
+        var datagramProtector: ((DatagramSocket) -> Unit)? = null
         private const val EXTRA_MODE = "mode"
         private const val EXTRA_STRATEGY = "strategy"
         private const val NOTIFICATION_ID = 8330

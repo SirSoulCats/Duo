@@ -215,6 +215,42 @@ fun VpnScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
             )
 
+            // -------------------------------------------------- WARP-сканер
+            SectionTitle("WARP-сканер")
+            DuoCard(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                state.warpStatus?.let { status ->
+                    val blocked = status.contains("UDP заблокирован")
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (blocked) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                state.warpEndpoints.forEach { endpoint ->
+                    Text(
+                        "${endpoint.ip}:${endpoint.port} — ${endpoint.latencyMs} мс",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 1.dp),
+                    )
+                }
+                DuoPrimaryButton(
+                    text = if (state.warpScanning) "Сканирую эндпоинты…" else "🔍 Найти быстрые WARP-эндпоинты",
+                    onClick = { viewModel.scanWarp() },
+                    enabled = !state.warpScanning,
+                    loading = state.warpScanning,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
             // -------------------------------------------------- живая диагностика
             SectionTitle("Живая диагностика")
             DuoCard(

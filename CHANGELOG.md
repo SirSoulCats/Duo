@@ -9,6 +9,19 @@
 
 ## [Unreleased]
 
+## [0.8.3.1] - 2026-12-10
+
+Хотфикс раздела «VPN»: честное выключение, реальный перехват TUN→TCP, пинги через движки и WARP-сканер.
+
+### Исправлено
+- **Включение/выключение**: экшены `ACTION_START`/`ACTION_STOP` в `DuoVpnService`, кнопка «Выключить» прямо в уведомлении (канал `duo_vpn`), `onDestroy()`/`onRevoke()` используют ту же логику остановки (закрыть tun-fd, отменить scope, погасить движки, `stopForeground(STOP_FOREGROUND_REMOVE)`, `VpnRuntime.isRunning=false`); состояние дублируется в DataStore. Power-кнопка — тумблер «Включить» / «Выключить • Активно XX:YY», плитка шторки переключает старт/стоп и выставляет ACTIVE/INACTIVE + subtitle с режимом.
+- **Реальный перехват туннелем**: `addRoute("0.0.0.0",0)` и легковесный `vpn/tun/TunTcpForwarder` вместо надежды на `setHttpProxy` — разбор IPv4/TCP (IHL, totalLength, seq/ack, flags, dataOffset), сессии в `ConcurrentHashMap<FlowKey, TcpSession>`, SYN → защищённый `Socket()` (`protect()` до connect, `tcpNoDelay`, таймаут 5 с) + SYN-ACK в tun, PSH/ACK наружу (первый TLS ClientHello — через `DpiBypassProxyEngine.splitTlsClientHelloBySni`), обратное направление с корректными seq/ack и `ipChecksum()`/`tcpChecksum()` (RFC 1071, псевдозаголовок TCP), FIN/RST закрывают сессию; `UDP 443 (QUIC)` дропается (YouTube уходит на TCP/TLS), `UDP 53` форвардится на `1.1.1.1` через protect()-сокет.
+- **Движки**: `socketProtector: (Socket)->Unit`, `ServerSocket` с `SO_REUSEADDR` до bind (рестарт без «Address already in use»), WebSocket `pingInterval=25s` + `Sec-WebSocket-Protocol: binary` + `Origin: https://web.telegram.org`; новый `DpiBypassProxyEngine.handleTunSocketFlow(dstIp, dstPort, firstPayload)` — подсети Telegram (`149.154.*`, `91.108.*`, `95.161.*`) заворачиваются в WS-мост 10808, остальные — DoH + прямой сокет.
+- **Честная диагностика**: `VpnPingTester` — YouTube/Discord/Instagram через `127.0.0.1:10809` (HTTP CONNECT, замер `System.nanoTime()` до «200») и настоящий WebSocket-handshake до `wss://kws1.web.telegram.org/apiws` (замер до `onOpen`); при выключенном VPN — серый статус «VPN выключен» вместо красных/зелёных замеров. Фейковые прямые пинги удалены из `VpnProbes`.
+- **WARP-сканер**: `WarpEndpointScanner` — параллельный скан `162.159.192.1..20`, `162.159.193.1..20`, `188.114.96.1..20` на портах `2408,1701,500,4500`, таймаут 800 мс, WireGuard initiation (148 байт, type=1) → ответ 92 байта, сортировка по latency и топ-3; каждый `DatagramSocket` — `protect()` до bind/connect. `AmneziaWgUdpRelay` отправляет 4 мусорных UDP-пакета 64..128 байт (`Jc=4`) в тот же защищённый сокет перед initiation. Если UDP молчит полностью — «UDP заблокирован провайдером, работает Турбо-режим (YouTube+TG)» и авто-переключение на Режим 2, а не ошибка.
+- **Unit-тесты** (in-memory, без сокетов): `TunPacketsTest` (`ipChecksum`/`tcpChecksum` + разбор IPv4/TCP), `AmneziaWgUdpRelayTest` (джанк-пакеты, initiation, валидация ответа).
+- Версия `0.8.3.1` (versionCode 8031), `org.gradle.jvmargs=-Xmx1536m`.
+
 ## [0.8.3] - 2026-12-10
 
 Раздел «VPN (Семейный обход)»: локальные движки обхода ТСПУ, системный `VpnService` и плитка в шторке.
