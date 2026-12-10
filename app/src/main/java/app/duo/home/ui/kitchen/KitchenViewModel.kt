@@ -30,7 +30,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
-enum class KitchenTab(val title: String) { SHOPPING("Покупки"), PANTRY("Холодильник") }
+enum class KitchenTab(val title: String) { SHOPPING("Покупки"), PANTRY("Холодильник"), RECIPES("Рецепты"), MENU("Меню") }
 
 /** Группа позиций по отделу (в порядке маршрута по магазину). */
 data class ShoppingSection(val department: ShoppingCatalog.Department, val items: List<ShoppingItem>)

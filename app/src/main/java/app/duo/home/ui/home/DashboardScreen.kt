@@ -494,7 +494,7 @@ private fun DinnerCard(title: String?, modifier: Modifier = Modifier, onClick: (
         if (title != null) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         } else {
-            Hint("Не запланирован. Меню и рецепты — скоро.")
+            Hint("Не запланирован — выберите во вкладке «Меню».")
         }
     }
 }

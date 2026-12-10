@@ -1,0 +1,390 @@
+package app.duo.home.ui.kitchen
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoLabel
+import app.duo.home.core.designsystem.DuoPrimaryButton
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.EmptyState
+import app.duo.home.core.designsystem.rememberAvatarBitmap
+import app.duo.home.core.theme.DuoTheme
+import app.duo.home.data.model.MealType
+import app.duo.home.data.model.Recipe
+import coil3.compose.AsyncImage
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// ---------------------------------------------------------------- Рецепты (вкладка)
+
+@Composable
+fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            OutlinedTextField(
+                value = s.query,
+                onValueChange = viewModel::setQuery,
+                placeholder = { Text("Название, тег или ингредиент") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (s.query.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.setQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") }
+                    } else {
+                        IconButton(onClick = viewModel::askImport) { Icon(Icons.Filled.Link, contentDescription = "Импорт по ссылке") }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = false, onClick = viewModel::openCatalog, label = { Text("📚 Каталог") })
+                FilterChip(selected = s.filter == RecipeFilter.Favorites, onClick = { viewModel.setFilter(RecipeFilter.Favorites) }, label = { Text("⭐ Любимые") })
+                FilterChip(selected = s.filter == RecipeFilter.FromPantry, onClick = { viewModel.setFilter(RecipeFilter.FromPantry) }, label = { Text("🧊 Из холодильника") })
+                s.availableTags.forEach { tag ->
+                    FilterChip(selected = s.filter == RecipeFilter.Tag(tag), onClick = { viewModel.setFilter(RecipeFilter.Tag(tag)) }, label = { Text(tag) })
+                }
+            }
+        }
+
+        if (s.recipes.isEmpty()) {
+            item {
+                EmptyState(
+                    emoji = "👩‍🍳",
+                    title = "Рецептов пока нет",
+                    hint = "Выберите блюда из каталога (130+ проверенных домашних рецептов с фото), напишите свой или вставьте ссылку с кулинарного сайта (кнопка-скрепка).",
+                    actionText = "Открыть каталог",
+                    onAction = viewModel::openCatalog,
+                )
+            }
+        } else if (s.cards.isEmpty()) {
+            item { EmptyState(emoji = "🔍", title = "Ничего не нашлось", hint = if (s.filter == RecipeFilter.FromPantry) "В холодильнике нет ничего из ваших рецептов. Добавьте продукты — и подскажем, что приготовить." else "Попробуйте другой запрос или снимите фильтр.") }
+        }
+
+        items(s.cards, key = { it.recipe.id }) { card ->
+            RecipeRow(card = card, onClick = { viewModel.open(card.recipe) }, onFavorite = { viewModel.toggleFavorite(card.recipe) })
+        }
+    }
+}
+
+@Composable
+private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> Unit) {
+    val r = card.recipe
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RecipeThumb(r, size = 64.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = buildList {
+                    RecipesViewModel.timeLabel(r.totalMinutes).takeIf { it.isNotBlank() }?.let { add("⏱ $it") }
+                    add("${r.portions} ${KitchenViewModel.plural(r.portions, "порция", "порции", "порций")}")
+                    if (r.ingredients.isNotEmpty()) add("${card.inPantry}/${r.ingredients.size} дома")
+                    if (r.timesCooked > 0) add("готовили ×${r.timesCooked}")
+                }
+                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (card.usesSoon > 0) {
+                    Text("⏳ использует ${card.usesSoon} из «съешь скоро»", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                } else if (r.tags.isNotEmpty()) {
+                    Text(r.tags.take(3).joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            IconButton(onClick = onFavorite) {
+                Icon(
+                    if (r.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (r.favorite) "Убрать из любимых" else "В любимые",
+                    tint = if (r.favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Фото рецепта (локальное base64 → ссылка → эмодзи). */
+@Composable
+fun RecipeThumb(r: Recipe, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp = 14.dp) {
+    val bitmap = rememberAvatarBitmap(r.photoBase64Webp.ifBlank { null })
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            bitmap != null -> Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            r.photoUrl.isNotBlank() -> AsyncImage(model = r.photoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else -> Text(r.emoji, fontSize = (size.value * 0.5f).sp)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Меню (вкладка)
+
+private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EE, d MMM", Locale("ru"))
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MenuWeek(s: RecipesUiState, viewModel: RecipesViewModel) {
+    val today = LocalDate.now()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { viewModel.shiftWeek(-1) }) { Text("‹ Пред.") }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (s.isCurrentWeek) "Эта неделя" else "${s.weekStart.dayOfMonth} ${monthName(s.weekStart)} – ${s.weekStart.plusDays(6).dayOfMonth} ${monthName(s.weekStart.plusDays(6))}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!s.isCurrentWeek) TextButton(onClick = { viewModel.shiftWeek(if (s.weekStart.isBefore(today)) 1 else -1) }, contentPadding = PaddingValues(0.dp)) { Text("к сегодня", style = MaterialTheme.typography.labelSmall) }
+                }
+                TextButton(onClick = { viewModel.shiftWeek(1) }) { Text("След. ›") }
+            }
+            DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp), onClick = viewModel::openAutoMenu, containerColor = DuoTheme.style.accent.copy(alpha = 0.10f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("✨", fontSize = 24.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Составить меню автоматически", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("С сегодняшнего дня на 2–3 дня вперёд, обед и ужин — сразу на несколько дней, порции с запасом", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Закупка на неделю", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (s.weekMissing == 0) "Для запланированного всё есть дома или уже в списке" else "Не хватает ${s.weekMissing} ${KitchenViewModel.plural(s.weekMissing, "ингредиента", "ингредиентов", "ингредиентов")} — добавим в покупки",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = viewModel::shoppingForWeek, enabled = s.weekMissing > 0) { Text("В список") }
+                }
+            }
+        }
+        items(s.week, key = { it.date.toString() }) { day ->
+            val isToday = day.date == today
+            val past = day.date.isBefore(today)
+            DuoCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                containerColor = if (isToday) DuoTheme.style.accent.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        day.date.format(dayFormatter).replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (past) MaterialTheme.colorScheme.onSurfaceVariant else if (isToday) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (isToday) Text("  · сегодня", style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent)
+                }
+                Spacer(Modifier.height(6.dp))
+                MealType.entries.forEach { meal ->
+                    val entry = day.entries[meal]
+                    val recipe = entry?.let { e -> s.recipes.firstOrNull { it.id == e.recipeId } }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { viewModel.pick(day.date, meal) }.padding(vertical = 6.dp, horizontal = 4.dp),
+                    ) {
+                        Text(meal.emoji, fontSize = 18.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(meal.title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(60.dp))
+                        if (entry == null) {
+                            Text("—", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        } else {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title.ifBlank { recipe?.title ?: "Рецепт удалён" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (entry.isLeftover) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                )
+                                val sub = when {
+                                    entry.isLeftover -> "♻️ " + entry.note.ifBlank { "разогреть" }
+                                    entry.portions > 0 -> "🍲 " + entry.note.ifBlank { "${entry.portions} ${KitchenViewModel.plural(entry.portions, "порция", "порции", "порций")}" }
+                                    entry.note.isNotBlank() -> entry.note
+                                    else -> ""
+                                }
+                                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (recipe != null) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(recipe.emoji, fontSize = 16.sp, modifier = Modifier.clickable { viewModel.open(recipe) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun monthName(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("MMM", Locale("ru"))).trimEnd('.')
+
+// ---------------------------------------------------------------- Готовим (полноэкранно)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CookScreen(s: RecipesUiState, viewModel: RecipesViewModel, contentPadding: PaddingValues) {
+    val recipe = s.cooking ?: return
+    BackHandler { if (s.cookFinished) viewModel.cancelCooking() else viewModel.markCookFinished() }
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+    val steps = recipe.steps.ifEmpty { listOf("У рецепта нет шагов — готовьте по вдохновению 🙂") }
+    val step = steps[s.cookStep.coerceIn(0, steps.lastIndex)]
+    var removeUsed by remember { mutableStateOf(true) }
+
+    DuoScreenContainer(kind = BackgroundKind.PLAIN) {
+        Column(Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding().padding(horizontal = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    DuoLabel("Готовим", color = DuoTheme.style.accent)
+                    Text(recipe.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = viewModel::cancelCooking) { Icon(Icons.Filled.Close, contentDescription = "Выйти") }
+            }
+
+            if (s.cookFinished) {
+                Spacer(Modifier.height(24.dp))
+                Text("Готово! 🎉", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("Отметим, что рецепт приготовили — он поднимется в подсказках меню.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { removeUsed = !removeUsed }) {
+                    androidx.compose.material3.Checkbox(checked = removeUsed, onCheckedChange = { removeUsed = it })
+                    Text("Убрать использованные продукты из холодильника", style = MaterialTheme.typography.bodyMedium)
+                }
+                Spacer(Modifier.height(16.dp))
+                DuoPrimaryButton(text = "Приятного аппетита", onClick = { viewModel.finishCooking(removeUsed) }, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { viewModel.cookStepTo(steps.lastIndex); viewModel.cancelCooking() }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Не готовили, просто закрыть") }
+                return@Column
+            }
+
+            // Прогресс по шагам
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                steps.indices.forEach { i ->
+                    Box(
+                        Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp))
+                            .background(if (i <= s.cookStep) DuoTheme.style.accent else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { viewModel.cookStepTo(i) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("Шаг ${s.cookStep + 1} из ${steps.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                Text(step, style = MaterialTheme.typography.headlineSmall, lineHeight = 34.sp)
+                Spacer(Modifier.height(16.dp))
+                val timers = RecipesViewModel.timersIn(step)
+                if (timers.isNotEmpty() && s.timer == null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        timers.forEach { sec ->
+                            FilterChip(selected = false, onClick = { viewModel.startTimer(sec, RecipesViewModel.timerLabel(sec)) }, label = { Text("⏱ ${RecipesViewModel.timerLabel(sec)}") })
+                        }
+                    }
+                }
+                s.timer?.let { t ->
+                    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = if (t.done) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (t.done) "Время вышло!" else "Таймер · ${t.label}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(RecipesViewModel.clock(t.remainingSec), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+                            }
+                            if (!t.done) TextButton(onClick = viewModel::pauseTimer) { Text(if (t.running) "Пауза" else "Дальше") }
+                            TextButton(onClick = viewModel::stopTimer) { Text(if (t.done) "Ок" else "Сброс") }
+                        }
+                    }
+                }
+                if (s.cookStep == 0 && recipe.ingredients.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    DuoLabel("Понадобится")
+                    Text(recipe.ingredients.joinToString(" · ") { it.label }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+                if (s.cookStep > 0) {
+                    androidx.compose.material3.OutlinedButton(onClick = { viewModel.cookStepTo(s.cookStep - 1) }, modifier = Modifier.weight(1f)) { Text("Назад") }
+                }
+                DuoPrimaryButton(
+                    text = if (s.cookStep >= steps.lastIndex) "Готово!" else "Следующий шаг",
+                    onClick = { if (s.cookStep >= steps.lastIndex) viewModel.markCookFinished() else viewModel.cookStepTo(s.cookStep + 1) },
+                    modifier = Modifier.weight(2f),
+                )
+            }
+        }
+    }
+}

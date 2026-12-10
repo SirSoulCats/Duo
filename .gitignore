@@ -27,3 +27,4 @@ service-account*.json
 *.log
 *.apk
 *.aab
+.cache/

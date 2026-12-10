@@ -36,7 +36,9 @@ app.duo.home
     ├── auth/  profile/  pairing/  settings/  dev/
     ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
     ├── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2)
-    └── kitchen/              — KitchenScreen (Покупки + режим «В магазине» + Холодильник), KitchenViewModel, KitchenSheets (Фаза 3)
+    └── kitchen/              — KitchenScreen (Покупки + «В магазине» + Холодильник + Рецепты + Меню), KitchenViewModel, KitchenSheets (Фаза 3),
+                                RecipesViewModel, RecipesScreen (список/меню/«Готовим»), RecipeSheets (карточка/редактор/импорт/выбор в меню) (Фаза 4),
+                                CatalogAndAutoMenuSheets (каталог рецептов, автоменю; данные — data/model/RecipeCatalog(+Data), логика — domain/usecase/AutoMenuPlanner) (0.5.1)
 ```
 
 ### Поток «ворот»
@@ -92,8 +94,8 @@ families/{familyId}
   shoppingItems/{itemId}— name, quantity, unit, category(отдел из ShoppingCatalog), checked, checkedByUid, checkedAt, addedByUid, note, addedFromRecipeId
   purchaseHistory/{key} — name, category, lastBoughtAt, buyCount (key = нормализованное название)
   pantry/{itemId}       — name, quantity, unit, category, expiresAt (локальная полночь), note, addedByUid
-  recipes/{recipeId}    — title, photoBase64Webp, ingredients[{name, qty, unit}], steps[], sourceUrl, portions
-  menuPlan/{dateId}     — date, recipeId, mealType
+  recipes/{recipeId}    — title, description, photoBase64Webp | photoUrl (http… или file:///android_asset/recipes/<id>.webp для каталога), ingredients[{name, qty, unit, note}], steps[], sourceUrl (duo://catalog/<id> для встроенного каталога), portions, totalMinutes, tags[], favorite, timesCooked, lastCookedAt
+  menuPlan/{dateId}     — dateId = yyyy-MM-dd_mealType; date, mealType, recipeId | title (свободный текст), note, portions (0 = как в рецепте), leftoverOf (дата готовки, если это разогрев), setByUid
   expenses/{expenseId}  — title, amount, paidByUid, splitRatio, category, date, receiptFnQrRaw
   recurringPayments/{id}— title, amount, dayOfMonth, category, active
   meterReadings/{id}    — type(вода_гор/вода_хол/электро), value, date

@@ -43,7 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,13 +82,19 @@ import java.time.LocalDate
 /** Вкладка «Дом» (Фаза 3): список покупок с отделами и режимом «В магазине» + холодильник «Съешь меня скоро». */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = hiltViewModel()) {
+fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = hiltViewModel(), recipesViewModel: RecipesViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    val rs by recipesViewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    LaunchedEffect(rs.message) { rs.message?.let { snackbar.showSnackbar(it); recipesViewModel.consumeMessage() } }
 
     if (s.storeMode) {
         StoreModeScreen(s, viewModel, contentPadding)
+        return
+    }
+    if (rs.cooking != null) {
+        CookScreen(rs, recipesViewModel, contentPadding)
         return
     }
 
@@ -109,9 +115,14 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
                         }
                     }
                 }
-                TabRow(selectedTabIndex = s.tab.ordinal, containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = DuoTheme.style.accent) {
+                ScrollableTabRow(selectedTabIndex = s.tab.ordinal, edgePadding = 8.dp, containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = DuoTheme.style.accent) {
                     KitchenTab.entries.forEach { t ->
-                        val badge = when (t) { KitchenTab.SHOPPING -> s.openCount; KitchenTab.PANTRY -> s.soonCount }
+                        val badge = when (t) {
+                            KitchenTab.SHOPPING -> s.openCount
+                            KitchenTab.PANTRY -> s.soonCount
+                            KitchenTab.RECIPES -> 0
+                            KitchenTab.MENU -> 0
+                        }
                         Tab(
                             selected = s.tab == t,
                             onClick = { viewModel.setTab(t) },
@@ -123,12 +134,14 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
                 when (s.tab) {
                     KitchenTab.SHOPPING -> ShoppingList(s, viewModel)
                     KitchenTab.PANTRY -> PantryList(s, viewModel)
+                    KitchenTab.RECIPES -> RecipesList(rs, recipesViewModel)
+                    KitchenTab.MENU -> MenuWeek(rs, recipesViewModel)
                 }
             }
 
-            if (s.tab == KitchenTab.PANTRY) {
+            if (s.tab == KitchenTab.PANTRY || s.tab == KitchenTab.RECIPES) {
                 FloatingActionButton(
-                    onClick = { viewModel.openPantry(null) },
+                    onClick = { if (s.tab == KitchenTab.PANTRY) viewModel.openPantry(null) else recipesViewModel.newRecipe() },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                     containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                     contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -138,6 +151,16 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
         }
     }
 
+    if (rs.open != null) RecipeDetailSheet(rs, recipesViewModel)
+    rs.editing?.let { editing ->
+        RecipeEditorSheet(initial = editing, onDismiss = recipesViewModel::closeEditor, onSave = recipesViewModel::save, onImport = recipesViewModel::askImport)
+    }
+    rs.importUrl?.let { url ->
+        ImportDialog(url = url, importing = rs.importing, onUrl = recipesViewModel::setImportUrl, onImport = recipesViewModel::import, onDismiss = { recipesViewModel.setImportUrlClosed() })
+    }
+    rs.pickFor?.let { (date, meal) -> MenuPickSheet(date = date, meal = meal, s = rs, viewModel = recipesViewModel) }
+    if (rs.catalogOpen) RecipeCatalogSheet(rs, recipesViewModel)
+    if (rs.autoMenuOpen) AutoMenuSheet(rs, recipesViewModel)
     if (s.catalogOpen) {
         CatalogSheet(
             inList = (s.sections.flatMap { it.items }).map { it.name.lowercase() }.toSet(),
