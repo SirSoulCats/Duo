@@ -7,6 +7,7 @@ import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.PurchaseHistoryItem
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockKind
 import app.duo.home.domain.repository.ShoppingRepository
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FieldValue
@@ -30,7 +31,7 @@ class ShoppingRepositoryImpl @Inject constructor(
     private fun family(familyId: String) = db.collection(FirestorePaths.FAMILIES).document(familyId)
     private fun items(familyId: String): CollectionReference = family(familyId).collection(FirestorePaths.SHOPPING_ITEMS)
     private fun history(familyId: String): CollectionReference = family(familyId).collection(FirestorePaths.PURCHASE_HISTORY)
-    private fun pantry(familyId: String): CollectionReference = family(familyId).collection(FirestorePaths.PANTRY)
+    private fun stock(familyId: String, kind: StockKind): CollectionReference = family(familyId).collection(kind.collection)
 
     private inline fun <reified T : Any> Query.observeList(): Flow<List<T>> = callbackFlow {
         val reg = addSnapshotListener { snapshot, error ->
@@ -58,12 +59,36 @@ class ShoppingRepositoryImpl @Inject constructor(
         saved
     }
 
+    override suspend fun addAll(familyId: String, items: List<ShoppingItem>): Result<Int> = runCatching {
+        if (items.isEmpty()) return@runCatching 0
+        val now = Dates.now()
+        items.chunked(BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEachIndexed { i, item ->
+                val ref = items(familyId).document()
+                batch.set(ref, item.copy(id = ref.id, category = item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) }, createdAt = now + i))
+            }
+            batch.commit().await()
+        }
+        items.size
+    }
+
     override suspend fun update(familyId: String, item: ShoppingItem): Result<Unit> = runCatching {
         items(familyId).document(item.id).set(item).await()
     }
 
     override suspend fun delete(familyId: String, itemId: String): Result<Unit> = runCatching {
         items(familyId).document(itemId).delete().await()
+    }
+
+    override suspend fun deleteMany(familyId: String, itemIds: Collection<String>): Result<Int> = runCatching {
+        val ids = itemIds.distinct()
+        ids.chunked(BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(items(familyId).document(it)) }
+            batch.commit().await()
+        }
+        ids.size
     }
 
     override suspend fun setChecked(familyId: String, item: ShoppingItem, checked: Boolean, byUid: String): Result<Unit> = runCatching {
@@ -77,29 +102,31 @@ class ShoppingRepositoryImpl @Inject constructor(
         ).await()
     }
 
-    override suspend fun clearChecked(familyId: String, items: List<ShoppingItem>, byUid: String, toPantry: Boolean): Result<Int> = runCatching {
+    override suspend fun clearChecked(familyId: String, items: List<ShoppingItem>, byUid: String, toStock: Boolean): Result<Int> = runCatching {
         val bought = items.filter { it.checked }
         if (bought.isEmpty()) return@runCatching 0
         val now = Dates.now()
         val today = LocalDate.now()
-        val batch = db.batch()
-        bought.forEach { item ->
-            batch.delete(items(familyId).document(item.id))
-            val key = historyKey(item.name)
-            batch.set(
-                history(familyId).document(key),
-                mapOf(
-                    "name" to item.name.trim(),
-                    "category" to item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) },
-                    "lastBoughtAt" to now,
-                    "buyCount" to FieldValue.increment(1),
-                ),
-                SetOptions.merge(),
-            )
-            if (toPantry) {
+        // Каждая позиция — до трёх операций (удалить, история, запасы): режем на пачки, чтобы не упереться в лимит WriteBatch.
+        bought.chunked(BATCH_LIMIT / 3).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { item ->
+                batch.delete(items(familyId).document(item.id))
                 val category = item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) }
-                ShoppingCatalog.defaultExpiryDays(category)?.let { days ->
-                    val ref = pantry(familyId).document()
+                batch.set(
+                    history(familyId).document(historyKey(item.name)),
+                    mapOf(
+                        "name" to item.name.trim(),
+                        "category" to category,
+                        "lastBoughtAt" to now,
+                        "buyCount" to FieldValue.increment(1),
+                    ),
+                    SetOptions.merge(),
+                )
+                if (toStock) {
+                    val kind = ShoppingCatalog.stockFor(category)
+                    val days = if (kind == StockKind.FOOD) ShoppingCatalog.defaultExpiryDays(category) else null
+                    val ref = stock(familyId, kind).document()
                     batch.set(
                         ref,
                         PantryItem(
@@ -108,7 +135,8 @@ class ShoppingRepositoryImpl @Inject constructor(
                             quantity = item.quantity,
                             unit = item.unit,
                             category = category,
-                            expiresAt = today.plusDays(days.toLong()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                            expiresAt = days?.let { today.plusDays(it.toLong()).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() },
+                            note = item.note,
                             addedByUid = byUid,
                             createdAt = now,
                             updatedAt = now,
@@ -116,34 +144,66 @@ class ShoppingRepositoryImpl @Inject constructor(
                     )
                 }
             }
+            batch.commit().await()
         }
-        batch.commit().await()
         bought.size
     }
 
     override fun observeHistory(familyId: String): Flow<List<PurchaseHistoryItem>> = history(familyId).observeList()
 
-    // ---------- Холодильник ----------
+    // ---------- Запасы: Продукты / Бытовая химия / Аптечка ----------
 
-    override fun observePantry(familyId: String): Flow<List<PantryItem>> = pantry(familyId).observeList()
+    override fun observePantry(familyId: String, kind: StockKind): Flow<List<PantryItem>> = stock(familyId, kind).observeList()
 
-    override suspend fun addPantry(familyId: String, item: PantryItem): Result<PantryItem> = runCatching {
-        val ref = pantry(familyId).document()
+    override suspend fun addPantry(familyId: String, item: PantryItem, kind: StockKind): Result<PantryItem> = runCatching {
+        val ref = stock(familyId, kind).document()
         val now = Dates.now()
         val saved = item.copy(id = ref.id, category = item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) }, createdAt = now, updatedAt = now)
         ref.set(saved).await()
         saved
     }
 
-    override suspend fun updatePantry(familyId: String, item: PantryItem): Result<Unit> = runCatching {
-        pantry(familyId).document(item.id).set(item.copy(updatedAt = Dates.now())).await()
+    override suspend fun updatePantry(familyId: String, item: PantryItem, kind: StockKind): Result<Unit> = runCatching {
+        stock(familyId, kind).document(item.id).set(item.copy(updatedAt = Dates.now())).await()
     }
 
-    override suspend fun deletePantry(familyId: String, itemId: String): Result<Unit> = runCatching {
-        pantry(familyId).document(itemId).delete().await()
+    override suspend fun deletePantry(familyId: String, itemId: String, kind: StockKind): Result<Unit> = runCatching {
+        stock(familyId, kind).document(itemId).delete().await()
+    }
+
+    override suspend fun deletePantryMany(familyId: String, itemIds: Collection<String>, kind: StockKind): Result<Int> = runCatching {
+        val ids = itemIds.distinct()
+        ids.chunked(BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(stock(familyId, kind).document(it)) }
+            batch.commit().await()
+        }
+        ids.size
+    }
+
+    override suspend fun stockToShopping(familyId: String, item: PantryItem, kind: StockKind, byUid: String, removeFromStock: Boolean): Result<Unit> = runCatching {
+        val batch = db.batch()
+        val ref = items(familyId).document()
+        batch.set(
+            ref,
+            ShoppingItem(
+                id = ref.id,
+                name = item.name,
+                quantity = 1.0,
+                unit = item.unit,
+                category = item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) },
+                addedByUid = byUid,
+                createdAt = Dates.now(),
+            ),
+        )
+        if (removeFromStock && item.id.isNotBlank()) batch.delete(stock(familyId, kind).document(item.id))
+        batch.commit().await()
     }
 
     companion object {
+        /** Лимит операций в одном WriteBatch у Firestore — 500; держим запас. */
+        const val BATCH_LIMIT = 450
+
         /** Документ истории — по нормализованному названию, чтобы «Молоко» и «молоко » считались одним продуктом. */
         fun historyKey(name: String): String =
             name.trim().lowercase().replace('ё', 'е').replace(Regex("[^\\p{L}\\p{N}]+"), "_").trim('_').ifBlank { "item" }.take(100)

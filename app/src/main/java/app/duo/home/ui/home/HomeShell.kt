@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Cottage
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Cottage
 import androidx.compose.material.icons.outlined.Kitchen
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.Icon
@@ -69,7 +71,8 @@ import app.duo.home.ui.tasks.TasksScreen
 enum class HomeTab(val title: String, val filled: ImageVector, val outlined: ImageVector, val background: BackgroundKind, val readyPhase: Int) {
     TODAY("Сегодня", Icons.Filled.Home, Icons.Outlined.Home, BackgroundKind.HOME, 1),
     TASKS("Задачи", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle, BackgroundKind.TASKS, 2),
-    KITCHEN("Дом", Icons.Filled.Kitchen, Icons.Outlined.Kitchen, BackgroundKind.KITCHEN, 3),
+    KITCHEN("Кухня", Icons.Filled.Kitchen, Icons.Outlined.Kitchen, BackgroundKind.KITCHEN, 3),
+    HOUSE("Дом", Icons.Filled.Cottage, Icons.Outlined.Cottage, BackgroundKind.HOME, 9),
     FINANCE("Финансы", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, BackgroundKind.FINANCE, 5),
     MORE("Ещё", Icons.Filled.Menu, Icons.Outlined.Menu, BackgroundKind.PLAIN, 1),
 }
@@ -92,6 +95,7 @@ fun HomeShell(
             "today" -> HomeTab.TODAY
             "tasks" -> HomeTab.TASKS
             "kitchen" -> HomeTab.KITCHEN
+            "house" -> HomeTab.HOUSE
             "finance" -> HomeTab.FINANCE
             "more" -> HomeTab.MORE
             else -> null
@@ -150,6 +154,7 @@ fun HomeShell(
                     HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = { tab = HomeTab.MORE }, onOpenTab = { tab = it })
                     HomeTab.TASKS -> TasksScreen(contentPadding = padding)
                     HomeTab.KITCHEN -> KitchenScreen(contentPadding = padding)
+                    HomeTab.HOUSE -> app.duo.home.ui.house.HouseScreen(contentPadding = padding)
                     HomeTab.FINANCE -> FinanceScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
@@ -253,7 +258,6 @@ fun MoreScreen(
                 listOf(
                     "🎟️  Промокоды — авто-парсер из уведомлений" to "Фаза 7",
                     "📦  Посылки и ПВЗ" to "Фаза 8",
-                    "📚  Домашняя вики, аптечка, ТО дома, радар дат" to "Фаза 9",
                     "🔗  Сортировщик ссылок и голосовой ввод" to "Фаза 10",
                 ).forEach { (title, phase) ->
                     SettingRow(title = title, subtitle = phase)

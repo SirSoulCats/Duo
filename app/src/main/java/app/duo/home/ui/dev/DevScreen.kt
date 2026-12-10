@@ -140,6 +140,17 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
                         enabled = s.dev.fakePartner && !s.hasRealPartner,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = viewModel::seedHomeFromFakePartner,
+                        enabled = s.dev.fakePartner && !s.hasRealPartner,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("🏡 Пусть ${DevFakePartner.NAME.substringBefore(" ")} наполнит дом примерами") }
+                    Text(
+                        "Добавит от её имени несколько покупок, запасов (еда, бытовое, аптечка), статей вики, дел по дому и дат — чтобы увидеть чужие записи на одном телефоне. Повтор не дублирует.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text("Тестовое уведомление в канал", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(6.dp))
@@ -151,6 +162,8 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
                             DuoNotificationChannels.ETA_HOME to "Еду домой",
                             DuoNotificationChannels.PARCEL_READY to "Посылки",
                             DuoNotificationChannels.TIMERS to "Таймеры",
+                            DuoNotificationChannels.PAYMENTS to "Платежи",
+                            DuoNotificationChannels.HOUSE to "Дом",
                             DuoNotificationChannels.GENERAL to "Общие",
                         ).forEach { (ch, label) ->
                             OutlinedButton(onClick = { viewModel.showTestNotification(ch) }) { Text(label, maxLines = 1) }

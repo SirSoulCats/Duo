@@ -95,6 +95,10 @@ class TaskRepositoryImpl @Inject constructor(
         col(familyId).document(task.id).set(mapOf("subtasks" to updated, "updatedAt" to Dates.now()), SetOptions.merge()).await()
     }
 
+    override suspend fun setCalendarEvent(familyId: String, taskId: String, eventId: Long?, ownerUid: String): Result<Unit> = runCatching {
+        col(familyId).document(taskId).set(mapOf("calendarEventId" to eventId, "calendarOwnerUid" to ownerUid), SetOptions.merge()).await()
+    }
+
     override suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Long> = runCatching {
         val at = Dates.now()
         col(familyId).document(taskId).set(mapOf("nudgedAt" to at, "nudgedByUid" to byUid), SetOptions.merge()).await()

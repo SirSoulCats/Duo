@@ -18,6 +18,7 @@ object DuoNotificationChannels {
     const val POKE_LOVE = "duo_poke_love"
     const val SHOPPING_LIVE = "duo_shopping_live"
     const val PAYMENTS = "duo_payments"
+    const val HOUSE = "duo_house"
     const val QUIET = "duo_quiet"
 
     /** Каналы, которые не приглушаются тихими часами (постоянный прогресс и таймеры, которые человек сам запустил). */
@@ -34,6 +35,7 @@ object DuoNotificationChannels {
         Spec(POKE, "«Тык» от партнёра", "Короткое сообщение, чтобы привлечь внимание: «возьми телефон», «иди кушать»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 50, 50, 50)),
         Spec(SHOPPING_LIVE, "Режим «В магазине»", "Тихий прогресс списка покупок, пока вы в магазине", NotificationManager.IMPORTANCE_LOW, null),
         Spec(PAYMENTS, "Регулярные платежи", "Напоминания за 5, 3, 2 дня и за день до срока: ЖКХ, аренда, подписки", NotificationManager.IMPORTANCE_DEFAULT, longArrayOf(0, 40, 60, 40)),
+        Spec(HOUSE, "Дом: даты и ТО", "Радар дат (за N дней и в день) и дела по дому, которым пора", NotificationManager.IMPORTANCE_DEFAULT, longArrayOf(0, 40, 60, 40)),
         Spec(QUIET, "Тихие часы", "Сюда беззвучно попадают обычные уведомления ночью (настраивается в «Уведомления и забота»)", NotificationManager.IMPORTANCE_LOW, null),
         Spec(POKE_LOVE, "«Тык» — нежности", "«Скучаю», «обними меня», «спокойной ночи»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 35, 120, 35, 120, 90)),
     )

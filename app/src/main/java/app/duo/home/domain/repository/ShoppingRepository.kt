@@ -3,26 +3,41 @@ package app.duo.home.domain.repository
 import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.PurchaseHistoryItem
 import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockKind
 import kotlinx.coroutines.flow.Flow
 
-/** Список покупок, история покупок (подсказки) и холодильник (Фаза 3). */
+/** Список закупок, история покупок (подсказки) и запасы дома: Продукты / Бытовая химия / Аптечка. */
 interface ShoppingRepository {
     fun observeItems(familyId: String): Flow<List<ShoppingItem>>
     suspend fun add(familyId: String, item: ShoppingItem): Result<ShoppingItem>
+
+    /** Массовое добавление одним WriteBatch (ингредиенты рецепта, меню недели, «кончилось» из запасов). */
+    suspend fun addAll(familyId: String, items: List<ShoppingItem>): Result<Int>
     suspend fun update(familyId: String, item: ShoppingItem): Result<Unit>
     suspend fun delete(familyId: String, itemId: String): Result<Unit>
+
+    /** Удалить несколько позиций одним WriteBatch (режим удаления, «Удалить всё»). */
+    suspend fun deleteMany(familyId: String, itemIds: Collection<String>): Result<Int>
     suspend fun setChecked(familyId: String, item: ShoppingItem, checked: Boolean, byUid: String): Result<Unit>
 
     /**
-     * «Купили»: удалить отмеченные позиции, записать их в историю покупок и
-     * (по желанию) положить скоропортящиеся в холодильник со сроком по умолчанию.
+     * «Купили»: одним WriteBatch удалить отмеченные позиции, записать их в историю покупок и
+     * разложить по запасам дома: еда → Продукты (скоропортящееся — со сроком по умолчанию),
+     * химия/гигиена/для дома/питомцы → Бытовая химия, аптека → Аптечка. [toStock] = false — только убрать из списка.
      */
-    suspend fun clearChecked(familyId: String, items: List<ShoppingItem>, byUid: String, toPantry: Boolean): Result<Int>
+    suspend fun clearChecked(familyId: String, items: List<ShoppingItem>, byUid: String, toStock: Boolean): Result<Int>
 
     fun observeHistory(familyId: String): Flow<List<PurchaseHistoryItem>>
 
-    fun observePantry(familyId: String): Flow<List<PantryItem>>
-    suspend fun addPantry(familyId: String, item: PantryItem): Result<PantryItem>
-    suspend fun updatePantry(familyId: String, item: PantryItem): Result<Unit>
-    suspend fun deletePantry(familyId: String, itemId: String): Result<Unit>
+    // --- Запасы (три коллекции одной структуры) ---
+    fun observePantry(familyId: String, kind: StockKind = StockKind.FOOD): Flow<List<PantryItem>>
+    suspend fun addPantry(familyId: String, item: PantryItem, kind: StockKind = StockKind.FOOD): Result<PantryItem>
+    suspend fun updatePantry(familyId: String, item: PantryItem, kind: StockKind = StockKind.FOOD): Result<Unit>
+    suspend fun deletePantry(familyId: String, itemId: String, kind: StockKind = StockKind.FOOD): Result<Unit>
+
+    /** Удалить несколько позиций запасов одним WriteBatch (использованные при готовке продукты). */
+    suspend fun deletePantryMany(familyId: String, itemIds: Collection<String>, kind: StockKind = StockKind.FOOD): Result<Int>
+
+    /** «Кончилось → в Закупки»: одной транзакцией убрать из запасов и добавить в список. */
+    suspend fun stockToShopping(familyId: String, item: PantryItem, kind: StockKind, byUid: String, removeFromStock: Boolean): Result<Unit>
 }

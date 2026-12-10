@@ -33,15 +33,16 @@ app.duo.home
 │                               FcmDirectSender (FCM HTTP v1 прямо с телефона: JWT RS256 по ключу сервисного аккаунта из assets, кэш токена), PartnerPush (push партнёру по токенам его устройств с общим ключом дедупликации)
 ├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч); NotificationSync (единые правила показа + дедупликация по ключам, отметка только после успешного показа; ключи/тексты общие для Firestore-слушателей и FCM);
 │                               PokeWatcher / NudgeWatcher / PaymentReminderWatcher / StatusWatcher (snapshot-слушатели в scope процесса, стартуют из DuoApp); BatterySync (заряд партнёру при Δ≥3 %, «телефон садится» раз в день);
-│                               NotificationPollWorker (каждые 15 мин: «тыки», «подпихи», платежи, статусы, батарея, обновление виджета — страховка, когда прямой push недоступен)
+│                               NotificationPollWorker (каждые 15 мин: «тыки», «подпихи», платежи, даты и ТО дома, статусы, батарея, обновление виджета — страховка, когда прямой push недоступен)
 ├── quick/                    — QuickAction (status / add / capture), QuickActionActivity (окно поверх любого приложения), DuoTiles (3 плитки шторки), DuoHardwareKeyService (AccessibilityService: физическая клавиша → быстрое действие, режим обучения)
 ├── widget/                   — DuoWidget (Glance, 4 вкладки Партнёр · Задачи · Покупки · Дом, скины cozy/Nothing по теме, keyguard), DuoWidgetData (снимок через Hilt EntryPoint), DuoWidgetReceiver
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
     ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
-    ├── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2)
-    ├── kitchen/              — KitchenScreen (Покупки + «В магазине» + Холодильник + Рецепты + Меню), KitchenViewModel, KitchenSheets (Фаза 3),
+    ├── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2); domain/usecase/TaskCompleter (готово/повтор/ротация/подзадачи) + TaskCalendarSync (событие в календаре: создать/обновить/удалить/«✅»)
+    ├── house/                — HouseScreen / HouseViewModel / HouseSheets: вики · ТО дома · радар дат (Фаза 9); данные — HouseRepository (wiki / maintenance / importantDates)
+    ├── kitchen/              — KitchenScreen (Покупки + «В магазине» + Запасы 🧊🧴💊 по StockKind + Рецепты + Меню), KitchenViewModel, KitchenSheets (Фаза 3, 0.8.0),
                                 RecipesViewModel, RecipesScreen (список/меню/«Готовим»), RecipeSheets (карточка/редактор/импорт/выбор в меню) (Фаза 4),
                                 CatalogAndAutoMenuSheets (каталог рецептов, автоменю; данные — data/model/RecipeCatalog(+Data), логика — domain/usecase/AutoMenuPlanner) (0.5.1)
     └── finance/              — FinanceScreen (Расходы · Платежи · Счётчики; бейдж «кто платил» = аватар + имя), FinanceViewModel, FinanceSheets (трата со сканером чека ФНС, регулярный платёж, показание, тарифы);
@@ -95,12 +96,14 @@ families/{familyId}
   members/{userId}      — зеркало профиля + customNicknameByPartner (пишет партнёр)
   statuses/{userId}     — statusText, emoji, etaMinutes, etaArriveAt, batteryLevel, charging, batteryUpdatedAt, lowBatteryAt, sourceDeviceName, updatedAt
   tasks/{taskId}        — title, notes, assigneeUid ("" = вместе), dueDate (локальная полночь, ms), dueTime "HH:mm", repeatRule none|daily|weekly|monthly,
-                          rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, createdByUid, createdAt, updatedAt
+                          rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, calendarEventId + calendarOwnerUid (событие в календаре телефона владельца), createdByUid, createdAt, updatedAt
   taskTemplates/{id}    — title, notes, defaultAssigneeUid?, repeatRule, rotate, priority, tags[], subtasks[], createdByUid, createdAt, useCount
   pokes/{pokeId}        — fromUid, toUid, emoji, text, kind attention|love|urgent, createdAt («тыкнуть» партнёра)
   shoppingItems/{itemId}— name, quantity, unit, category(отдел из ShoppingCatalog), checked, checkedByUid, checkedAt, addedByUid, note, addedFromRecipeId
   purchaseHistory/{key} — name, category, lastBoughtAt, buyCount (key = нормализованное название)
-  pantry/{itemId}       — name, quantity, unit, category, expiresAt (локальная полночь), note, addedByUid
+  pantry/{itemId}       — 🧊 продукты: name, quantity, unit, category, expiresAt (локальная полночь), note, addedByUid (StockKind.FOOD)
+  household/{itemId}    — 🧴 бытовая химия: та же PantryItem без срока (StockKind.HOUSEHOLD)
+  medicine/{itemId}     — 💊 аптечка: PantryItem + purpose («от чего»), expiresAt (StockKind.MEDS)
   recipes/{recipeId}    — title, description, photoBase64Webp | photoUrl (http… или file:///android_asset/recipes/<id>.webp для каталога), ingredients[{name, qty, unit, note}], steps[], sourceUrl (duo://catalog/<id> для встроенного каталога), portions, totalMinutes, tags[], favorite, timesCooked, lastCookedAt
   menuPlan/{dateId}     — dateId = yyyy-MM-dd_mealType; date, mealType, recipeId | title (свободный текст), note, portions (0 = как в рецепте), leftoverOf (дата готовки, если это разогрев), setByUid
   expenses/{expenseId}  — title, amount, paidByUid, category, date, receiptFnQrRaw, note, recurringId + period (если из регулярного платежа), createdByUid; историческое: splitRatio и kind=settle (деление/переводы убраны в 0.6.2, записи-переводы скрыты)
@@ -109,10 +112,9 @@ families/{familyId}
   financeSettings/main  — tariffs{typeId: ₽ за единицу}, meters[typeId] (какие счётчики есть), monthlyBudget
   promocodes/{hashId}   — shop, code, discount, expiresAt, used, sourcePackage   (id = sha1(shop+code))
   parcels/{parcelId}    — shop, qrImageBase64Webp, barcodeValue, pickupCodeDigits, pickupAddress, comment, storageDeadline, status
-  wiki/{articleId}      — title, category, content, updatedAt
-  medicine/{itemId}     — name, expiresAt, quantity, purpose
-  maintenance/{itemId}  — title, intervalDays, lastDoneAt, nextDueAt
-  importantDates/{id}   — title, date, remindDaysBefore, repeatYearly
+  wiki/{articleId}      — title, category (О нас/Размеры/Дом/Документы/Питомцы/Здоровье/Разное), content, updatedAt, updatedByUid, createdAt
+  maintenance/{itemId}  — title, intervalDays, lastDoneAt, nextDueAt, note, createdByUid
+  importantDates/{id}   — title, date (ISO), kind birthday|anniversary|countdown|other, remindDaysBefore, repeatYearly, note, createdByUid
   links/{linkId}        — url, category(рецепт/свидание/покупка/мем), title, previewImageUrl
 ```
 

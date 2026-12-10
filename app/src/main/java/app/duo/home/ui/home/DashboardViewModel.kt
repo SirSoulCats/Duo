@@ -372,7 +372,7 @@ class DashboardViewModel @Inject constructor(
                     if (next != null && next.year > base.year) add("💞", "Годовщина: ${next.year - base.year} ${pluralYears(next.year - base.year)} вместе", start, yearly = true)
                 }
             }
-            dates.forEach { add("📌", it.title, it.date, it.repeatYearly) }
+            dates.forEach { add(app.duo.home.ui.house.DateKind.of(it.kind).emoji, it.title, it.date, it.repeatYearly) }
             return events.sortedBy { it.daysLeft }.take(4)
         }
 

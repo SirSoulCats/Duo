@@ -12,6 +12,7 @@ import app.duo.home.data.model.TaskTemplate
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
+import app.duo.home.domain.usecase.TaskCalendarSync
 import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,6 +66,7 @@ class TasksViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val tasks: TaskRepository,
     private val completer: TaskCompleter,
+    private val calendarSync: TaskCalendarSync,
     private val haptics: DuoHaptics,
     private val partnerPush: app.duo.home.notifications.PartnerPush,
 ) : ViewModel() {
@@ -145,13 +147,20 @@ class TasksViewModel @Inject constructor(
         val m = me.value ?: return
         val template = state.value.editingFromTemplate
         viewModelScope.launch {
-            val result = when {
-                task.id.isBlank() && template != null -> tasks.applyTemplate(m.familyId, template, task.copy(createdByUid = m.uid)).map { }
-                task.id.isBlank() -> tasks.add(m.familyId, task.copy(createdByUid = m.uid)).map { }
-                else -> tasks.update(m.familyId, task)
+            val result: Result<Task> = when {
+                task.id.isBlank() && template != null -> tasks.applyTemplate(m.familyId, template, task.copy(createdByUid = m.uid))
+                task.id.isBlank() -> tasks.add(m.familyId, task.copy(createdByUid = m.uid))
+                else -> tasks.update(m.familyId, task).map { task }
             }
             result.fold(
-                onSuccess = { haptics.tap(); ui.update { it.copy(editing = null, editingFromTemplate = null, message = if (task.id.isBlank()) "Задача добавлена" else "Сохранено") } },
+                onSuccess = { saved ->
+                    haptics.tap()
+                    ui.update { it.copy(editing = null, editingFromTemplate = null) }
+                    // Срок → событие в личном календаре (если включено в «Разрешениях»).
+                    val synced = calendarSync.afterSave(m.familyId, saved, m.uid)
+                    val calNote = if (synced.calendarEventId != null && synced.calendarEventId != task.calendarEventId) " · 📅 в календаре" else ""
+                    ui.update { it.copy(message = (if (task.id.isBlank()) "Задача добавлена" else "Сохранено") + calNote) }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить: ${e.message}") } },
             )
         }
@@ -161,7 +170,10 @@ class TasksViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             tasks.delete(m.familyId, task.id).fold(
-                onSuccess = { ui.update { it.copy(editing = null, editingFromTemplate = null, message = "Задача удалена") } },
+                onSuccess = {
+                    calendarSync.afterDelete(task, m.uid)
+                    ui.update { it.copy(editing = null, editingFromTemplate = null, message = "Задача удалена") }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
             )
         }
@@ -183,9 +195,22 @@ class TasksViewModel @Inject constructor(
         }
     }
 
+    /** Подзадача; когда отмечена последняя — задача закрывается сама (с повтором, календарём и вибро как при обычном «готово»). */
     fun toggleSubtask(task: Task, index: Int) {
         val m = me.value ?: return
-        viewModelScope.launch { tasks.setSubtaskDone(m.familyId, task, index, !task.subtasks[index].done).onSuccess { haptics.tap() } }
+        val done = !task.subtasks[index].done
+        val updated = task.copy(subtasks = task.subtasks.mapIndexed { i, st -> if (i == index) st.copy(done = done) else st })
+        viewModelScope.launch {
+            tasks.setSubtaskDone(m.familyId, task, index, done).onSuccess {
+                if (updated.allSubtasksDone && !task.done) {
+                    completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids).onSuccess { out ->
+                        ui.update { it.copy(message = "Все подзадачи готовы — задача закрыта ✅" + if (out.next != null) " · повтор создан" else "") }
+                    }
+                } else {
+                    haptics.tap()
+                }
+            }
+        }
     }
 
     fun nudge(task: Task) {

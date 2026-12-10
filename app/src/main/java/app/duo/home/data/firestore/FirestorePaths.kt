@@ -13,6 +13,7 @@ object FirestorePaths {
     const val SHOPPING_ITEMS = "shoppingItems"
     const val PURCHASE_HISTORY = "purchaseHistory"
     const val PANTRY = "pantry"
+    const val HOUSEHOLD = "household"
     const val RECIPES = "recipes"
     const val MENU_PLAN = "menuPlan"
     const val EXPENSES = "expenses"

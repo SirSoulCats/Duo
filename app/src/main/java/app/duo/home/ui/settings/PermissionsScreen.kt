@@ -151,10 +151,10 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Выполненные задачи → календарь", style = MaterialTheme.typography.titleMedium)
+                            Text("Задачи → календарь", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Каждая закрытая задача записывается событием «✅ название» в ваш основной Google Календарь на этом телефоне — удобно смотреть историю дел. Только на этом устройстве.",
+                                "Задачи со сроком появляются событиями в вашем основном Google Календаре на этом телефоне (на день или на время — с напоминанием за 30 минут), перенос срока двигает событие, а закрытая задача становится «✅ название». Только на этом устройстве.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

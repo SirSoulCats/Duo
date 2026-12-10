@@ -176,6 +176,6 @@ class MainViewModel @Inject constructor(
     }
 
     companion object {
-        val DEEP_LINK_TABS = setOf("today", "tasks", "kitchen", "finance", "more")
+        val DEEP_LINK_TABS = setOf("today", "tasks", "kitchen", "house", "finance", "more")
     }
 }

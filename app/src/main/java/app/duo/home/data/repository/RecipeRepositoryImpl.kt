@@ -47,6 +47,22 @@ class RecipeRepositoryImpl @Inject constructor(
         saved
     }
 
+    override suspend fun addAll(familyId: String, recipes: List<Recipe>): Result<List<Recipe>> = runCatching {
+        val now = Dates.now()
+        val saved = ArrayList<Recipe>(recipes.size)
+        recipes.chunked(ShoppingRepositoryImpl.BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { r ->
+                val ref = recipes(familyId).document()
+                val item = r.copy(id = ref.id, createdAt = now, updatedAt = now)
+                batch.set(ref, item)
+                saved += item
+            }
+            batch.commit().await()
+        }
+        saved
+    }
+
     override suspend fun update(familyId: String, recipe: Recipe): Result<Unit> = runCatching {
         recipes(familyId).document(recipe.id).set(recipe.copy(updatedAt = Dates.now())).await()
     }
@@ -69,7 +85,30 @@ class RecipeRepositoryImpl @Inject constructor(
         menu(familyId).document(id).set(entry.copy(id = id, updatedAt = Dates.now())).await()
     }
 
+    override suspend fun setMenuAll(familyId: String, entries: List<MenuPlanEntry>): Result<Int> = runCatching {
+        val now = Dates.now()
+        entries.chunked(ShoppingRepositoryImpl.BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { entry ->
+                val id = entry.id.ifBlank { MenuPlanEntry.idFor(entry.date, app.duo.home.data.model.MealType.of(entry.mealType)) }
+                batch.set(menu(familyId).document(id), entry.copy(id = id, updatedAt = now))
+            }
+            batch.commit().await()
+        }
+        entries.size
+    }
+
     override suspend fun clearMenu(familyId: String, entryId: String): Result<Unit> = runCatching {
         menu(familyId).document(entryId).delete().await()
+    }
+
+    override suspend fun clearMenuMany(familyId: String, entryIds: Collection<String>): Result<Int> = runCatching {
+        val ids = entryIds.distinct()
+        ids.chunked(ShoppingRepositoryImpl.BATCH_LIMIT).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { batch.delete(menu(familyId).document(it)) }
+            batch.commit().await()
+        }
+        ids.size
     }
 }
