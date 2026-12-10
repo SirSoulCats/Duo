@@ -6,6 +6,9 @@
 """
 import json, os, re, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from recipe_catalog_extra import EXTRA  # noqa: E402
+
 # (раздел, эмодзи раздела, [(название, минут, порций, теги, ингредиенты, шаги, англ. описание для картинки)])
 SECTIONS = [
 ("Завтраки", "🍳", [
@@ -180,12 +183,22 @@ def main():
            "    data class Entry(val id: String, val title: String, val minutes: Int, val portions: Int, val tags: String, val ingredients: String, val steps: String)",
            "", "    val sections: List<Section> = listOf("]
     prompts = []
+    # id — порядковый номер: сначала базовый список (c001…), затем дополнения из recipe_catalog_extra.py,
+    # чтобы фото assets/recipes/<id>.webp старых рецептов не сдвигались.
+    numbered = {}
     n = 0
-    for title, emoji, items in SECTIONS:
-        out.append(f"        Section({kstr(title)}, {kstr(emoji)}, listOf(")
-        for (name, minutes, portions, tags, ingr, steps, prompt) in items:
+    for title, _emoji, items in SECTIONS:
+        for item in items:
             n += 1
-            rid = f"c{n:03d}"
+            numbered.setdefault(title, []).append((f"c{n:03d}", item))
+    for title, items in EXTRA:
+        assert title in numbered, f"Неизвестный раздел в EXTRA: {title}"
+        for item in items:
+            n += 1
+            numbered[title].append((f"c{n:03d}", item))
+    for title, emoji, _items in SECTIONS:
+        out.append(f"        Section({kstr(title)}, {kstr(emoji)}, listOf(")
+        for rid, (name, minutes, portions, tags, ingr, steps, prompt) in numbered[title]:
             out.append(f"            Entry({kstr(rid)}, {kstr(name)}, {minutes}, {portions}, {kstr(tags)}, {kstr(ingr)}, {kstr(steps)}),")
             prompts.append({"id": rid, "title": name, "section": title, "prompt": prompt})
         out.append("        )),")

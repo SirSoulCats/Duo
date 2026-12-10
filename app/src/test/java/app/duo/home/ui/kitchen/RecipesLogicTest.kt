@@ -202,7 +202,7 @@ class RecipesLogicTest {
         }
         assertEquals(RecipeCatalog.all.size, RecipeCatalog.all.map { it.id }.distinct().size)
         assertEquals(RecipeCatalog.all.size, RecipeCatalog.all.map { it.recipe.title.lowercase() }.distinct().size)
-        assertTrue(RecipeCatalog.all.size >= 130)
+        assertTrue(RecipeCatalog.all.size >= 190)
         // Картинки лежат в assets и указаны через file:///android_asset
         val withPhoto = RecipeCatalog.all.filter { it.hasPhoto }
         assertTrue(withPhoto.isNotEmpty())

@@ -24,6 +24,9 @@ interface TaskRepository {
 
     suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean): Result<Unit>
 
+    /** Привязка к событию личного календаря (null — отвязать). */
+    suspend fun setCalendarEvent(familyId: String, taskId: String, eventId: Long?, ownerUid: String): Result<Unit>
+
     /** «Подпихнуть» исполнителя. Возвращает записанную метку `nudgedAt` (нужна как ключ push-уведомления). */
     suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Long>
 

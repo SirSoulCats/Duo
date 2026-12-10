@@ -27,6 +27,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
@@ -76,10 +79,12 @@ import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PantryItem
+import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockKind
 import java.time.LocalDate
 
-/** Вкладка «Дом» (Фаза 3): список покупок с отделами и режимом «В магазине» + холодильник «Съешь меня скоро». */
+/** Вкладка «Кухня»: список покупок с отделами и режимом «В магазине», запасы (Продукты / Бытовая химия / Аптечка), рецепты и меню. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = hiltViewModel(), recipesViewModel: RecipesViewModel = hiltViewModel()) {
@@ -105,13 +110,22 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    DuoHeadline("Дом", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                    if (s.tab == KitchenTab.SHOPPING && s.openCount > 0) {
-                        OutlinedButton(onClick = { viewModel.setStoreMode(true) }) {
-                            Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("В магазине", maxLines = 1)
+                if (s.deleteMode) {
+                    BackHandler { viewModel.exitDeleteMode() }
+                    DeleteModeBar(s, viewModel)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        DuoHeadline("Кухня", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                        val canDelete = (s.tab == KitchenTab.SHOPPING && (s.openCount > 0 || s.bought.isNotEmpty())) || (s.tab == KitchenTab.PANTRY && s.stockItems.isNotEmpty())
+                        if (canDelete) {
+                            IconButton(onClick = { viewModel.enterDeleteMode() }) { Icon(Icons.Filled.DeleteSweep, contentDescription = "Режим удаления") }
+                        }
+                        if (s.tab == KitchenTab.SHOPPING && s.openCount > 0) {
+                            OutlinedButton(onClick = { viewModel.setStoreMode(true) }) {
+                                Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("В магазине", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -139,13 +153,13 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
                 }
             }
 
-            if (s.tab == KitchenTab.PANTRY || s.tab == KitchenTab.RECIPES) {
+            if (!s.deleteMode && (s.tab == KitchenTab.PANTRY || s.tab == KitchenTab.RECIPES)) {
                 FloatingActionButton(
                     onClick = { if (s.tab == KitchenTab.PANTRY) viewModel.openPantry(null) else recipesViewModel.newRecipe() },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                     containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                     contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-                ) { Icon(Icons.Filled.Add, contentDescription = "В холодильник") }
+                ) { Icon(Icons.Filled.Add, contentDescription = if (s.tab == KitchenTab.PANTRY) "В запасы" else "Новый рецепт") }
             }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
@@ -163,7 +177,7 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
     if (rs.autoMenuOpen) AutoMenuSheet(rs, recipesViewModel)
     if (s.catalogOpen) {
         CatalogSheet(
-            inList = (s.sections.flatMap { it.items }).map { it.name.lowercase() }.toSet(),
+            inList = (s.sections.flatMap { it.items }).map { ShoppingCatalog.norm(it.name) }.toSet(),
             onDismiss = { viewModel.setCatalogOpen(false) },
             onAdd = { viewModel.addFromInput(it) },
         )
@@ -174,6 +188,7 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
     s.editingPantry?.let { item ->
         PantryItemSheet(
             item = item,
+            kind = s.stockKind,
             onDismiss = viewModel::closePantry,
             onSave = viewModel::savePantry,
             onEaten = viewModel::removePantry,
@@ -181,25 +196,63 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
         )
     }
     if (s.confirmClear) {
-        var toPantry by remember { mutableStateOf(true) }
-        val perishable = s.bought.count { app.duo.home.data.model.ShoppingCatalog.defaultExpiryDays(it.category) != null }
-        AlertDialog(
-            onDismissRequest = viewModel::dismissClear,
-            title = { Text("Купили ${s.bought.size} ${KitchenViewModel.plural(s.bought.size, "позицию", "позиции", "позиций")}?") },
-            text = {
-                Column {
-                    Text("Отмеченное уйдёт из списка и запомнится для подсказок.")
-                    if (perishable > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { toPantry = !toPantry }) {
-                            Checkbox(checked = toPantry, onCheckedChange = { toPantry = it })
-                            Text("Положить скоропортящееся в холодильник ($perishable) со сроком по умолчанию", style = MaterialTheme.typography.bodyMedium)
-                        }
+        BoughtDialog(s, onConfirm = { viewModel.clearBought(it) }, onDismiss = viewModel::dismissClear)
+    }
+}
+
+/** «Купили N?»: убрать из списка, запомнить для подсказок и разложить по запасам (еда → Продукты, химия → Бытовая химия, лекарства → Аптечка). */
+@Composable
+private fun BoughtDialog(s: KitchenUiState, onConfirm: (toStock: Boolean) -> Unit, onDismiss: () -> Unit) {
+    var toStock by remember { mutableStateOf(true) }
+    val byKind = s.bought.groupingBy { ShoppingCatalog.stockFor(it.category) }.eachCount()
+    val where = StockKind.entries.filter { (byKind[it] ?: 0) > 0 }.joinToString(" · ") { "${it.emoji} ${it.title} ${byKind[it]}" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Купили ${s.bought.size} ${KitchenViewModel.plural(s.bought.size, "позицию", "позиции", "позиций")}?") },
+        text = {
+            Column {
+                Text("Отмеченное уйдёт из списка и запомнится для подсказок.")
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { toStock = !toStock }) {
+                    Checkbox(checked = toStock, onCheckedChange = { toStock = it })
+                    Column {
+                        Text("Разложить по запасам", style = MaterialTheme.typography.bodyMedium)
+                        Text(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { viewModel.clearBought(toPantry && perishable > 0) }) { Text("Готово") } },
-            dismissButton = { TextButton(onClick = viewModel::dismissClear) { Text("Отмена") } },
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(toStock) }) { Text("Готово") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+/** Панель режима удаления: «Выбрано N» · выбрать всё · удалить · закрыть. */
+@Composable
+private fun DeleteModeBar(s: KitchenUiState, viewModel: KitchenViewModel) {
+    var confirm by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
+        IconButton(onClick = viewModel::exitDeleteMode) { Icon(Icons.Filled.Close, contentDescription = "Выйти из режима удаления") }
+        Text(
+            if (s.selectedIds.isEmpty()) "Выберите позиции" else "Выбрано ${s.selectedIds.size}",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = viewModel::selectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Выбрать всё") }
+        TextButton(onClick = { confirm = true }, enabled = s.selectedIds.isNotEmpty()) {
+            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.width(4.dp))
+            Text("Удалить", color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (confirm) {
+        val n = s.selectedIds.size
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Удалить $n ${KitchenViewModel.plural(n, "позицию", "позиции", "позиций")}?") },
+            text = { Text(if (s.tab == KitchenTab.PANTRY) "Из раздела «${s.stockKind.title}» — без записи в историю покупок." else "Из списка покупок — без записи в историю и запасы.") },
+            confirmButton = { TextButton(onClick = { confirm = false; viewModel.deleteSelected() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
         )
     }
 }
@@ -256,7 +309,12 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
                 DuoLabel("${section.department.emoji} ${section.department.name} · ${section.items.size}", modifier = Modifier.padding(top = 8.dp, bottom = 2.dp), color = DuoTheme.style.accent)
             }
             items(section.items, key = { it.id }) { item ->
-                ShoppingRow(item = item, me = s.me, partner = s.partner, onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) })
+                ShoppingRow(
+                    item = item, me = s.me, partner = s.partner,
+                    onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) },
+                    selecting = s.deleteMode, selected = item.id in s.selectedIds,
+                    onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
+                )
             }
         }
 
@@ -264,18 +322,34 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
             item(key = "bought_header") {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
                     DuoLabel("В корзине · ${s.bought.size}", modifier = Modifier.weight(1f))
-                    TextButton(onClick = viewModel::askClear) { Text("Купили ✓") }
+                    if (!s.deleteMode) TextButton(onClick = viewModel::askClear) { Text("Купили ✓") }
                 }
             }
             items(s.bought, key = { it.id }) { item ->
-                ShoppingRow(item = item, me = s.me, partner = s.partner, onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) })
+                ShoppingRow(
+                    item = item, me = s.me, partner = s.partner,
+                    onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) },
+                    selecting = s.deleteMode, selected = item.id in s.selectedIds,
+                    onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ShoppingRow(item: ShoppingItem, me: Member?, partner: Member?, onToggle: () -> Unit, onClick: () -> Unit, big: Boolean = false) {
+private fun ShoppingRow(
+    item: ShoppingItem,
+    me: Member?,
+    partner: Member?,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+    big: Boolean = false,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onSelect: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+) {
     val who = when {
         item.checked && item.checkedByUid.isNotBlank() -> if (item.checkedByUid == me?.uid) me else partner
         !item.checked && item.addedByUid.isNotBlank() && item.addedByUid != me?.uid -> partner
@@ -283,11 +357,17 @@ private fun ShoppingRow(item: ShoppingItem, me: Member?, partner: Member?, onTog
     }
     DuoCard(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        onClick = onClick,
+        onClick = if (selecting) onSelect else onClick,
+        onLongClick = if (selecting) null else onLongClick,
+        containerColor = if (selected) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
         contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = if (big) 6.dp else 2.dp, bottom = if (big) 6.dp else 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = item.checked, onCheckedChange = { onToggle() }, modifier = if (big) Modifier.size(56.dp) else Modifier)
+            if (selecting) {
+                Checkbox(checked = selected, onCheckedChange = { onSelect() }, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error))
+            } else {
+                Checkbox(checked = item.checked, onCheckedChange = { onToggle() }, modifier = if (big) Modifier.size(56.dp) else Modifier)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     item.name,
@@ -377,51 +457,58 @@ private fun StoreModeScreen(s: KitchenUiState, viewModel: KitchenViewModel, cont
         }
     }
     if (s.confirmClear) {
-        var toPantry by remember { mutableStateOf(true) }
-        val perishable = s.bought.count { app.duo.home.data.model.ShoppingCatalog.defaultExpiryDays(it.category) != null }
-        AlertDialog(
-            onDismissRequest = viewModel::dismissClear,
-            title = { Text("Купили ${s.bought.size} ${KitchenViewModel.plural(s.bought.size, "позицию", "позиции", "позиций")}?") },
-            text = {
-                Column {
-                    Text("Отмеченное уйдёт из списка и запомнится для подсказок.")
-                    if (perishable > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { toPantry = !toPantry }) {
-                            Checkbox(checked = toPantry, onCheckedChange = { toPantry = it })
-                            Text("Положить скоропортящееся в холодильник ($perishable)", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
+        BoughtDialog(
+            s,
+            onConfirm = {
+                viewModel.clearBought(it)
+                if (s.openCount == 0) viewModel.setStoreMode(false)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.clearBought(toPantry && perishable > 0)
-                    if (s.openCount == 0) viewModel.setStoreMode(false)
-                }) { Text("Готово") }
-            },
-            dismissButton = { TextButton(onClick = viewModel::dismissClear) { Text("Отмена") } },
+            onDismiss = viewModel::dismissClear,
         )
     }
 }
 
-// ---------------------------------------------------------------- Холодильник
+// ---------------------------------------------------------------- Запасы
 
 @Composable
 private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
     val today = remember { LocalDate.now() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item(key = "stock_kinds") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StockKind.entries.forEach { k ->
+                    val n = s.stockCounts[k] ?: 0
+                    FilterChip(
+                        selected = s.stockKind == k,
+                        onClick = { viewModel.setStockKind(k) },
+                        label = { Text(if (n > 0) "${k.emoji} ${k.title} · $n" else "${k.emoji} ${k.title}", maxLines = 1) },
+                    )
+                }
+            }
+        }
         if (s.pantrySections.isEmpty()) {
             item {
-                EmptyState(
-                    emoji = "🧊",
-                    title = "Холодильник пуст",
-                    hint = "Добавьте продукты со сроком годности — Duo напомнит «съешь меня скоро». После «Купили ✓» скоропортящееся попадает сюда само.",
-                )
+                when (s.stockKind) {
+                    StockKind.FOOD -> EmptyState(
+                        emoji = "🧊",
+                        title = "Продуктов пока нет",
+                        hint = "Добавьте продукты со сроком годности — Duo напомнит «съешь меня скоро». После «Купили ✓» еда попадает сюда сама.",
+                    )
+                    StockKind.HOUSEHOLD -> EmptyState(
+                        emoji = "🧴",
+                        title = "Бытовая химия",
+                        hint = "Порошок, губки, мешки для мусора, корм — всё, что лежит дома. Кончилось → одной кнопкой в покупки.",
+                    )
+                    StockKind.MEDS -> EmptyState(
+                        emoji = "💊",
+                        title = "Аптечка пуста",
+                        hint = "Добавьте лекарства со сроком годности и пометкой «от чего» — найдёте нужное за секунду и не пропустите просрочку.",
+                    )
+                }
             }
         }
         s.pantrySections.forEach { section ->
@@ -433,26 +520,55 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
                 )
             }
             items(section.items, key = { it.id }) { item ->
-                PantryRow(item = item, today = today, onClick = { viewModel.openPantry(item) }, onEaten = { viewModel.removePantry(item) })
+                PantryRow(
+                    item = item, today = today, kind = s.stockKind,
+                    onClick = { viewModel.openPantry(item) },
+                    onEaten = { viewModel.removePantry(item) },
+                    onOut = { viewModel.pantryToShopping(item, removeFromPantry = true) },
+                    selecting = s.deleteMode, selected = item.id in s.selectedIds,
+                    onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PantryRow(item: PantryItem, today: LocalDate, onClick: () -> Unit, onEaten: () -> Unit) {
+private fun PantryRow(
+    item: PantryItem,
+    today: LocalDate,
+    kind: StockKind,
+    onClick: () -> Unit,
+    onEaten: () -> Unit,
+    onOut: () -> Unit,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onSelect: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
+) {
     val exp = item.expiresOn
     val expired = exp != null && exp.isBefore(today)
-    val soon = exp != null && !expired && !exp.isAfter(today.plusDays(KitchenViewModel.SOON_DAYS))
-    val dep = app.duo.home.data.model.ShoppingCatalog.department(item.category)
-    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+    val soonDays = if (kind == StockKind.MEDS) KitchenViewModel.MEDS_SOON_DAYS else KitchenViewModel.SOON_DAYS
+    val soon = exp != null && !expired && !exp.isAfter(today.plusDays(soonDays))
+    DuoCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = if (selecting) onSelect else onClick,
+        onLongClick = if (selecting) null else onLongClick,
+        containerColor = if (selected) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentPadding = PaddingValues(start = if (selecting) 4.dp else 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(dep.emoji, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.width(10.dp))
+            if (selecting) {
+                Checkbox(checked = selected, onCheckedChange = { onSelect() }, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error))
+            } else {
+                Text(ShoppingCatalog.emojiFor(item.name, item.category), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val label = buildString {
                     append(app.duo.home.data.model.formatQuantity(item.quantity, item.unit))
+                    if (item.purpose.isNotBlank()) append(" · ").append(item.purpose)
                     exp?.let { append(" · ").append(KitchenViewModel.expiryLabel(it, today)) }
                     if (item.note.isNotBlank()) append(" · ").append(item.note)
                 }
@@ -464,7 +580,13 @@ private fun PantryRow(item: PantryItem, today: LocalDate, onClick: () -> Unit, o
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(onClick = onEaten) { Text(if (expired) "Выкинуть" else "Съели") }
+            if (!selecting) {
+                when {
+                    expired -> TextButton(onClick = onEaten) { Text("Выкинуть") }
+                    kind == StockKind.FOOD -> TextButton(onClick = onEaten) { Text("Съели") }
+                    else -> TextButton(onClick = onOut) { Text("Кончилось", maxLines = 1) }
+                }
+            }
         }
     }
 }

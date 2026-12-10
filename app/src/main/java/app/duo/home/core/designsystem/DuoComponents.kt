@@ -3,6 +3,8 @@ package app.duo.home.core.designsystem
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +42,13 @@ import androidx.compose.ui.unit.dp
 import app.duo.home.core.theme.DuoTheme
 
 /** Карточка в стиле текущего «мира»: уютная (скругления 20dp, мягкая тень) или Nothing (строгая, тонкая рамка). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DuoCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    /** Длинный тап (например, вход в режим удаления). Работает только вместе с [onClick]. */
+    onLongClick: (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
@@ -55,7 +60,14 @@ fun DuoCard(
     // contentColor задаём явно: contentColorFor() для «пользовательских» цветов фона возвращает чёрный по умолчанию.
     val colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = MaterialTheme.colorScheme.onSurface)
 
-    if (onClick != null) {
+    if (onClick != null && onLongClick != null) {
+        Card(
+            modifier = modifier.clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            shape = shape, colors = colors, elevation = elevation, border = border,
+        ) {
+            Column(Modifier.padding(contentPadding), content = content)
+        }
+    } else if (onClick != null) {
         Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors, elevation = elevation, border = border) {
             Column(Modifier.padding(contentPadding), content = content)
         }

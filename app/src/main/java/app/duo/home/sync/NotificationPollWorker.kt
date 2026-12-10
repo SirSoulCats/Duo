@@ -15,6 +15,7 @@ import app.duo.home.domain.repository.AuthRepository
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.FinanceRepository
+import app.duo.home.domain.repository.HouseRepository
 import app.duo.home.domain.repository.PokeRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
@@ -26,7 +27,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Фоновая проверка уведомлений, когда процесс приложения убит и snapshot-слушатели не работают:
- * раз в ~15 минут (минимум WorkManager) читаем с сервера свежие «тыки», «подпихи», статусы («еду домой», «батарея села») и регулярные платежи, а также отправляем партнёру свой заряд
+ * раз в ~15 минут (минимум WorkManager) читаем с сервера свежие «тыки», «подпихи», статусы («еду домой», «батарея села»), регулярные платежи, радар дат и ТО дома, а также отправляем партнёру свой заряд
  * и показываем то, что ещё не показывали ([NotificationSync] дедуплицирует по ключам).
  *
  * Это клиентская страховка на случай, когда прямой FCM push недоступен (нет ключа в сборке, нет сети у отправителя): задержка до 15 минут,
@@ -43,6 +44,7 @@ class NotificationPollWorker @AssistedInject constructor(
     private val tasks: TaskRepository,
     private val finance: FinanceRepository,
     private val dashboard: DashboardRepository,
+    private val house: HouseRepository,
     private val prefs: NotificationPreferences,
     private val battery: BatterySync,
     private val sync: NotificationSync,
@@ -65,6 +67,9 @@ class NotificationPollWorker @AssistedInject constructor(
         finance.fetchRecurring(fid)
             .onSuccess { sync.handlePaymentReminders(it, members) }
             .onFailure { failed = true }
+        val dates = house.fetchDates(fid).getOrElse { failed = true; emptyList() }
+        val maintenance = house.fetchMaintenance(fid).getOrElse { failed = true; emptyList() }
+        if (dates.isNotEmpty() || maintenance.isNotEmpty()) sync.handleHouseReminders(dates, maintenance)
         dashboard.fetchStatuses(fid)
             .onSuccess { sync.handleStatuses(me, it, members, prefs.current().statusChangeAlerts) }
             .onFailure { failed = true }

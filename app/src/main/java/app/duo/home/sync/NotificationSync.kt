@@ -1,6 +1,8 @@
 package app.duo.home.sync
 
 import app.duo.home.core.util.Dates
+import app.duo.home.data.model.ImportantDate
+import app.duo.home.data.model.MaintenanceItem
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.Poke
@@ -150,6 +152,50 @@ class NotificationSync @Inject constructor(
                 title = "$whenText: ${r.title}",
                 text = details.joinToString(" · "),
                 deepLink = "finance",
+            )
+        }
+    }
+
+    /**
+     * Радар дат и ТО дома: дата — за [ImportantDate.remindDaysBefore] дней и в сам день (ключ на дату наступления),
+     * дело по дому — в день срока и раз в неделю, пока не сделано (ключ на срок + неделя). Тоже не ночью.
+     */
+    suspend fun handleHouseReminders(
+        dates: List<ImportantDate>,
+        maintenance: List<MaintenanceItem>,
+        today: LocalDate = LocalDate.now(),
+        now: LocalTime = LocalTime.now(),
+    ) {
+        if (now < QUIET_UNTIL || now >= QUIET_FROM) return
+        dates.forEach { d ->
+            val base = Dates.fromIso(d.date) ?: return@forEach
+            val next = app.duo.home.ui.home.DashboardViewModel.nextOccurrence(today, base, d.repeatYearly) ?: return@forEach
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, next).toInt()
+            val emoji = app.duo.home.ui.house.DateKind.of(d.kind).emoji
+            val stage = when {
+                days == 0 -> "today"
+                days in 1..d.remindDaysBefore && d.remindDaysBefore > 0 -> "before"
+                else -> return@forEach
+            }
+            showOnce(
+                key = "date:${d.id}:${next}:$stage",
+                channelId = DuoNotificationChannels.HOUSE,
+                title = if (days == 0) "$emoji Сегодня: ${d.title}" else "$emoji ${d.title} — через ${Dates.pluralDays(days.toLong())}",
+                text = listOfNotNull(next.format(dueFormatter), d.note.takeIf { it.isNotBlank() }).joinToString(" · "),
+                deepLink = "house",
+            )
+        }
+        maintenance.forEach { m ->
+            val due = m.nextDueOn ?: return@forEach
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, due)
+            if (days > 0) return@forEach
+            val week = (-days) / 7
+            showOnce(
+                key = "maint:${m.id}:${m.nextDueAt}:$week",
+                channelId = DuoNotificationChannels.HOUSE,
+                title = if (days == 0L) "🧰 Пора: ${m.title}" else "🧰 Давно пора: ${m.title}",
+                text = (if (days == 0L) "Сегодня по плану" else "Просрочено на ${Dates.pluralDays(-days)}") + " · " + app.duo.home.ui.house.HouseViewModel.intervalLabel(m.intervalDays),
+                deepLink = "house",
             )
         }
     }

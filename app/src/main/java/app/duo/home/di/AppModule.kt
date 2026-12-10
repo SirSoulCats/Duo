@@ -66,4 +66,5 @@ abstract class RepositoryModule {
     @Binds abstract fun bindShopping(impl: ShoppingRepositoryImpl): ShoppingRepository
     @Binds abstract fun bindRecipes(impl: RecipeRepositoryImpl): RecipeRepository
     @Binds abstract fun bindFinance(impl: FinanceRepositoryImpl): FinanceRepository
+    @Binds abstract fun bindHouse(impl: app.duo.home.data.repository.HouseRepositoryImpl): app.duo.home.domain.repository.HouseRepository
 }

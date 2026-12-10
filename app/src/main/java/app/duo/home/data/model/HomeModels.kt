@@ -37,12 +37,18 @@ data class Task(
     /** «Подпихнуть»: когда и кто напомнил исполнителю. */
     val nudgedAt: Long? = null,
     val nudgedByUid: String = "",
+    /** Запланированное событие в системном календаре: id события и чей это календарь (события локальны для телефона). */
+    val calendarEventId: Long? = null,
+    val calendarOwnerUid: String = "",
     val createdByUid: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
 ) {
     @get:Exclude
     val isRepeating: Boolean get() = repeatRule != "none" && repeatRule.isNotBlank()
+
+    @get:Exclude
+    val allSubtasksDone: Boolean get() = subtasks.isNotEmpty() && subtasks.all { it.done }
 
     @get:Exclude
     val subtasksDone: Int get() = subtasks.count { it.done }
@@ -208,7 +214,21 @@ data class PurchaseHistoryItem(
     val buyCount: Int = 0,
 )
 
-/** `pantry/{itemId}` — холодильник / кладовая. */
+/**
+ * Запасы дома: три одинаковых по структуре коллекции — `pantry` (Продукты), `household` (Бытовая химия и расходники),
+ * `medicine` (Аптечка). Купленное из «Закупок» раскладывается по ним автоматически по отделу товара.
+ */
+enum class StockKind(val id: String, val title: String, val emoji: String, val collection: String) {
+    FOOD("food", "Продукты", "🥦", "pantry"),
+    HOUSEHOLD("household", "Бытовая химия", "🧴", "household"),
+    MEDS("meds", "Аптечка", "💊", "medicine");
+
+    companion object {
+        fun of(id: String?): StockKind = entries.firstOrNull { it.id == id } ?: FOOD
+    }
+}
+
+/** `pantry|household|medicine/{itemId}` — позиция запасов (продукты, химия, лекарства). */
 data class PantryItem(
     @DocumentId val id: String = "",
     val name: String = "",
@@ -218,6 +238,8 @@ data class PantryItem(
     val unit: String = "шт",
     val category: String = "",
     val note: String = "",
+    /** Для аптечки: от чего («от головы», «при простуде»). */
+    val purpose: String = "",
     val addedByUid: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
@@ -423,9 +445,12 @@ data class Parcel(
 data class WikiArticle(
     @DocumentId val id: String = "",
     val title: String = "",
+    /** Раздел вики: «О нас», «Размеры», «Дом», «Питомцы», «Разное». */
     val category: String = "",
     val content: String = "",
     val updatedAt: Long = 0L,
+    val updatedByUid: String = "",
+    val createdAt: Long = 0L,
 )
 
 /** `medicine/{itemId}` */
@@ -444,7 +469,12 @@ data class MaintenanceItem(
     val intervalDays: Int = 30,
     val lastDoneAt: Long = 0L,
     val nextDueAt: Long = 0L,
-)
+    val note: String = "",
+    val createdByUid: String = "",
+) {
+    @get:Exclude
+    val nextDueOn: java.time.LocalDate? get() = nextDueAt.takeIf { it > 0 }?.let { Dates.epochMillisToLocalDate(it) }
+}
 
 /** `importantDates/{dateId}` */
 data class ImportantDate(
@@ -454,6 +484,10 @@ data class ImportantDate(
     val date: String = "",
     val remindDaysBefore: Int = 7,
     val repeatYearly: Boolean = true,
+    /** birthday / anniversary / countdown / other — для иконки в «Радаре дат». */
+    val kind: String = "other",
+    val note: String = "",
+    val createdByUid: String = "",
 )
 
 /** `links/{linkId}` */

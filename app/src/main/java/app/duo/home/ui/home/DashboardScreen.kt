@@ -220,7 +220,7 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
-                    DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate })
+                    DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenTab(HomeTab.HOUSE) })
                 }
                 Spacer(Modifier.height(16.dp))
 
@@ -599,14 +599,14 @@ private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUse
 }
 
 @Composable
-private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit) {
-    DuoCard(modifier = Modifier.fillMaxWidth()) {
+private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit, onOpen: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         CardTitle("📅", "Ближайшие даты") {
             IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить дату") }
         }
         if (events.isEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Hint("Ничего важного в ближайшие 3 месяца. Добавьте дату рождения в профиле и дату начала отношений — они появятся здесь.")
+            Hint("Ничего важного в ближайшие 3 месяца. Добавьте дату рождения в профиле и дату начала отношений — они появятся здесь. Все даты — во вкладке «Дом».")
         } else {
             events.forEach { e ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

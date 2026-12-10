@@ -196,27 +196,25 @@ class RecipesViewModel @Inject constructor(
         val m = me.value ?: return
         val missing = missingFor(listOf(recipe to portions), lastPantry, shoppingNames.value)
         viewModelScope.launch {
-            var added = 0
-            missing.forEach { ing ->
+            // Одним WriteBatch — список у партнёра обновится разом, а не по одной строке.
+            val items = missing.map { ing ->
                 val unit = shoppingUnit(ing.unit)
                 val note = if (ing.unit.isNotBlank() && unit != ing.unit && ing.qty > 0) {
                     "${app.duo.home.data.model.formatQuantity(ing.qty, ing.unit)} для «${recipe.title}»"
                 } else {
                     "для «${recipe.title}»"
                 }
-                shopping.add(
-                    fid,
-                    ShoppingItem(
-                        name = ing.name,
-                        quantity = if (ing.qty > 0 && unit == ing.unit) ing.qty else 1.0,
-                        unit = unit,
-                        category = ShoppingCatalog.guessDepartment(ing.name),
-                        addedByUid = m.uid,
-                        addedFromRecipeId = recipe.id,
-                        note = note,
-                    ),
-                ).onSuccess { added++ }
+                ShoppingItem(
+                    name = ing.name,
+                    quantity = if (ing.qty > 0 && unit == ing.unit) ing.qty else 1.0,
+                    unit = unit,
+                    category = ShoppingCatalog.guessDepartment(ing.name),
+                    addedByUid = m.uid,
+                    addedFromRecipeId = recipe.id,
+                    note = note,
+                )
             }
+            val added = if (items.isEmpty()) 0 else shopping.addAll(fid, items).getOrElse { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") }; return@launch }
             haptics.success()
             ui.update { it.copy(message = if (added == 0) "Всё уже есть дома или в списке 🎉" else "В список покупок: $added ${KitchenViewModel.plural(added, "позиция", "позиции", "позиций")}") }
         }
@@ -278,9 +276,10 @@ class RecipesViewModel @Inject constructor(
         if (toAdd.isEmpty()) { ui.update { it.copy(message = "Эти рецепты уже есть в вашей книге") }; return }
         ui.update { it.copy(catalogAdding = true) }
         viewModelScope.launch {
-            var n = 0
             val now = Dates.now()
-            toAdd.forEach { c -> recipes.add(fid, c.recipe.copy(createdByUid = uid, createdAt = now, updatedAt = now)).onSuccess { n++ } }
+            // Весь выбор — одним WriteBatch (до 450 рецептов за раз), а не по одному запросу на рецепт.
+            val n = recipes.addAll(fid, toAdd.map { c -> c.recipe.copy(createdByUid = uid, createdAt = now, updatedAt = now) })
+                .getOrElse { e -> ui.update { it.copy(catalogAdding = false, message = "Не вышло: ${e.message}") }; return@launch }.size
             haptics.success()
             ui.update { it.copy(catalogAdding = false, catalogAdded = it.catalogAdded + toAdd.map { c -> c.id }, message = "Добавили $n ${KitchenViewModel.plural(n, "рецепт", "рецепта", "рецептов")} из каталога") }
         }
@@ -329,7 +328,7 @@ class RecipesViewModel @Inject constructor(
             var removed = 0
             if (removeUsedFromPantry) {
                 val used = lines(recipe, recipe.portions, lastPantry, emptyList()).mapNotNull { it.inPantry }.distinctBy { it.id }
-                used.forEach { p -> shopping.deletePantry(fid, p.id).onSuccess { removed++ } }
+                if (used.isNotEmpty()) shopping.deletePantryMany(fid, used.map { it.id }).onSuccess { removed = it }
             }
             haptics.success()
             ui.update { it.copy(cooking = null, cookFinished = false, timer = null, message = "Приятного аппетита! 🍽️" + if (removed > 0) " Из холодильника убрали $removed." else "") }
@@ -400,8 +399,7 @@ class RecipesViewModel @Inject constructor(
             val toIso = Dates.toIso(options.start.plusDays((options.days - 1).coerceAtLeast(0).toLong()))
             val existing = runCatching { recipes.observeMenu(fid, fromIso, toIso).first() }.getOrDefault(emptyList())
             val entries = AutoMenuPlanner.plan(all, options, existing, uid)
-            var n = 0
-            entries.forEach { e -> recipes.setMenu(fid, e).onSuccess { n++ } }
+            val n = recipes.setMenuAll(fid, entries).getOrElse { e -> ui.update { it.copy(autoPlanning = false, message = "Не вышло: ${e.message}") }; return@launch }
             // Показать неделю, с которой начинается план
             val ws = options.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             weekStart.value = ws
@@ -428,21 +426,18 @@ class RecipesViewModel @Inject constructor(
             val pantryNow = lastPantry
             val shopNow = shoppingNames.value
             val missing = missingFor(planned, pantryNow, shopNow)
-            var added = 0
-            missing.forEach { ing ->
+            val items = missing.map { ing ->
                 val unit = shoppingUnit(ing.unit)
-                shopping.add(
-                    fid,
-                    ShoppingItem(
-                        name = ing.name,
-                        quantity = if (ing.qty > 0 && unit == ing.unit) ing.qty else 1.0,
-                        unit = unit,
-                        category = ShoppingCatalog.guessDepartment(ing.name),
-                        addedByUid = m.uid,
-                        note = if (ing.qty > 0 && unit != ing.unit) "${app.duo.home.data.model.formatQuantity(ing.qty, ing.unit)} · меню недели" else "меню недели",
-                    ),
-                ).onSuccess { added++ }
+                ShoppingItem(
+                    name = ing.name,
+                    quantity = if (ing.qty > 0 && unit == ing.unit) ing.qty else 1.0,
+                    unit = unit,
+                    category = ShoppingCatalog.guessDepartment(ing.name),
+                    addedByUid = m.uid,
+                    note = if (ing.qty > 0 && unit != ing.unit) "${app.duo.home.data.model.formatQuantity(ing.qty, ing.unit)} · меню недели" else "меню недели",
+                )
             }
+            val added = if (items.isEmpty()) 0 else shopping.addAll(fid, items).getOrElse { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") }; return@launch }
             haptics.success()
             ui.update { it.copy(message = if (added == 0) "Для меню недели всё уже есть 🎉" else "В список покупок: $added ${KitchenViewModel.plural(added, "позиция", "позиции", "позиций")} для меню недели") }
         }

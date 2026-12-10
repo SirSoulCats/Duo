@@ -45,6 +45,80 @@ object CalendarLogger {
             ?: candidates.firstOrNull()?.first
     }
 
+    /**
+     * Запланированная задача в календаре: событие на день срока (весь день) или на время [dueTime] (час, напоминание за 30 мин).
+     * @param dueDate локальная полночь дня срока (epoch millis).
+     * @return id события или null, если календаря/разрешения нет.
+     */
+    fun insertPlanned(context: Context, title: String, description: String, dueDate: Long, dueTime: String): Long? {
+        val calendarId = primaryCalendarId(context) ?: return null
+        val values = plannedValues(title, description, dueDate, dueTime).apply { put(CalendarContract.Events.CALENDAR_ID, calendarId) }
+        return runCatching {
+            val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return null
+            val id = uri.lastPathSegment?.toLongOrNull() ?: return null
+            if (dueTime.isNotBlank()) {
+                val reminder = ContentValues().apply {
+                    put(CalendarContract.Reminders.EVENT_ID, id)
+                    put(CalendarContract.Reminders.MINUTES, 30)
+                    put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+                }
+                context.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, reminder)
+            }
+            id
+        }.getOrNull()
+    }
+
+    /** Перенести/переименовать запланированное событие. @return false, если события уже нет. */
+    fun updatePlanned(context: Context, eventId: Long, title: String, description: String, dueDate: Long, dueTime: String): Boolean {
+        if (!hasPermission(context)) return false
+        val values = plannedValues(title, description, dueDate, dueTime)
+        return runCatching { context.contentResolver.update(eventUri(eventId), values, null, null) > 0 }.getOrDefault(false)
+    }
+
+    /** Пометить запланированное событие выполненным: «✅ Название» и описание с временем. */
+    fun markDone(context: Context, eventId: Long, title: String, done: Boolean): Boolean {
+        if (!hasPermission(context)) return false
+        val values = ContentValues().apply {
+            put(CalendarContract.Events.TITLE, if (done) "✅ $title" else title)
+            put(CalendarContract.Events.DESCRIPTION, if (done) "Выполнено в Duo" else "Запланировано в Duo")
+        }
+        return runCatching { context.contentResolver.update(eventUri(eventId), values, null, null) > 0 }.getOrDefault(false)
+    }
+
+    fun deleteEvent(context: Context, eventId: Long): Boolean {
+        if (!hasPermission(context)) return false
+        return runCatching { context.contentResolver.delete(eventUri(eventId), null, null) > 0 }.getOrDefault(false)
+    }
+
+    private fun eventUri(eventId: Long) = android.content.ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+
+    private fun plannedValues(title: String, description: String, dueDate: Long, dueTime: String): ContentValues = ContentValues().apply {
+        put(CalendarContract.Events.TITLE, title)
+        put(CalendarContract.Events.DESCRIPTION, description)
+        val (start, end, allDay) = plannedWindow(dueDate, dueTime)
+        put(CalendarContract.Events.DTSTART, start)
+        put(CalendarContract.Events.DTEND, end)
+        put(CalendarContract.Events.ALL_DAY, if (allDay) 1 else 0)
+        put(CalendarContract.Events.EVENT_TIMEZONE, if (allDay) "UTC" else TimeZone.getDefault().id)
+        put(CalendarContract.Events.HAS_ALARM, if (allDay) 0 else 1)
+    }
+
+    /**
+     * Окно события: без времени — весь день (для all-day CalendarContract требует полночь в UTC),
+     * со временем «HH:mm» — час начиная с этого времени в локальной зоне.
+     */
+    fun plannedWindow(dueDate: Long, dueTime: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Triple<Long, Long, Boolean> {
+        val day = java.time.Instant.ofEpochMilli(dueDate).atZone(zone).toLocalDate()
+        val time = runCatching { java.time.LocalTime.parse(dueTime) }.getOrNull()
+        return if (time == null) {
+            val start = day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+            Triple(start, start + 24 * 60 * 60_000L, true)
+        } else {
+            val start = day.atTime(time).atZone(zone).toInstant().toEpochMilli()
+            Triple(start, start + 60 * 60_000L, false)
+        }
+    }
+
     /** @return true, если событие записано. */
     fun logCompletedTask(context: Context, title: String, doneAt: Long, durationMinutes: Int = 30): Boolean {
         val calendarId = primaryCalendarId(context) ?: return false
