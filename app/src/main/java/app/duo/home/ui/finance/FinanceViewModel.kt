@@ -1,0 +1,316 @@
+package app.duo.home.ui.finance
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.util.Dates
+import app.duo.home.data.model.Expense
+import app.duo.home.data.model.ExpenseCategories
+import app.duo.home.data.model.FinanceSettings
+import app.duo.home.data.model.FnsReceipt
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.MeterReading
+import app.duo.home.data.model.MeterType
+import app.duo.home.data.model.RecurringPayment
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.FinanceRepository
+import app.duo.home.domain.repository.UserRepository
+import app.duo.home.domain.usecase.FinanceMath
+import app.duo.home.domain.usecase.MeterRow
+import app.duo.home.domain.usecase.MonthSummary
+import app.duo.home.domain.usecase.RecurringStatus
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import javax.inject.Inject
+
+enum class FinanceTab(val title: String) { EXPENSES("Расходы"), PAYMENTS("Платежи"), METERS("Счётчики") }
+
+/** Группа трат за один день. */
+data class ExpenseDay(val date: LocalDate, val items: List<Expense>, val total: Double)
+
+data class FinanceUiState(
+    val loading: Boolean = true,
+    val me: Member? = null,
+    val partner: Member? = null,
+    val tab: FinanceTab = FinanceTab.EXPENSES,
+    val month: YearMonth = YearMonth.now(),
+    val expenses: List<Expense> = emptyList(),
+    val days: List<ExpenseDay> = emptyList(),
+    val summary: MonthSummary? = null,
+    /** > 0 — партнёр должен мне, < 0 — я партнёру. За всё время. */
+    val balance: Double = 0.0,
+    val recurring: List<RecurringStatus> = emptyList(),
+    val readings: List<MeterReading> = emptyList(),
+    val settings: FinanceSettings = FinanceSettings(),
+    val meterTypes: List<MeterType> = MeterType.DEFAULT,
+    val meterRows: Map<MeterType, List<MeterRow>> = emptyMap(),
+    // --- листы/диалоги ---
+    val editingExpense: Expense? = null,
+    val scanning: Boolean = false,
+    val settleOpen: Boolean = false,
+    val editingRecurring: RecurringPayment? = null,
+    val paying: RecurringStatus? = null,
+    val addingReading: MeterType? = null,
+    val tariffsOpen: Boolean = false,
+    val message: String? = null,
+) {
+    val isCurrentMonth: Boolean get() = month == YearMonth.now()
+    fun tariff(t: MeterType): Double = settings.tariffs[t.id] ?: t.defaultTariff
+    fun name(uid: String): String {
+        val p = partner
+        return when {
+            uid == me?.uid -> "Я"
+            p != null && uid == p.uid -> p.customNicknameByPartner.ifBlank { p.displayName }.ifBlank { "Партнёр" }
+            else -> "?"
+        }
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class FinanceViewModel @Inject constructor(
+    private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val finance: FinanceRepository,
+    private val haptics: DuoHaptics,
+) : ViewModel() {
+
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private fun <T> perFamily(empty: T, block: (String) -> Flow<T>) =
+        me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
+
+    private val ui = MutableStateFlow(FinanceUiState())
+    private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
+    private val expenses = perFamily(emptyList<Expense>()) { finance.observeExpenses(it) }
+    private val recurring = perFamily(emptyList<RecurringPayment>()) { finance.observeRecurring(it) }
+    private val readings = perFamily(emptyList<MeterReading>()) { finance.observeReadings(it) }
+    private val settings = perFamily(FinanceSettings()) { finance.observeSettings(it) }
+
+    val state: StateFlow<FinanceUiState> = combine(
+        combine(me, members) { m, list -> m to list },
+        expenses, recurring, readings,
+        combine(settings, ui) { s, u -> s to u },
+    ) { (m, memberList), exp, rec, rd, (st, u) ->
+        val partner = memberList.firstOrNull { it.uid != m?.uid }
+        val today = LocalDate.now()
+        val monthList = FinanceMath.inMonth(exp, u.month).sortedByDescending { it.date }
+        val days = monthList.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
+            .map { (d, l) -> ExpenseDay(d, l, l.filter { !it.isSettle }.sumOf { it.amount }) }
+        val types = st.meters.mapNotNull { MeterType.of(it) }.ifEmpty { MeterType.DEFAULT }
+        u.copy(
+            loading = m == null,
+            me = m,
+            partner = partner,
+            expenses = exp,
+            days = days,
+            summary = FinanceMath.summary(exp, u.month, m?.uid, partner?.uid),
+            balance = FinanceMath.balance(exp, m?.uid, partner?.uid),
+            recurring = FinanceMath.recurringStatuses(rec, u.month, today),
+            readings = rd,
+            settings = st,
+            meterTypes = types,
+            meterRows = types.associateWith { t -> FinanceMath.meterRows(rd, t, st.tariffs[t.id] ?: t.defaultTariff) },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState())
+
+    private val familyId: String? get() = me.value?.familyId?.takeIf { it.isNotBlank() }
+    private val uid: String get() = me.value?.uid.orEmpty()
+
+    fun consumeMessage() = ui.update { it.copy(message = null) }
+    fun setTab(t: FinanceTab) = ui.update { it.copy(tab = t) }
+    fun shiftMonth(delta: Int) = ui.update { it.copy(month = it.month.plusMonths(delta.toLong())) }
+    fun toToday() = ui.update { it.copy(month = YearMonth.now()) }
+
+    // ---------------------------------------------------------------- траты
+
+    fun newExpense(prefill: Expense? = null) = ui.update {
+        it.copy(editingExpense = prefill ?: Expense(paidByUid = uid, date = Dates.now(), category = ""), scanning = false)
+    }
+
+    fun edit(e: Expense) = ui.update { it.copy(editingExpense = e) }
+    fun closeEditor() = ui.update { it.copy(editingExpense = null) }
+
+    fun saveExpense(e: Expense) {
+        val fid = familyId ?: return
+        if (e.amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
+        val clean = e.copy(
+            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category) + " " + e.category.ifBlank { "Трата" } }.trim(),
+            category = e.category.ifBlank { ExpenseCategories.guess(e.title) },
+            paidByUid = e.paidByUid.ifBlank { uid },
+            createdByUid = e.createdByUid.ifBlank { uid },
+        )
+        viewModelScope.launch {
+            val result: Result<Unit> = if (clean.id.isBlank()) finance.addExpense(fid, clean).map { } else finance.updateExpense(fid, clean)
+            result.fold(
+                onSuccess = { haptics.success(); ui.update { it.copy(editingExpense = null, message = "Записали ${FinanceMath.money(clean.amount)} · ${clean.title}") } },
+                onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
+            )
+        }
+    }
+
+    fun deleteExpense(e: Expense) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.deleteExpense(fid, e.id).onSuccess { ui.update { it.copy(editingExpense = null, message = "Удалили «${e.title}»") } } }
+    }
+
+    // ---------------------------------------------------------------- чек ФНС
+
+    fun startScan() = ui.update { it.copy(scanning = true) }
+    fun stopScan() = ui.update { it.copy(scanning = false) }
+
+    /** Результат сканера или вставленная строка QR. */
+    fun onReceipt(raw: String) {
+        val r = FnsReceipt.parse(raw)
+        if (r == null) {
+            ui.update { it.copy(scanning = false, message = "Это не QR чека ФНС (нужны параметры t, s, fn, i, fp)") }
+            return
+        }
+        haptics.success()
+        val dup = state.value.expenses.firstOrNull { it.receiptFnQrRaw.isNotBlank() && sameReceipt(it.receiptFnQrRaw, r) }
+        if (dup != null) {
+            ui.update { it.copy(scanning = false, message = "Этот чек уже записан: «${dup.title}» ${FinanceMath.money(dup.amount)}") }
+            return
+        }
+        newExpense(
+            Expense(
+                title = "Чек",
+                amount = r.sum,
+                paidByUid = uid,
+                date = r.dateMillis ?: Dates.now(),
+                receiptFnQrRaw = r.raw,
+                category = "Продукты",
+            ),
+        )
+    }
+
+    private fun sameReceipt(raw: String, r: FnsReceipt): Boolean {
+        val other = FnsReceipt.parse(raw) ?: return false
+        return other.fn == r.fn && other.fd == r.fd && other.fp == r.fp && r.fn.isNotBlank()
+    }
+
+    // ---------------------------------------------------------------- баланс
+
+    fun openSettle() = ui.update { it.copy(settleOpen = true) }
+    fun closeSettle() = ui.update { it.copy(settleOpen = false) }
+
+    /** Перевод для погашения долга: платит должник, вся сумма «за партнёра». */
+    fun settle(amount: Double) {
+        val fid = familyId ?: return
+        val s = state.value
+        val partner = s.partner ?: return
+        if (amount <= 0) return
+        val payer = if (s.balance < 0) uid else partner.uid
+        val receiver = if (payer == uid) s.name(partner.uid) else "мне"
+        viewModelScope.launch {
+            finance.addExpense(
+                fid,
+                Expense(title = "Перевод $receiver", amount = amount, paidByUid = payer, splitRatio = 0.0, category = "Перевод", date = Dates.now(), kind = Expense.KIND_SETTLE, createdByUid = uid),
+            ).onSuccess { haptics.success(); ui.update { it.copy(settleOpen = false, message = "Рассчитались на ${FinanceMath.money(amount)} 🤝") } }
+        }
+    }
+
+    // ---------------------------------------------------------------- регулярные платежи
+
+    fun newRecurring() = ui.update { it.copy(editingRecurring = RecurringPayment(dayOfMonth = 10)) }
+    fun editRecurring(r: RecurringPayment) = ui.update { it.copy(editingRecurring = r) }
+    fun closeRecurring() = ui.update { it.copy(editingRecurring = null) }
+
+    fun saveRecurring(r: RecurringPayment) {
+        val fid = familyId ?: return
+        if (r.title.isBlank()) return
+        viewModelScope.launch {
+            finance.upsertRecurring(fid, r.copy(title = r.title.trim(), dayOfMonth = r.dayOfMonth.coerceIn(1, 31)))
+                .onSuccess { haptics.success(); ui.update { it.copy(editingRecurring = null, message = "Сохранили «${r.title.trim()}»") } }
+        }
+    }
+
+    fun deleteRecurring(r: RecurringPayment) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.deleteRecurring(fid, r.id).onSuccess { ui.update { it.copy(editingRecurring = null, message = "Удалили «${r.title}»") } } }
+    }
+
+    fun askPay(status: RecurringStatus) = ui.update { it.copy(paying = status) }
+    fun closePay() = ui.update { it.copy(paying = null) }
+
+    /** «Оплачено»: записываем трату и отмечаем период. */
+    fun pay(status: RecurringStatus, amount: Double, paidByUid: String) {
+        val fid = familyId ?: return
+        if (amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
+        val r = status.payment
+        viewModelScope.launch {
+            finance.addExpense(
+                fid,
+                Expense(
+                    title = r.title, amount = amount, paidByUid = paidByUid.ifBlank { uid }, splitRatio = r.splitRatio, category = r.category,
+                    date = Dates.now(), recurringId = r.id, period = status.period, createdByUid = uid,
+                ),
+            ).onSuccess {
+                finance.upsertRecurring(fid, r.copy(lastPaidPeriod = status.period, lastPaidAt = Dates.now(), amount = if (r.amount <= 0) r.amount else amount))
+                haptics.success()
+                ui.update { it.copy(paying = null, message = "«${r.title}» за ${status.period} оплачен: ${FinanceMath.money(amount)}") }
+            }
+        }
+    }
+
+    /** Отменить отметку оплаты за текущий период (саму трату не удаляем — её можно убрать в списке). */
+    fun unpay(status: RecurringStatus) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.upsertRecurring(fid, status.payment.copy(lastPaidPeriod = "")) }
+    }
+
+    // ---------------------------------------------------------------- счётчики
+
+    fun askReading(t: MeterType) = ui.update { it.copy(addingReading = t) }
+    fun closeReading() = ui.update { it.copy(addingReading = null) }
+
+    fun addReading(t: MeterType, value: Double, date: LocalDate) {
+        val fid = familyId ?: return
+        val last = FinanceMath.lastReading(state.value.readings, t)
+        if (last != null && value < last.value && FinanceMath.startOfDayMillis(date) >= last.date) {
+            ui.update { it.copy(message = "Показание меньше предыдущего (${FinanceMath.formatReading(last.value)}) — проверьте цифры") }
+            return
+        }
+        viewModelScope.launch {
+            finance.addReading(fid, MeterReading(type = t.id, value = value, date = FinanceMath.startOfDayMillis(date), enteredByUid = uid))
+                .onSuccess { haptics.success(); ui.update { it.copy(addingReading = null, message = "${t.emoji} ${t.short}: ${FinanceMath.formatReading(value)} ${t.unit}") } }
+        }
+    }
+
+    fun deleteReading(r: MeterReading) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.deleteReading(fid, r.id) }
+    }
+
+    fun openTariffs() = ui.update { it.copy(tariffsOpen = true) }
+    fun closeTariffs() = ui.update { it.copy(tariffsOpen = false) }
+
+    fun saveSettings(tariffs: Map<String, Double>, meters: List<String>, budget: Double) {
+        val fid = familyId ?: return
+        viewModelScope.launch {
+            finance.saveSettings(fid, state.value.settings.copy(tariffs = tariffs, meters = meters, monthlyBudget = budget))
+                .onSuccess { haptics.success(); ui.update { it.copy(tariffsOpen = false, message = "Настройки сохранены") } }
+        }
+    }
+
+    /** Стоимость последнего периода по всем счётчикам — одной тратой «ЖКХ». */
+    fun metersToExpense() {
+        val s = state.value
+        val cost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0.0 }
+        if (cost <= 0) { ui.update { it.copy(message = "Нужно хотя бы два показания по счётчику, чтобы посчитать расход") }; return }
+        newExpense(Expense(title = "Коммуналка по счётчикам", amount = kotlin.math.round(cost * 100) / 100, paidByUid = uid, category = "ЖКХ", date = Dates.now()))
+    }
+
+    fun readingsText(): String = FinanceMath.readingsText(state.value.readings, state.value.meterTypes, state.value.month)
+}

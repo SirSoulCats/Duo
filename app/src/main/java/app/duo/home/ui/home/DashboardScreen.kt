@@ -574,12 +574,12 @@ private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit) {
 @Composable
 private fun BalanceCard(monthTotal: Double, balance: Double, partner: Member?, onClick: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        CardTitle("💸", "Баланс за месяц") { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
+        CardTitle("💸", "Финансы") { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
         Spacer(Modifier.height(6.dp))
         if (monthTotal <= 0.0) {
-            Hint("Расходов в этом месяце пока нет. Общие траты, чеки и ЖКХ — Фаза 5.")
+            Hint("Расходов в этом месяце пока нет. Записать трату или отсканировать чек — во вкладке «Финансы».")
         } else {
-            Text("Потрачено: ${money(monthTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text("За месяц: ${money(monthTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             val who = partner?.customNicknameByPartner?.ifBlank { partner.displayName } ?: "партнёр"
             Hint(
                 when {

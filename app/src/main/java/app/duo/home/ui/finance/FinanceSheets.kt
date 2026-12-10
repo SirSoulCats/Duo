@@ -1,0 +1,417 @@
+package app.duo.home.ui.finance
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.duo.home.core.designsystem.DuoLabel
+import app.duo.home.core.designsystem.DuoPrimaryButton
+import app.duo.home.core.util.Dates
+import app.duo.home.data.model.Expense
+import app.duo.home.data.model.ExpenseCategories
+import app.duo.home.data.model.MeterType
+import app.duo.home.data.model.RecurringPayment
+import app.duo.home.domain.usecase.FinanceMath
+import app.duo.home.domain.usecase.RecurringStatus
+import app.duo.home.ui.home.DuoDatePickerDialog
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+
+private fun amountText(v: Double): String = if (v <= 0) "" else FinanceMath.formatReading(v).replace('.', ',')
+
+// ---------------------------------------------------------------- Трата
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceViewModel) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(initial.title.takeIf { it != "Чек" }.orEmpty()) }
+    var amount by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(amountText(initial.amount)) }
+    var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
+    var categoryTouched by rememberSaveable(initial.id) { mutableStateOf(initial.category.isNotBlank() && initial.id.isNotBlank()) }
+    var paidBy by rememberSaveable(initial.id) { mutableStateOf(initial.paidByUid.ifBlank { s.me?.uid.orEmpty() }) }
+    var ratio by rememberSaveable(initial.id) { mutableStateOf(initial.splitRatio.toFloat()) }
+    var date by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(Dates.toIso(Dates.epochMillisToLocalDate(if (initial.date > 0) initial.date else Dates.now()))) }
+    var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
+    var showPicker by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    // Категория подсказывается по названию, пока пользователь не выбрал её вручную.
+    val guessed = remember(title) { ExpenseCategories.guess(title) }
+    val effectiveCategory = when {
+        categoryTouched -> category
+        title.isNotBlank() && guessed != "Другое" -> guessed
+        else -> category.ifBlank { guessed }
+    }
+    val parsedAmount = FinanceMath.parseAmount(amount)
+    val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
+    val payerIsMe = paidBy == s.me?.uid
+
+    ModalBottomSheet(onDismissRequest = viewModel::closeEditor, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (initial.id.isBlank()) "Новая трата" else "Трата", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (initial.receiptFnQrRaw.isNotBlank()) Text("🧾 из чека", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedTextField(
+                value = amount,
+                onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' || c == ' ' } },
+                label = { Text("Сумма, ₽") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+                isError = amount.isNotBlank() && parsedAmount == null,
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Что купили") },
+                placeholder = { Text(if (effectiveCategory.isNotBlank()) "${ExpenseCategories.emojiFor(effectiveCategory)} $effectiveCategory" else "Пятёрочка, кофе, такси…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DuoLabel("Категория")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ExpenseCategories.ALL.forEach { c ->
+                    FilterChip(
+                        selected = effectiveCategory == c.name,
+                        onClick = { category = c.name; categoryTouched = true },
+                        label = { Text("${c.emoji} ${c.name}", maxLines = 1) },
+                    )
+                }
+            }
+            if (s.partner != null) {
+                DuoLabel("Кто платил")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = payerIsMe, onClick = { paidBy = s.me?.uid.orEmpty() }, label = { Text("Я") })
+                    FilterChip(selected = !payerIsMe, onClick = { paidBy = s.partner.uid }, label = { Text(partnerName) })
+                }
+                DuoLabel("Как делим")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FilterChip(selected = abs(ratio - 0.5f) < 0.01f, onClick = { ratio = 0.5f }, label = { Text("Пополам") })
+                    FilterChip(selected = ratio > 0.99f, onClick = { ratio = 1f }, label = { Text("Только за ${if (payerIsMe) "себя" else "себя ($partnerName)"}") })
+                    FilterChip(selected = ratio < 0.01f, onClick = { ratio = 0f }, label = { Text("Полностью за ${if (payerIsMe) partnerName else "меня"}") })
+                }
+                val payerName = if (payerIsMe) "я" else partnerName
+                val otherName = if (payerIsMe) partnerName else "я"
+                Text(
+                    "Доля ${payerName}: ${(ratio * 100).roundToInt()}% · $otherName: ${100 - (ratio * 100).roundToInt()}%" +
+                        (parsedAmount?.let { a -> " · $otherName должен(на) ${FinanceMath.money(a * (1 - ratio))}" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(value = ratio, onValueChange = { ratio = (it * 20).roundToInt() / 20f }, valueRange = 0f..1f, steps = 19)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Дата", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { showPicker = true }) { Text(Dates.fromIso(date)?.format(dateFmt) ?: "сегодня") }
+            }
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            DuoPrimaryButton(
+                text = if (initial.id.isBlank()) "Записать" else "Сохранить",
+                enabled = parsedAmount != null,
+                onClick = {
+                    val d = Dates.fromIso(date) ?: LocalDate.now()
+                    val millis = if (d == LocalDate.now() && initial.date > 0 && Dates.epochMillisToLocalDate(initial.date) == d) initial.date else if (d == LocalDate.now()) Dates.now() else FinanceMath.startOfDayMillis(d).plusHoursNoon()
+                    viewModel.saveExpense(
+                        initial.copy(
+                            title = title.ifBlank { effectiveCategory.ifBlank { "Трата" } },
+                            amount = parsedAmount ?: 0.0,
+                            category = effectiveCategory,
+                            paidByUid = paidBy,
+                            splitRatio = if (s.partner == null) 1.0 else ratio.toDouble(),
+                            date = millis,
+                            note = note.trim(),
+                        ),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (initial.id.isNotBlank()) {
+                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+    if (showPicker) {
+        DuoDatePickerDialog(initial = Dates.fromIso(date), onDismiss = { showPicker = false }) { picked -> picked?.let { date = Dates.toIso(it) }; showPicker = false }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Удалить трату?") },
+            text = { Text("«${initial.title}» на ${FinanceMath.moneyExact(initial.amount)} исчезнет из списка и баланса.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.deleteExpense(initial) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+        )
+    }
+}
+
+/** Чтобы трата «за прошлую дату» попадала в полдень, а не в полночь (стабильно внутри дня в любых зонах). */
+private fun Long.plusHoursNoon(): Long = this + 12L * 60 * 60 * 1000
+
+// ---------------------------------------------------------------- Рассчитаться
+
+@Composable
+fun SettleDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val debt = abs(s.balance)
+    var amount by rememberSaveable { mutableStateOf(amountText((debt * 100).roundToInt() / 100.0)) }
+    val parsed = FinanceMath.parseAmount(amount)
+    val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
+    val iOwe = s.balance < 0
+    AlertDialog(
+        onDismissRequest = viewModel::closeSettle,
+        title = { Text("Рассчитаться") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (iOwe) "Вы переводите $partnerName. Долг — ${FinanceMath.money(debt)}." else "$partnerName переводит вам. Долг — ${FinanceMath.money(debt)}.")
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it }, label = { Text("Сумма перевода, ₽") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Запишем как перевод — он уменьшит долг, но не попадёт в траты месяца.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { parsed?.let(viewModel::settle) }, enabled = parsed != null) { Text("Записать перевод") } },
+        dismissButton = { TextButton(onClick = viewModel::closeSettle) { Text("Отмена") } },
+    )
+}
+
+// ---------------------------------------------------------------- Регулярный платёж
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by rememberSaveable(initial.id) { mutableStateOf(initial.title) }
+    var amount by rememberSaveable(initial.id) { mutableStateOf(amountText(initial.amount)) }
+    var day by rememberSaveable(initial.id) { mutableStateOf(initial.dayOfMonth.toString()) }
+    var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
+    var ratio by rememberSaveable(initial.id) { mutableStateOf(initial.splitRatio.toFloat()) }
+    var active by rememberSaveable(initial.id) { mutableStateOf(initial.active) }
+    var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
+    val dayInt = day.toIntOrNull()
+    val suggestions = listOf("Квартплата" to 10, "Интернет" to 1, "Электричество" to 10, "Аренда" to 5, "Мобильная связь" to 1, "Подписки" to 15)
+
+    ModalBottomSheet(onDismissRequest = viewModel::closeRecurring, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (initial.id.isBlank()) "Регулярный платёж" else initial.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (initial.id.isBlank()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    suggestions.forEach { (t, d) ->
+                        FilterChip(selected = title == t, onClick = { title = t; day = d.toString(); category = ExpenseCategories.guess(t).ifBlank { "ЖКХ" } }, label = { Text(t, maxLines = 1) })
+                    }
+                }
+            }
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it }, label = { Text("Сумма, ₽") }, placeholder = { Text("разная") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = day, onValueChange = { day = it.filter(Char::isDigit).take(2) }, label = { Text("Число") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(110.dp),
+                    isError = dayInt == null || dayInt !in 1..31,
+                )
+            }
+            DuoLabel("Категория")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ExpenseCategories.ALL.forEach { c -> FilterChip(selected = category == c.name, onClick = { category = c.name }, label = { Text("${c.emoji} ${c.name}", maxLines = 1) }) }
+            }
+            DuoLabel("Доля плательщика: ${(ratio * 100).roundToInt()}%")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FilterChip(selected = abs(ratio - 0.5f) < 0.01f, onClick = { ratio = 0.5f }, label = { Text("Пополам") })
+                FilterChip(selected = ratio > 0.99f, onClick = { ratio = 1f }, label = { Text("Платит за себя") })
+                FilterChip(selected = ratio < 0.01f, onClick = { ratio = 0f }, label = { Text("Платит за партнёра") })
+            }
+            Slider(value = ratio, onValueChange = { ratio = (it * 20).roundToInt() / 20f }, valueRange = 0f..1f, steps = 19)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Активен", style = MaterialTheme.typography.bodyMedium)
+                    Text("Неактивные не показываются и не напоминают", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = active, onCheckedChange = { active = it })
+            }
+            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка (лицевой счёт, ссылка)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            DuoPrimaryButton(
+                text = "Сохранить",
+                enabled = title.isNotBlank() && dayInt != null && dayInt in 1..31,
+                onClick = {
+                    viewModel.saveRecurring(
+                        initial.copy(
+                            title = title, amount = FinanceMath.parseAmount(amount) ?: 0.0, dayOfMonth = dayInt ?: 1,
+                            category = category.ifBlank { "ЖКХ" }, splitRatio = ratio.toDouble(), active = active, note = note.trim(),
+                        ),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (initial.id.isNotBlank()) {
+                TextButton(onClick = { viewModel.deleteRecurring(initial) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Удалить платёж", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PayDialog(st: RecurringStatus, s: FinanceUiState, viewModel: FinanceViewModel) {
+    val r = st.payment
+    var amount by rememberSaveable(r.id) { mutableStateOf(amountText(r.amount)) }
+    var paidBy by rememberSaveable(r.id) { mutableStateOf(s.me?.uid.orEmpty()) }
+    val parsed = FinanceMath.parseAmount(amount)
+    AlertDialog(
+        onDismissRequest = viewModel::closePay,
+        title = { Text("${r.title} — оплачен") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it }, label = { Text("Сумма, ₽") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                )
+                if (s.partner != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Платил(а):", style = MaterialTheme.typography.bodyMedium)
+                        FilterChip(selected = paidBy == s.me?.uid, onClick = { paidBy = s.me?.uid.orEmpty() }, label = { Text("Я") })
+                        FilterChip(selected = paidBy == s.partner.uid, onClick = { paidBy = s.partner.uid }, label = { Text(s.name(s.partner.uid)) })
+                    }
+                }
+                Text("Запишем трату за ${st.period} в категорию «${r.category}», доля плательщика ${(r.splitRatio * 100).roundToInt()}%.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { parsed?.let { viewModel.pay(st, it, paidBy) } }, enabled = parsed != null) { Text("Оплачено") } },
+        dismissButton = { TextButton(onClick = viewModel::closePay) { Text("Отмена") } },
+    )
+}
+
+// ---------------------------------------------------------------- Счётчики
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReadingDialog(initialType: MeterType, s: FinanceUiState, viewModel: FinanceViewModel) {
+    var type by rememberSaveable { mutableStateOf(initialType.id) }
+    val t = MeterType.of(type) ?: initialType
+    var value by rememberSaveable(type) { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf(Dates.toIso(LocalDate.now())) }
+    var showPicker by remember { mutableStateOf(false) }
+    val parsed = value.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it >= 0 }
+    val last = FinanceMath.lastReading(s.readings, t)
+    AlertDialog(
+        onDismissRequest = viewModel::closeReading,
+        title = { Text("Показание") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    s.meterTypes.forEach { mt -> FilterChip(selected = type == mt.id, onClick = { type = mt.id }, label = { Text("${mt.emoji} ${mt.short}", maxLines = 1) }) }
+                }
+                OutlinedTextField(
+                    value = value, onValueChange = { value = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("${t.title}, ${t.unit}") },
+                    placeholder = { Text(last?.let { "прошлое: ${FinanceMath.formatReading(it.value)}" } ?: "цифры со счётчика") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+                )
+                if (last != null && parsed != null && parsed >= last.value) {
+                    val d = parsed - last.value
+                    Text("Расход ${FinanceMath.formatReading(d)} ${t.unit} ≈ ${FinanceMath.money(d * s.tariff(t))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Дата", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showPicker = true }) { Text(Dates.fromIso(date)?.format(dateFmt) ?: "сегодня") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { parsed?.let { viewModel.addReading(t, it, Dates.fromIso(date) ?: LocalDate.now()) } }, enabled = parsed != null) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = viewModel::closeReading) { Text("Отмена") } },
+    )
+    if (showPicker) {
+        DuoDatePickerDialog(initial = Dates.fromIso(date), onDismiss = { showPicker = false }) { picked -> picked?.let { date = Dates.toIso(it) }; showPicker = false }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TariffsSheet(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selected = remember { mutableStateOf(s.meterTypes.map { it.id }.toSet()) }
+    val tariffs = remember { mutableStateOf(MeterType.entries.associate { it.id to amountText(s.tariff(it)) }) }
+    var budget by rememberSaveable { mutableStateOf(amountText(s.settings.monthlyBudget)) }
+    ModalBottomSheet(onDismissRequest = viewModel::closeTariffs, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Счётчики и тарифы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            DuoLabel("Какие счётчики есть дома")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                MeterType.entries.forEach { mt ->
+                    val on = mt.id in selected.value
+                    FilterChip(selected = on, onClick = { selected.value = if (on) selected.value - mt.id else selected.value + mt.id }, label = { Text("${mt.emoji} ${mt.short}", maxLines = 1) })
+                }
+            }
+            DuoLabel("Тариф, ₽ за единицу")
+            MeterType.entries.filter { it.id in selected.value }.forEach { mt ->
+                OutlinedTextField(
+                    value = tariffs.value[mt.id].orEmpty(),
+                    onValueChange = { v -> tariffs.value = tariffs.value + (mt.id to v) },
+                    label = { Text("${mt.emoji} ${mt.title} (₽/${mt.unit})") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            DuoLabel("Бюджет на месяц")
+            OutlinedTextField(
+                value = budget, onValueChange = { budget = it }, label = { Text("₽ в месяц (0 — не следить)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = viewModel::closeTariffs, modifier = Modifier.weight(1f)) { Text("Отмена") }
+                DuoPrimaryButton(
+                    text = "Сохранить",
+                    enabled = selected.value.isNotEmpty(),
+                    onClick = {
+                        viewModel.saveSettings(
+                            tariffs = tariffs.value.mapNotNull { (k, v) -> FinanceMath.parseAmount(v)?.let { k to it } }.toMap(),
+                            meters = MeterType.entries.filter { it.id in selected.value }.map { it.id },
+                            budget = FinanceMath.parseAmount(budget) ?: 0.0,
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}

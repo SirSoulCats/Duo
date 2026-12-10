@@ -26,6 +26,7 @@ import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.PokeRepository
 import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.UserRepository
+import app.duo.home.domain.usecase.FinanceMath
 import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -121,7 +122,7 @@ class DashboardViewModel @Inject constructor(
     private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
     private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
     private val dates = perFamily(emptyList<ImportantDate>()) { dashboard.observeImportantDates(it) }
-    private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, monthStartMillis()) }
+    private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, 0L) }
     private val shoppingItems = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
     private val pantryItems = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it) }
 
@@ -172,8 +173,8 @@ class DashboardViewModel @Inject constructor(
             upcoming = upcomingEvents(today, m, partner, f, dateList),
             shoppingOpen = shopList.filter { !it.checked }.sortedBy { it.createdAt },
             pantrySoon = pantryList.filter { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(3)) } == true }.sortedBy { it.expiresAt },
-            monthTotal = expenseList.sumOf { it.amount },
-            balance = balance(expenseList, m?.uid, partner?.uid),
+            monthTotal = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { !it.isSettle }.sumOf { it.amount },
+            balance = FinanceMath.balance(expenseList, m?.uid, partner?.uid),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
 
@@ -327,9 +328,6 @@ class DashboardViewModel @Inject constructor(
 
     // ---------------- Вычисления ----------------
 
-    private fun monthStartMillis(): Long =
-        LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-
     companion object {
         /** Ближайшие события: дни рождения обоих, годовщина отношений и важные даты (до 90 дней вперёд). */
         fun upcomingEvents(today: LocalDate, me: Member?, partner: Member?, family: Family?, dates: List<ImportantDate>): List<UpcomingEvent> {
@@ -371,18 +369,7 @@ class DashboardViewModel @Inject constructor(
             }
         }
 
-        /** Баланс пары за период: > 0 — партнёр должен мне, < 0 — я должен партнёру. */
-        fun balance(expenses: List<Expense>, myUid: String?, partnerUid: String?): Double {
-            if (myUid == null) return 0.0
-            var b = 0.0
-            expenses.forEach { e ->
-                val otherShare = e.amount * (1.0 - e.splitRatio.coerceIn(0.0, 1.0))
-                when (e.paidByUid) {
-                    myUid -> b += otherShare
-                    partnerUid -> b -= otherShare
-                }
-            }
-            return b
-        }
+        /** Баланс пары: > 0 — партнёр должен мне, < 0 — я должен партнёру. Делегирует [FinanceMath.balance]. */
+        fun balance(expenses: List<Expense>, myUid: String?, partnerUid: String?): Double = FinanceMath.balance(expenses, myUid, partnerUid)
     }
 }

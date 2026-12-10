@@ -1,0 +1,460 @@
+package app.duo.home.ui.finance
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoLabel
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.EmptyState
+import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.theme.DuoTheme
+import app.duo.home.data.model.Expense
+import app.duo.home.data.model.MeterType
+import app.duo.home.domain.usecase.FinanceMath
+import app.duo.home.domain.usecase.RecurringStatus
+import app.duo.home.ui.kitchen.KitchenViewModel
+import app.duo.home.ui.pairing.QrScannerScreen
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+
+private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
+private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
+
+/** Вкладка «Финансы» (Фаза 5): общие траты и баланс пары, чеки ФНС по QR, регулярные платежи, счётчики. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = hiltViewModel()) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+
+    if (s.scanning) {
+        BackHandler { viewModel.stopScan() }
+        QrScannerScreen(onResult = viewModel::onReceipt, onBack = viewModel::stopScan)
+        return
+    }
+
+    DuoScreenContainer(kind = BackgroundKind.FINANCE) {
+        if (s.loading) {
+            LoadingState()
+            return@DuoScreenContainer
+        }
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    DuoHeadline("Финансы", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    if (s.tab == FinanceTab.EXPENSES) {
+                        OutlinedButton(onClick = viewModel::startScan) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Чек", maxLines = 1)
+                        }
+                    }
+                }
+                TabRow(selectedTabIndex = s.tab.ordinal, containerColor = Color.Transparent, contentColor = DuoTheme.style.accent) {
+                    FinanceTab.entries.forEach { t ->
+                        val badge = when (t) {
+                            FinanceTab.PAYMENTS -> s.recurring.count { it.overdue || it.soon }
+                            else -> 0
+                        }
+                        Tab(
+                            selected = s.tab == t,
+                            onClick = { viewModel.setTab(t) },
+                            text = { Text(if (badge > 0) "${t.title} · $badge" else t.title, maxLines = 1) },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                when (s.tab) {
+                    FinanceTab.EXPENSES -> ExpensesList(s, viewModel)
+                    FinanceTab.PAYMENTS -> PaymentsList(s, viewModel)
+                    FinanceTab.METERS -> MetersList(s, viewModel)
+                }
+            }
+            FloatingActionButton(
+                onClick = {
+                    when (s.tab) {
+                        FinanceTab.EXPENSES -> viewModel.newExpense()
+                        FinanceTab.PAYMENTS -> viewModel.newRecurring()
+                        FinanceTab.METERS -> viewModel.askReading(s.meterTypes.first())
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+            SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+        }
+    }
+
+    s.editingExpense?.let { e -> ExpenseEditorSheet(initial = e, s = s, viewModel = viewModel) }
+    if (s.settleOpen) SettleDialog(s, viewModel)
+    s.editingRecurring?.let { r -> RecurringEditorSheet(initial = r, viewModel = viewModel) }
+    s.paying?.let { st -> PayDialog(st, s, viewModel) }
+    s.addingReading?.let { t -> ReadingDialog(t, s, viewModel) }
+    if (s.tariffsOpen) TariffsSheet(s, viewModel)
+}
+
+// ---------------------------------------------------------------- Расходы
+
+@Composable
+private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val summary = s.summary
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Пред.") }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(FinanceMath.monthTitle(s.month), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (!s.isCurrentMonth) TextButton(onClick = viewModel::toToday, contentPadding = PaddingValues(0.dp)) { Text("к текущему", style = MaterialTheme.typography.labelSmall) }
+                }
+                TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
+            }
+            BalanceCard(s, viewModel)
+            Spacer(Modifier.height(10.dp))
+            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary)
+        }
+        if (s.days.isEmpty()) {
+            item {
+                EmptyState(
+                    emoji = "💸",
+                    title = if (s.isCurrentMonth) "В этом месяце трат пока нет" else "Трат не было",
+                    hint = "Нажмите «+», чтобы записать трату, или «Чек» — отсканировать QR с кассового чека: сумма и дата подставятся сами.",
+                    actionText = if (s.isCurrentMonth) "Записать трату" else null,
+                    onAction = if (s.isCurrentMonth) ({ viewModel.newExpense() }) else null,
+                )
+            }
+        }
+        s.days.forEach { day ->
+            item(key = "d-${day.date}") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp)) {
+                    Text(
+                        dayLabel(day.date),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (day.total > 0) Text(FinanceMath.money(day.total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(day.items, key = { it.id }) { e -> ExpenseRow(e, s, onClick = { viewModel.edit(e) }) }
+        }
+    }
+}
+
+private fun dayLabel(d: LocalDate): String {
+    val today = LocalDate.now()
+    return when (d) {
+        today -> "Сегодня"
+        today.minusDays(1) -> "Вчера"
+        else -> d.format(dayFormatter).replaceFirstChar { it.uppercase() }
+    }
+}
+
+@Composable
+private fun ExpenseRow(e: Expense, s: FinanceUiState, onClick: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Text(e.emoji, fontSize = 20.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val who = s.name(e.paidByUid)
+                val split = when {
+                    e.isSettle -> "перевод"
+                    e.splitRatio >= 0.999 -> "за себя"
+                    e.splitRatio <= 0.001 -> "за ${if (e.paidByUid == s.me?.uid) s.name(s.partner?.uid.orEmpty()) else "меня"}"
+                    abs(e.splitRatio - 0.5) < 0.001 -> "пополам"
+                    else -> "${(e.splitRatio * 100).toInt()}/${100 - (e.splitRatio * 100).toInt()}"
+                }
+                val meta = listOfNotNull(e.category.takeIf { it.isNotBlank() && !e.isSettle }, "платил(а): $who", split, if (e.receiptFnQrRaw.isNotBlank()) "🧾 чек" else null)
+                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                FinanceMath.moneyExact(e.amount),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (e.isSettle) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BalanceCard(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
+    val b = s.balance
+    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                DuoLabel("Баланс пары")
+                Text(
+                    when {
+                        s.partner == null -> "Пока вы одни — делить не с кем"
+                        abs(b) < 1.0 -> "Расчёт ровный 🤝"
+                        b > 0 -> "$partnerName должен(на) вам ${FinanceMath.money(b)}"
+                        else -> "Вы должны $partnerName ${FinanceMath.money(-b)}"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text("За всё время, с учётом переводов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (s.partner != null && abs(b) >= 1.0) TextButton(onClick = viewModel::openSettle) { Text("Рассчитаться") }
+        }
+    }
+}
+
+@Composable
+private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.usecase.MonthSummary) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                DuoLabel("Потрачено за месяц")
+                Text(FinanceMath.money(summary.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+            Text("${summary.count} ${KitchenViewModel.plural(summary.count, "трата", "траты", "трат")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val budget = s.settings.monthlyBudget
+        if (budget > 0) {
+            Spacer(Modifier.height(6.dp))
+            val frac = (summary.total / budget).toFloat().coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { frac },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = if (summary.total > budget) MaterialTheme.colorScheme.error else DuoTheme.style.accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+            Text(
+                if (summary.total > budget) "Бюджет ${FinanceMath.money(budget)} превышен на ${FinanceMath.money(summary.total - budget)}" else "Осталось ${FinanceMath.money(budget - summary.total)} из ${FinanceMath.money(budget)}",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        if (s.partner != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Платили: я ${FinanceMath.money(summary.paidByMe)} · ${s.name(s.partner.uid)} ${FinanceMath.money(summary.paidByPartner)}   ·   Доли: ${FinanceMath.money(summary.myShare)} / ${FinanceMath.money(summary.partnerShare)}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (summary.byCategory.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            summary.byCategory.take(6).forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Text(app.duo.home.data.model.ExpenseCategories.emojiFor(c.category), fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row {
+                            Text(c.category, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text("${FinanceMath.money(c.total)} · ${(c.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        LinearProgressIndicator(
+                            progress = { c.share.toFloat() },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                            color = DuoTheme.style.accent,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Платежи
+
+@Composable
+private fun PaymentsList(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val unpaid = FinanceMath.unpaidTotal(s.recurring)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
+                DuoLabel(FinanceMath.monthTitle(s.month))
+                val left = s.recurring.count { !it.paid }
+                Text(
+                    if (s.recurring.isEmpty()) "Регулярных платежей пока нет" else if (left == 0) "Всё оплачено 🎉" else "Осталось $left из ${s.recurring.size}" + if (unpaid > 0) " · ${FinanceMath.money(unpaid)}" else "",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                )
+                Text("ЖКХ, интернет, аренда, подписки. «Оплачено» записывает трату и делит её по правилу платежа.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (s.recurring.isEmpty()) {
+            item {
+                EmptyState(
+                    emoji = "🔁",
+                    title = "Добавьте первый платёж",
+                    hint = "Например: «Квартплата» 10-го числа, «Интернет» 1-го, «Яндекс Плюс» 15-го. Напомним за 3 дня и покажем просроченные.",
+                    actionText = "Добавить платёж",
+                    onAction = viewModel::newRecurring,
+                )
+            }
+        }
+        items(s.recurring, key = { it.payment.id }) { st -> RecurringRow(st, s, viewModel) }
+    }
+}
+
+@Composable
+private fun RecurringRow(st: RecurringStatus, s: FinanceUiState, viewModel: FinanceViewModel) {
+    val r = st.payment
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editRecurring(r) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(app.duo.home.data.model.ExpenseCategories.emojiFor(r.category), fontSize = 22.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val due = when {
+                    st.paid -> "оплачено за ${st.period}"
+                    st.daysLeft < 0 -> "просрочен на ${-st.daysLeft} ${KitchenViewModel.plural(-st.daysLeft, "день", "дня", "дней")}"
+                    st.daysLeft == 0 -> "сегодня"
+                    st.daysLeft == 1 -> "завтра"
+                    else -> "до ${st.dueDate.format(shortDate)} · через ${st.daysLeft} ${KitchenViewModel.plural(st.daysLeft, "день", "дня", "дней")}"
+                }
+                Text(
+                    listOf(if (r.amount > 0) FinanceMath.money(r.amount) else "сумма при оплате", "${r.dayOfMonth}-го", due).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (st.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
+            if (st.paid) {
+                TextButton(onClick = { viewModel.unpay(st) }) { Text("✓", color = DuoTheme.style.accent) }
+            } else {
+                TextButton(onClick = { viewModel.askPay(st) }) { Text("Оплачено") }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Счётчики
+
+@Composable
+private fun MetersList(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val clipboard = LocalClipboardManager.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            val lastCost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0.0 }
+            DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
+                DuoLabel("Показания")
+                Text(
+                    if (lastCost > 0) "За последний период ≈ ${FinanceMath.money(lastCost)} по тарифам" else "Вносите показания раз в месяц — посчитаем расход и примерную сумму по тарифам",
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(viewModel.readingsText())) }, enabled = s.readings.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Скопировать", maxLines = 1) }
+                    OutlinedButton(onClick = viewModel::metersToExpense, enabled = lastCost > 0, modifier = Modifier.weight(1f)) { Text("В расходы", maxLines = 1) }
+                    IconButton(onClick = viewModel::openTariffs) { Text("⚙️") }
+                }
+            }
+        }
+        items(s.meterTypes, key = { it.id }) { t -> MeterCard(t, s, viewModel) }
+    }
+}
+
+@Composable
+private fun MeterCard(t: MeterType, s: FinanceUiState, viewModel: FinanceViewModel) {
+    val rows = s.meterRows[t].orEmpty()
+    val last = rows.firstOrNull()
+    DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t.emoji, fontSize = 24.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (last == null) "Показаний ещё нет" else "${FinanceMath.formatReading(last.reading.value)} ${t.unit} · ${app.duo.home.core.util.Dates.epochMillisToLocalDate(last.reading.date).format(shortDate)}" +
+                        (last.delta?.let { d -> " · расход ${FinanceMath.formatReading(d)} ${t.unit}" + (last.cost?.let { c -> " ≈ ${FinanceMath.money(c)}" } ?: "") } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text("тариф ${FinanceMath.formatReading(s.tariff(t))} ₽/${t.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { viewModel.askReading(t) }) { Text("Внести") }
+        }
+        if (last != null) {
+            Text(
+                "Удалить последнее",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { viewModel.deleteReading(last.reading) }.padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+        if (rows.size > 1) {
+            Spacer(Modifier.height(6.dp))
+            rows.drop(1).take(5).forEach { row ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(app.duo.home.core.util.Dates.epochMillisToLocalDate(row.reading.date).format(shortDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
+                    Text("${FinanceMath.formatReading(row.reading.value)} ${t.unit}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    row.delta?.let { d -> Text("+${FinanceMath.formatReading(d)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+        }
+    }
+}

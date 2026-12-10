@@ -304,37 +304,83 @@ data class MenuPlanEntry(
     }
 }
 
-/** `expenses/{expenseId}` */
+/** `expenses/{expenseId}` — общий расход пары (или перевод «рассчитаться»). */
 data class Expense(
     @DocumentId val id: String = "",
     val title: String = "",
     val amount: Double = 0.0,
     val paidByUid: String = "",
-    /** Доля плательщика (0.5 = 50/50). */
+    /**
+     * Доля плательщика: 0.5 — пополам, 1.0 — «за себя» (партнёр ничего не должен),
+     * 0.0 — «за партнёра» (он должен всю сумму). Для перевода «рассчитаться» всегда 0.0.
+     */
     val splitRatio: Double = 0.5,
     val category: String = "",
+    /** Момент траты, epoch millis. */
     val date: Long = 0L,
     /** Сырая строка QR-кода чека ФНС: t=...&s=...&fn=...&i=...&fp=...&n=1 */
     val receiptFnQrRaw: String = "",
-)
+    val note: String = "",
+    /** expense — трата, settle — перевод партнёру для погашения долга. */
+    val kind: String = KIND_EXPENSE,
+    /** Если создан из регулярного платежа — его id и период yyyy-MM. */
+    val recurringId: String = "",
+    val period: String = "",
+    val createdByUid: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+) {
+    @get:Exclude
+    val isSettle: Boolean get() = kind == KIND_SETTLE
 
-/** `recurringPayments/{paymentId}` */
+    @get:Exclude
+    val emoji: String get() = if (isSettle) "🤝" else ExpenseCategories.emojiFor(category)
+
+    companion object {
+        const val KIND_EXPENSE = "expense"
+        const val KIND_SETTLE = "settle"
+    }
+}
+
+/** `recurringPayments/{paymentId}` — ЖКХ, интернет, аренда, подписки. */
 data class RecurringPayment(
     @DocumentId val id: String = "",
     val title: String = "",
+    /** Ожидаемая сумма (0 — каждый раз разная, вводим при оплате). */
     val amount: Double = 0.0,
     val dayOfMonth: Int = 1,
-    val category: String = "",
+    val category: String = "ЖКХ",
     val active: Boolean = true,
+    val splitRatio: Double = 0.5,
+    /** Последний оплаченный период yyyy-MM. */
+    val lastPaidPeriod: String = "",
+    val lastPaidAt: Long = 0L,
+    val note: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
 )
 
-/** `meterReadings/{readingId}` */
+/** `meterReadings/{readingId}` — показание счётчика. */
 data class MeterReading(
     @DocumentId val id: String = "",
-    /** вода_гор / вода_хол / электро */
+    /** [MeterType.id]: cold / hot / electric / electric_night / gas / heat */
     val type: String = "",
     val value: Double = 0.0,
+    /** День передачи показаний, epoch millis. */
     val date: Long = 0L,
+    val enteredByUid: String = "",
+    val createdAt: Long = 0L,
+)
+
+/** `financeSettings/main` — тарифы и настройки финансов семьи. */
+data class FinanceSettings(
+    /** Тариф за единицу по типу счётчика (₽ за м³ / кВт·ч). */
+    val tariffs: Map<String, Double> = emptyMap(),
+    /** Какие счётчики есть в квартире (id типов). Пусто — холодная, горячая, электро. */
+    val meters: List<String> = emptyList(),
+    /** Месячный бюджет на общие траты (0 — не задан). */
+    val monthlyBudget: Double = 0.0,
+    val updatedAt: Long = 0L,
 )
 
 /** `promocodes/{promoHashId}` — id = sha1(shop + code) для дедупликации между телефонами. */
