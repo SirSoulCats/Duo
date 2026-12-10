@@ -89,8 +89,10 @@ class FamilyRepositoryImpl @Inject constructor(
 
     override suspend fun findByInviteCode(code: String): Result<Family?> = runCatching {
         if (!InviteCodes.isValidCode(code)) return@runCatching null
+        // Правила Firestore отдают посторонним только открытые дома (memberCount == 1) — фильтр обязателен.
         db.collection(FirestorePaths.FAMILIES)
             .whereEqualTo(FirestorePaths.FIELD_INVITE_CODE, code)
+            .whereEqualTo(FirestorePaths.FIELD_MEMBER_COUNT, 1)
             .limit(1)
             .get()
             .await()

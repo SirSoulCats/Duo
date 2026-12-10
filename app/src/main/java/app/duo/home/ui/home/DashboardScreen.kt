@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoAvatar
+import app.duo.home.core.designsystem.DuoBase64Image
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
@@ -83,6 +84,7 @@ import app.duo.home.core.designsystem.StatusDot
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.core.util.SmartClipboard
+import app.duo.home.data.model.CoupleDoodle
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.Promocode
@@ -93,6 +95,12 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.aspectRatio
 
 /**
  * Дашборд «Сегодня» (Фаза 1): шапка пары, умный буфер обмена, карточки
@@ -186,6 +194,16 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
+                    DoodleCard(
+                        doodle = s.doodle,
+                        me = me,
+                        partner = s.partner,
+                        onDraw = { dialog = DashboardDialog.Doodle },
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+
+                Appear(index++) {
                     TasksCard(
                         tasks = s.todayTasks,
                         overdue = s.overdueCount,
@@ -240,6 +258,16 @@ fun DashboardScreen(
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) viewModel.syncBattery() }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    if (dialog == DashboardDialog.Doodle) {
+        DoodleCanvasDialog(
+            partnerName = s.partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } }.orEmpty(),
+            replyTo = s.doodle?.takeIf { it.authorUid != s.me?.uid },
+            sending = s.sendingDoodle,
+            onDismiss = { dialog = null },
+            onSend = { bmp, caption, nothing -> viewModel.sendDoodle(bmp, caption, nothing); dialog = null },
+        )
     }
 
     DashboardDialogs(
@@ -475,6 +503,52 @@ private fun PartnerStatusCard(
                 FilterChip(selected = selected, onClick = { onPreset(p) }, label = { Text("${p.emoji} ${p.text}", maxLines = 1) })
             }
             FilterChip(selected = false, onClick = onCustom, label = { Text("✏️ Своё…", maxLines = 1) })
+        }
+    }
+}
+
+/**
+ * ✏️ «Живая записка»: последний рисунок пары. От партнёра — крупно с подписью и «Ответить рисунком»;
+ * мой — «висит у партнёра на экране»; пока пусто — приглашение нарисовать.
+ */
+@Composable
+private fun DoodleCard(doodle: CoupleDoodle?, me: Member, partner: Member?, onDraw: () -> Unit) {
+    val partnerName = partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } }?.ifBlank { "партнёра" } ?: "партнёра"
+    val fromPartner = doodle != null && doodle.authorUid != me.uid
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onDraw) {
+        CardTitle(
+            emoji = "✏️",
+            title = when {
+                doodle == null -> "Живая записка"
+                fromPartner -> "Рисунок от $partnerName"
+                else -> "Ваш рисунок у $partnerName на экране"
+            },
+            trailing = { if (doodle != null) Hint(agoLabel(doodle.createdAt)) },
+        )
+        if (doodle != null) {
+            Spacer(Modifier.height(10.dp))
+            // Декодируется асинхронно через общий кэш; при повторном показе — мгновенно.
+            DuoBase64Image(
+                base64 = doodle.imageBase64Webp,
+                contentDescription = "Рисунок ${if (fromPartner) "от $partnerName" else "для $partnerName"}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(CoupleDoodle.WIDTH.toFloat() / CoupleDoodle.HEIGHT)
+                    .clip(RoundedCornerShape(DuoTheme.style.smallCorner))
+                    .background(if (doodle.nothingStyle) Color.Black else Color(0xFFFFF8F0)),
+            )
+            if (doodle.caption.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(doodle.caption, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(onClick = onDraw, modifier = Modifier.fillMaxWidth()) { Text(if (fromPartner) "Ответить рисунком ✏️" else "Нарисовать новый ✏️") }
+        } else {
+            Spacer(Modifier.height(6.dp))
+            Hint("Нарисуйте пальцем сердечко, кота или «купи хлеб» — появится у $partnerName на Главной и в виджете.")
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(onClick = onDraw, modifier = Modifier.fillMaxWidth()) { Text("✏️ Оставить рисунок или записку на экране партнёра") }
         }
     }
 }

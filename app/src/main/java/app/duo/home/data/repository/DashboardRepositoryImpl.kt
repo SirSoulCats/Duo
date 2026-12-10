@@ -8,6 +8,7 @@ import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.MenuPlanEntry
 import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.CoupleDoodle
 import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.Promocode
 import app.duo.home.data.model.Recipe
@@ -51,9 +52,30 @@ class DashboardRepositoryImpl @Inject constructor(
 
     override fun observeStatuses(familyId: String): Flow<List<PartnerStatus>> =
         combine(col(familyId, FirestorePaths.STATUSES).observe<PartnerStatus>(), dev.state) { list, d ->
+            // В этой же коллекции живёт «живая записка» (coupleDoodle) — это не статус.
+            val statuses = list.filter { it.uid != CoupleDoodle.DOC_ID }
             // Тестовая половинка «живёт» только на телефоне — подмешиваем ей статус, если настоящего нет.
-            if (d.fakePartner && list.none { it.uid == DevFakePartner.UID }) list + DevFakePartner.status() else list
+            if (d.fakePartner && statuses.none { it.uid == DevFakePartner.UID }) statuses + DevFakePartner.status() else statuses
         }
+
+    private fun doodleDoc(familyId: String) = col(familyId, FirestorePaths.STATUSES).document(CoupleDoodle.DOC_ID)
+
+    override fun observeDoodle(familyId: String): Flow<CoupleDoodle?> = callbackFlow {
+        val reg = doodleDoc(familyId).addSnapshotListener { snapshot, error ->
+            if (error != null) { trySend(null); return@addSnapshotListener }
+            trySend(snapshot?.takeIf { it.exists() }?.toObjectOrNull<CoupleDoodle>()?.takeIf { it.imageBase64Webp.isNotBlank() })
+        }
+        awaitClose { reg.remove() }
+    }
+
+    override suspend fun fetchDoodle(familyId: String): Result<CoupleDoodle?> = runCatching {
+        doodleDoc(familyId).get(Source.SERVER).await().takeIf { it.exists() }?.toObjectOrNull<CoupleDoodle>()?.takeIf { it.imageBase64Webp.isNotBlank() }
+    }
+
+    override suspend fun sendDoodle(familyId: String, doodle: CoupleDoodle): Result<Unit> = runCatching {
+        doodleDoc(familyId).set(doodle.copy(createdAt = if (doodle.createdAt > 0) doodle.createdAt else Dates.now())).await()
+        Unit
+    }
 
     override fun observeOpenTasks(familyId: String): Flow<List<Task>> =
         col(familyId, FirestorePaths.TASKS).whereEqualTo("done", false).observe()
@@ -74,7 +96,7 @@ class DashboardRepositoryImpl @Inject constructor(
         col(familyId, FirestorePaths.EXPENSES).whereGreaterThanOrEqualTo("date", sinceMillis).observe()
 
     override suspend fun fetchStatuses(familyId: String): Result<List<PartnerStatus>> = runCatching {
-        col(familyId, FirestorePaths.STATUSES).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<PartnerStatus>() }
+        col(familyId, FirestorePaths.STATUSES).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<PartnerStatus>() }.filter { it.uid != CoupleDoodle.DOC_ID }
     }
 
     override suspend fun setMyStatus(

@@ -139,7 +139,7 @@ class RecipesViewModel @Inject constructor(
     private val notifier: DuoNotifier,
 ) : ViewModel() {
 
-    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private fun <T> perFamily(empty: T, block: (String) -> Flow<T>) =
         me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
 
@@ -383,6 +383,20 @@ class RecipesViewModel @Inject constructor(
     }
 
     fun cookStepTo(index: Int) = ui.update { s -> s.copy(cookStep = index.coerceIn(0, (s.cooking?.steps?.size ?: 1) - 1)) }
+
+    /**
+     * Листание шагов на ±1 (кнопки экрана и клавиши громкости): лёгкий haptic-отклик, за последним шагом — «Готово!».
+     */
+    fun cookStepBy(delta: Int) {
+        val s = ui.value
+        val last = (s.cooking?.steps?.size ?: 1) - 1
+        val target = s.cookStep + delta
+        when {
+            target > last -> { haptics.success(); markCookFinished() }
+            target < 0 -> Unit
+            else -> { haptics.tap(); cookStepTo(target) }
+        }
+    }
 
     fun startTimer(seconds: Int, label: String) {
         timerJob?.cancel()

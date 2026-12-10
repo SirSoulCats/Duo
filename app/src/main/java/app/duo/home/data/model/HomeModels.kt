@@ -448,6 +448,8 @@ data class WikiArticle(
     /** Раздел вики: «О нас», «Размеры», «Дом», «Питомцы», «Разное». */
     val category: String = "",
     val content: String = "",
+    /** 🔒 Секретная статья: текст хранится в Firestore зашифрованным (FamilyCrypto, AES-256-GCM). */
+    val secret: Boolean = false,
     val updatedAt: Long = 0L,
     val updatedByUid: String = "",
     val createdAt: Long = 0L,

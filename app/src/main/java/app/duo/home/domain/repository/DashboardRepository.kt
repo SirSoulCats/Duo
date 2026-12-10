@@ -4,6 +4,7 @@ import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.MenuPlanEntry
 import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.CoupleDoodle
 import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.Promocode
 import app.duo.home.data.model.Recipe
@@ -18,6 +19,10 @@ import kotlinx.coroutines.flow.Flow
  */
 interface DashboardRepository {
     fun observeStatuses(familyId: String): Flow<List<PartnerStatus>>
+    /** «Живая записка» пары (рисунок + подпись); `null`, пока никто ничего не рисовал. */
+    fun observeDoodle(familyId: String): Flow<CoupleDoodle?>
+    suspend fun fetchDoodle(familyId: String): Result<CoupleDoodle?>
+    suspend fun sendDoodle(familyId: String, doodle: CoupleDoodle): Result<Unit>
     /** Все незакрытые задачи (их немного — фильтруем на клиенте, чтобы не плодить индексы). */
     fun observeOpenTasks(familyId: String): Flow<List<Task>>
     fun observeMenuPlan(familyId: String, dateIso: String): Flow<List<MenuPlanEntry>>

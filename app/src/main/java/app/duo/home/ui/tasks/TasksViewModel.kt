@@ -82,7 +82,7 @@ class TasksViewModel @Inject constructor(
     private val partnerPush: app.duo.home.notifications.PartnerPush,
 ) : ViewModel() {
 
-    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private val family = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(m!!.familyId) }
     private val members = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else familyRepository.observeMembers(m!!.familyId) }
     private val taskList = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(emptyList()) else tasks.observeTasks(m!!.familyId) }

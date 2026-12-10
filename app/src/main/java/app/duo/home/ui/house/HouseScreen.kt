@@ -500,10 +500,11 @@ private fun WikiList(s: HouseUiState, viewModel: HouseViewModel) {
 @Composable
 private fun WikiRow(a: WikiArticle, onClick: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-        Text(a.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text((if (a.secret) "🔒 " else "") + a.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (a.content.isNotBlank()) {
             Text(
-                a.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
+                // Секретные статьи в списке не раскрываем — только намёк, что внутри что-то есть.
+                if (a.secret) "•••••• · зашифровано" else a.content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

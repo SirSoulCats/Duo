@@ -165,12 +165,13 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { viewModel.addMissingToShopping(r, s.openPortions) }, modifier = Modifier.weight(1f), enabled = s.openLines.isNotEmpty()) {
-                    Text(if (missing > 0) "🛒 Докупить ($missing)" else "🛒 В список", maxLines = 1)
-                }
-                DuoPrimaryButton(text = "Приготовить", onClick = { viewModel.startCooking(r) }, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { viewModel.addMissingToShopping(r, s.openPortions) }, modifier = Modifier.fillMaxWidth(), enabled = s.openLines.isNotEmpty()) {
+                Text(if (missing > 0) "🛒 Докупить ($missing)" else "🛒 В список", maxLines = 1)
             }
+            Spacer(Modifier.height(8.dp))
+            // Полноэкранный пошаговый режим: экран не гаснет, шаги листаются кнопками громкости.
+            DuoPrimaryButton(text = "👨‍🍳 Режим готовки (Без рук)", onClick = { viewModel.startCooking(r) }, modifier = Modifier.fillMaxWidth())
+            Text("Экран не погаснет, а шаги можно листать кнопками громкости — мокрыми руками.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
 
             Spacer(Modifier.height(18.dp))
             DuoLabel("Шаги")

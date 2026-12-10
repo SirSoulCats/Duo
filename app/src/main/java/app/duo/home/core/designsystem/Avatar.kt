@@ -1,8 +1,5 @@
 package app.duo.home.core.designsystem
 
-import android.graphics.BitmapFactory
-import android.util.Base64
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -13,29 +10,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.duo.home.core.theme.DuoTheme
-
-/** Декодирует base64-WebP аватарку в ImageBitmap (кешируется через remember). */
-@Composable
-fun rememberAvatarBitmap(base64: String?): ImageBitmap? = remember(base64) {
-    if (base64.isNullOrBlank()) return@remember null
-    runCatching {
-        val bytes = Base64.decode(base64, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }.getOrNull()
-}
 
 fun parseHexColor(hex: String?, fallback: Color = Color(0xFFC9825B)): Color = runCatching {
     Color(android.graphics.Color.parseColor(hex))
@@ -53,7 +37,6 @@ fun DuoAvatar(
     size: Dp = 48.dp,
     borderColor: Color? = null,
 ) {
-    val bitmap = rememberAvatarBitmap(avatarBase64)
     val bg = parseHexColor(colorHex)
     val style = DuoTheme.style
     val shape = CircleShape
@@ -66,17 +49,24 @@ fun DuoAvatar(
             .background(if (style.nothingMode) MaterialTheme.colorScheme.surfaceContainerHigh else bg),
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) {
-            Image(bitmap = bitmap, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
-        } else {
-            val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "♥"
-            Text(
-                text = initial,
-                color = if (style.nothingMode) MaterialTheme.colorScheme.onSurface else Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.42f).sp,
-            )
-        }
+        // Фото декодируется асинхронно (Base64BitmapCache, IO); пока его нет — инициал.
+        DuoBase64Image(
+            base64 = avatarBase64,
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size),
+            placeholder = {
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "♥"
+                    Text(
+                        text = initial,
+                        color = if (style.nothingMode) MaterialTheme.colorScheme.onSurface else Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (size.value * 0.42f).sp,
+                    )
+                }
+            },
+        )
     }
 }
 

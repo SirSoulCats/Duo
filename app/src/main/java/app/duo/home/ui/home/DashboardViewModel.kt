@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.duo.home.core.haptics.DuoHaptics
 import app.duo.home.core.util.Dates
 import app.duo.home.core.util.SmartClipboard
+import app.duo.home.data.model.CoupleDoodle
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.ImportantDate
@@ -92,6 +93,9 @@ data class DashboardUiState(
     val clipboard: SmartClipboard.Insight? = null,
     val refreshing: Boolean = false,
     val message: String? = null,
+    /** ✏️ «Живая записка»: последний рисунок пары (мой или партнёра). */
+    val doodle: CoupleDoodle? = null,
+    val sendingDoodle: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -111,7 +115,7 @@ class DashboardViewModel @Inject constructor(
     private val statusUpdater: app.duo.home.domain.usecase.StatusUpdater,
 ) : ViewModel() {
 
-    private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private val familyId: Flow<String?> = me.flatMapLatest { flowOf(it?.familyId?.takeIf { id -> id.isNotBlank() }) }
 
     private fun <T> perFamily(empty: T, block: (String) -> Flow<T>): Flow<T> =
@@ -129,11 +133,12 @@ class DashboardViewModel @Inject constructor(
     private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, 0L) }
     private val shoppingItems = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
     private val pantryItems = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it) }
+    private val doodle = perFamily<CoupleDoodle?>(null) { dashboard.observeDoodle(it) }
 
     private val transient = MutableStateFlow(DashboardUiState())
 
     val state: StateFlow<DashboardUiState> = combine(
-        listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient, shoppingItems, pantryItems),
+        listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient, shoppingItems, pantryItems, doodle),
     ) { v ->
         @Suppress("UNCHECKED_CAST")
         val m = v[0] as Member?
@@ -150,6 +155,7 @@ class DashboardViewModel @Inject constructor(
         val t = v[11] as DashboardUiState
         val shopList = v[12] as List<ShoppingItem>
         val pantryList = v[13] as List<PantryItem>
+        val doodleNow = v[14] as CoupleDoodle?
 
         val partner = list.firstOrNull { it.uid != m?.uid }
         val today = LocalDate.now()
@@ -180,8 +186,51 @@ class DashboardViewModel @Inject constructor(
             monthTotal = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).sumOf { it.amount },
             monthPaidByMe = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { it.paidByUid == m?.uid }.sumOf { it.amount },
             monthPaidByPartner = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { partner != null && it.paidByUid == partner.uid }.sumOf { it.amount },
+            doodle = doodleNow,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
+
+    // ---------------- ✏️ Живая записка ----------------
+
+    /**
+     * Отправить рисунок с холста: сжимаем до WebP 400×250 (~5–10 КБ) в фоне и кладём в
+     * `statuses/coupleDoodle` — у партнёра он тут же появится на Главной и в виджете.
+     */
+    fun sendDoodle(bitmap: android.graphics.Bitmap, caption: String, nothingStyle: Boolean) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        transient.update { it.copy(sendingDoodle = true) }
+        viewModelScope.launch {
+            val encoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                app.duo.home.core.util.ImageCompressor.toWebpBase64(bitmap, CoupleDoodle.WIDTH, DOODLE_QUALITY)
+            }
+            val now = Dates.now()
+            val text = caption.trim().take(80)
+            val doodle = CoupleDoodle(imageBase64Webp = encoded, caption = text, authorUid = m.uid, createdAt = now, nothingStyle = nothingStyle)
+            dashboard.sendDoodle(m.familyId, doodle).fold(
+                onSuccess = {
+                    haptics.nothingPulse()
+                    val partner = state.value.partner
+                    if (partner != null) {
+                        val myName = m.customNicknameByPartner.ifBlank { m.displayName }
+                        // Ключ совпадает с тем, что посчитает получатель из Firestore — уведомление не задвоится.
+                        runCatching {
+                            partnerPush.send(
+                                partner,
+                                app.duo.home.sync.NotificationSync.doodleKey(m.uid, now),
+                                app.duo.home.notifications.DuoNotificationChannels.POKE_LOVE,
+                                app.duo.home.sync.NotificationSync.doodleTitle(myName),
+                                text.ifBlank { "Откройте Duo — на Главной вас ждёт рисунок ❤️" },
+                                "today",
+                            )
+                        }
+                    }
+                    transient.update { it.copy(sendingDoodle = false, message = "Рисунок уже на экране у партнёра ❤️") }
+                },
+                onFailure = { e -> transient.update { it.copy(sendingDoodle = false, message = "Не удалось отправить рисунок: ${e.message}") } },
+            )
+        }
+    }
 
     // ---------------- Статус ----------------
 
@@ -354,6 +403,9 @@ class DashboardViewModel @Inject constructor(
     // ---------------- Вычисления ----------------
 
     companion object {
+        /** WebP-качество рисунка: линии на ровном фоне жмутся отлично — 400×250 выходит ~5–10 КБ. */
+        const val DOODLE_QUALITY = 70
+
         /** Ближайшие события: дни рождения обоих, годовщина отношений и важные даты (до 90 дней вперёд). */
         fun upcomingEvents(today: LocalDate, me: Member?, partner: Member?, family: Family?, dates: List<ImportantDate>): List<UpcomingEvent> {
             val events = mutableListOf<UpcomingEvent>()

@@ -41,6 +41,8 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.StatusDot
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.InviteCodes
+import app.duo.home.core.designsystem.Base64BitmapCache
+import app.duo.home.core.designsystem.rememberCachedBitmap
 import app.duo.home.core.util.QrCodeGenerator
 import app.duo.home.data.model.Family
 
@@ -55,9 +57,9 @@ fun InviteCard(family: Family) {
     val bg = MaterialTheme.colorScheme.surfaceContainerLowest
     val payload = remember(family.id, family.inviteCode) { InviteCodes.buildQrPayload(family.id, family.inviteCode) }
     val sizePx = with(density) { 220.dp.roundToPx() }
-    val qr = remember(payload, fg, bg) {
-        QrCodeGenerator.encode(payload, sizePx, fg.toArgb(), bg.toArgb(), dotStyle = true).asImageBitmap()
-    }
+    // QR рисуется в фоне (ZXing + Canvas ≈ 10–30 мс) и живёт в общем кэше картинок — композиция не блокируется.
+    val qrKey = remember(payload, fg, bg, sizePx) { Base64BitmapCache.keyOf("qr:$payload:$sizePx:${fg.toArgb()}:${bg.toArgb()}") }
+    val qr = rememberCachedBitmap(qrKey) { QrCodeGenerator.encode(payload, sizePx, fg.toArgb(), bg.toArgb(), dotStyle = true).asImageBitmap() }
 
     DuoCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -79,7 +81,8 @@ fun InviteCard(family: Family) {
                 .background(bg)
                 .padding(12.dp),
         ) {
-            Image(bitmap = qr, contentDescription = "QR-код приглашения", modifier = Modifier.size(220.dp))
+            if (qr != null) Image(bitmap = qr, contentDescription = "QR-код приглашения", modifier = Modifier.size(220.dp))
+            else Box(Modifier.size(220.dp))
         }
         Spacer(Modifier.height(16.dp))
         Row(

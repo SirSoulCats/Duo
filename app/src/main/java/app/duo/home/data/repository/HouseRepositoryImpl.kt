@@ -1,5 +1,6 @@
 package app.duo.home.data.repository
 
+import app.duo.home.core.security.FamilyCrypto
 import app.duo.home.core.util.Dates
 import app.duo.home.data.firestore.FirestorePaths
 import app.duo.home.data.firestore.toObjectOrNull
@@ -12,9 +13,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,6 +26,7 @@ import javax.inject.Singleton
 @Singleton
 class HouseRepositoryImpl @Inject constructor(
     private val db: FirebaseFirestore,
+    private val crypto: FamilyCrypto,
 ) : HouseRepository {
 
     private fun col(familyId: String, name: String): CollectionReference =
@@ -40,13 +45,17 @@ class HouseRepositoryImpl @Inject constructor(
 
     // ---- Вики ----
 
-    override fun observeWiki(familyId: String): Flow<List<WikiArticle>> = col(familyId, FirestorePaths.WIKI).observeList()
+    /** Секретные статьи (и любые старые записи с префиксом ENCv1) расшифровываются при чтении, вне main-потока. */
+    override fun observeWiki(familyId: String): Flow<List<WikiArticle>> = col(familyId, FirestorePaths.WIKI).observeList<WikiArticle>()
+        .map { list -> list.map { a -> if (a.secret || FamilyCrypto.isEncrypted(a.content)) a.copy(content = crypto.decrypt(familyId, a.content)) else a } }
+        .flowOn(Dispatchers.Default)
 
     override suspend fun saveWiki(familyId: String, article: WikiArticle, byUid: String): Result<WikiArticle> = runCatching {
         val now = Dates.now()
         val doc = if (article.id.isBlank()) col(familyId, FirestorePaths.WIKI).document() else col(familyId, FirestorePaths.WIKI).document(article.id)
         val saved = article.copy(id = doc.id, updatedAt = now, updatedByUid = byUid, createdAt = if (article.createdAt == 0L) now else article.createdAt)
-        doc.set(saved).await()
+        // 🔒 Секретная статья: в облако уходит только шифртекст AES-256-GCM.
+        doc.set(if (saved.secret) saved.copy(content = crypto.encrypt(familyId, saved.content)) else saved).await()
         saved
     }
 

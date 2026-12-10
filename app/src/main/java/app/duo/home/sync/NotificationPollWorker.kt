@@ -45,6 +45,7 @@ class NotificationPollWorker @AssistedInject constructor(
     private val finance: FinanceRepository,
     private val dashboard: DashboardRepository,
     private val house: HouseRepository,
+    private val documents: app.duo.home.domain.repository.DocumentsRepository,
     private val prefs: NotificationPreferences,
     private val battery: BatterySync,
     private val sync: NotificationSync,
@@ -70,9 +71,11 @@ class NotificationPollWorker @AssistedInject constructor(
         val dates = house.fetchDates(fid).getOrElse { failed = true; emptyList() }
         val maintenance = house.fetchMaintenance(fid).getOrElse { failed = true; emptyList() }
         if (dates.isNotEmpty() || maintenance.isNotEmpty()) sync.handleHouseReminders(dates, maintenance)
+        documents.fetchDocuments(fid).onSuccess { sync.handleWarrantyReminders(it) }
         dashboard.fetchStatuses(fid)
             .onSuccess { sync.handleStatuses(me, it, members, prefs.current().statusChangeAlerts) }
             .onFailure { failed = true }
+        dashboard.fetchDoodle(fid).onSuccess { sync.handleDoodle(me, it, members) }
         runCatching { battery.sync(me, members.firstOrNull { it.uid != me.uid }) }
         app.duo.home.widget.DuoWidget.refresh(applicationContext)
         return if (failed && runAttemptCount < 2) Result.retry() else Result.success()

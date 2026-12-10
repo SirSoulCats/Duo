@@ -45,6 +45,8 @@ sealed interface DashboardDialog {
     data class SavePromo(val code: String) : DashboardDialog
     data class SaveLink(val insight: SmartClipboard.Insight.Link) : DashboardDialog
     data object AddDate : DashboardDialog
+    /** ✏️ Холст «живой записки» — рисуется в DashboardScreen отдельно (полноэкранный Dialog). */
+    data object Doodle : DashboardDialog
     data object Poke : DashboardDialog
     /** «Еду домой»: выбор, через сколько минут буду. */
     data object Eta : DashboardDialog
@@ -73,6 +75,7 @@ fun DashboardDialogs(
         is DashboardDialog.SavePromo -> SavePromoDialog(dialog.code, onDismiss, onPromo)
         is DashboardDialog.SaveLink -> SaveLinkDialog(dialog.insight, onDismiss, onLink)
         DashboardDialog.AddDate -> AddDateDialog(onDismiss, onDate)
+        DashboardDialog.Doodle -> Unit // холст рисует DashboardScreen
     }
 }
 

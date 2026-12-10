@@ -29,7 +29,7 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreF
 // 0.x: каждая завершённая фаза ROADMAP → +minor (Фаза 1 = 0.2.0, Фаза 2 = 0.3.0 …), фиксы между фазами → +patch,
 // Фаза 11 «Полировка и релиз» → 1.0.0. versionCode вычисляется из версии: 0.2.0 → 200, 1.0.0 → 10000.
 // ---------------------------------------------------------------------------
-val duoVersionName = "0.8.1"
+val duoVersionName = "0.8.2"
 val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
 
 /** Короткий хеш коммита для экрана «О приложении» (из CI или из локального git). */
@@ -150,6 +150,9 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+    // Биометрический сейф «Документов» (BiometricPrompt требует FragmentActivity — MainActivity её наследует)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment.ktx)
 
     // DI
     implementation(libs.hilt.android)
