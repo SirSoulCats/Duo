@@ -151,7 +151,7 @@ class RecipesViewModel @Inject constructor(
             open = openRecipe,
             openLines = openRecipe?.let { lines(it, u.openPortions, pan, shop) }.orEmpty(),
             week = week,
-            weekMissing = missingFor(plannedRecipes, pan, shop).size,
+            weekMissing = missingForRecipes(plannedRecipes, pan, shop).size,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipesUiState())
 
@@ -451,7 +451,7 @@ class RecipesViewModel @Inject constructor(
             return out.values.toList()
         }
 
-        fun missingFor(recipes: List<Recipe>, pantry: List<PantryItem>, shop: List<ShoppingItem>): List<Ingredient> =
+        fun missingForRecipes(recipes: List<Recipe>, pantry: List<PantryItem>, shop: List<ShoppingItem>): List<Ingredient> =
             missingFor(recipes.map { it to it.portions }, pantry, shop.filter { !it.checked }.map { it.name })
 
         fun cards(list: List<Recipe>, query: String, filter: RecipeFilter, pantry: List<PantryItem>, soon: List<PantryItem>): List<RecipeCard> {
