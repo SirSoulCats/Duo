@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,9 +149,11 @@ fun DoodleCanvasDialog(
                     }
                     .pointerInput(eraser, dots, color, strokePx) {
                         // Одиночный тап — точка (сердечко в один палец, точка над «ё»).
-                        androidx.compose.foundation.gestures.detectTapGestures { pos ->
-                            strokes += DoodleStroke(listOf(pos), if (eraser) background else color, strokePx, eraser = eraser, dots = dots && !eraser)
-                        }
+                        detectTapGestures(
+                            onTap = { pos: Offset ->
+                                strokes += DoodleStroke(listOf(pos), if (eraser) background else color, strokePx, eraser = eraser, dots = dots && !eraser)
+                            },
+                        )
                     },
             ) {
                 Canvas(Modifier.fillMaxSize()) {
