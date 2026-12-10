@@ -2,6 +2,8 @@ package app.duo.home.di
 
 import app.duo.home.data.repository.AuthRepositoryImpl
 import app.duo.home.data.repository.DashboardRepositoryImpl
+import app.duo.home.data.repository.FamilyRepositoryImpl
+import app.duo.home.data.repository.UserRepositoryImpl
 import app.duo.home.data.repository.PokeRepositoryImpl
 import app.duo.home.data.repository.RecipeRepositoryImpl
 import app.duo.home.data.repository.FinanceRepositoryImpl
