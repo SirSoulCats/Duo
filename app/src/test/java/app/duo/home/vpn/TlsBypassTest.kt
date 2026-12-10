@@ -64,7 +64,19 @@ class TlsBypassTest {
         for (strategy in BypassStrategy.entries) {
             val plan = BypassStrategies.plan(strategy, flight)
             assertTrue("plan of $strategy is empty", plan.isNotEmpty())
-            val joined = plan.filter { it.bytes.isNotEmpty() }.fold(ByteArray(0)) { acc, chunk -> acc + chunk.bytes }
+            // Сплит-стратегии переписывают заголовок второй части — сравниваем «тело»:
+            // первая часть это префикс исходного record, вторая несёт его хвост после нового заголовка.
+            val joined = when (strategy) {
+                BypassStrategy.TLS_RECORD_SPLIT,
+                BypassStrategy.DOH_RECORD_SPLIT,
+                -> {
+                    val first = plan[0].bytes
+                    val second = plan[1].bytes
+                    first + second.copyOfRange(5, second.size)
+                }
+
+                else -> plan.filter { it.bytes.isNotEmpty() }.fold(ByteArray(0)) { acc, chunk -> acc + chunk.bytes }
+            }
             assertArrayEquals("strategy=$strategy", flight, joined)
             plan.forEach { assertTrue("delay >= 0", it.delayMs >= 0) }
         }

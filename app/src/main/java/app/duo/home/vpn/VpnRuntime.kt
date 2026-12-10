@@ -114,11 +114,11 @@ object VpnRuntime {
         val now = System.currentTimeMillis()
         if (!force && now - lastFlushAt < FLUSH_INTERVAL_MS) return
         lastFlushAt = now
-        val bytes = pendingBytes.getAndSet(0)
-        val quic = pendingQuic.getAndSet(0)
-        val dns = pendingDns.getAndSet(0)
-        if (bytes != 0) _bytes.update { it + bytes }
-        if (quic != 0 || dns != 0) {
+        val bytes = pendingBytes.getAndSet(0L)
+        val quic = pendingQuic.getAndSet(0L)
+        val dns = pendingDns.getAndSet(0L)
+        if (bytes != 0L) _bytes.update { it + bytes }
+        if (quic != 0L || dns != 0L) {
             _state.update { it.copy(quicDropped = it.quicDropped + quic, dnsForwarded = it.dnsForwarded + dns) }
         }
     }
