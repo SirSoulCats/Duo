@@ -1,0 +1,250 @@
+package app.duo.home.vpn
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.security.FamilyCrypto
+import app.duo.home.data.firestore.FirestorePaths
+import app.duo.home.domain.repository.UserRepository
+import app.duo.home.vpn.engine.BypassStrategy
+import app.duo.home.vpn.engine.ProbeResult
+import com.google.firebase.firestore.FirebaseFirestore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+
+/** Состояние экрана «VPN». */
+data class VpnUiState(
+    val mode: VpnMode = VpnMode.SMART,
+    val strategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT,
+    val runtime: VpnRuntimeState = VpnRuntimeState(),
+    val bytes: Long = 0L,
+    val familyId: String? = null,
+    val probing: Boolean = false,
+    val probeResults: List<ProbeResult> = emptyList(),
+    val probeStatus: String? = null,
+    val diagnostics: List<PingResult> = emptyList(),
+    val diagnosticsRunning: Boolean = false,
+    val shared: FamilyVpnConfig? = null,
+    val sharedStatus: String? = null,
+)
+
+/**
+ * Логика раздела «VPN»: режимы, системный старт/стоп, диагностика, подбор обхода
+ * и «Семейный ключ» — общий конфиг в `families/{familyId}/vpn/sharedConfig`,
+ * зашифрованный существующим [FamilyCrypto] (AES-256-GCM).
+ */
+@HiltViewModel
+class VpnViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val users: UserRepository,
+    private val crypto: FamilyCrypto,
+    private val db: FirebaseFirestore,
+) : ViewModel() {
+
+    private data class LocalSel(val mode: VpnMode, val strategy: BypassStrategy)
+
+    private data class Extra(
+        val probing: Boolean = false,
+        val probeResults: List<ProbeResult> = emptyList(),
+        val probeStatus: String? = null,
+        val diagnostics: List<PingResult> = emptyList(),
+        val diagnosticsRunning: Boolean = false,
+        val shared: FamilyVpnConfig? = null,
+        val sharedStatus: String? = null,
+    )
+
+    private val local = MutableStateFlow(LocalSel(VpnMode.SMART, BypassStrategy.TLS_RECORD_SPLIT))
+    private val extra = MutableStateFlow(Extra())
+
+    @Volatile private var familyId: String? = null
+    private var loadedFamily: String? = null
+
+    /** Запрос системного согласия: UI показывает `VpnService.prepare` и запускает сервис. */
+    val pendingStart: StateFlow<Boolean> = VpnRuntime.pendingStart
+
+    val uiState: StateFlow<VpnUiState> = combine(
+        users.observeMe(),
+        VpnRuntime.state,
+        local,
+        extra,
+        VpnRuntime.bytes,
+    ) { me, runtime, sel, ex, bytes ->
+        VpnUiState(
+            mode = sel.mode,
+            strategy = sel.strategy,
+            runtime = runtime,
+            bytes = bytes,
+            familyId = me?.familyId?.takeIf { it.isNotBlank() },
+            probing = ex.probing,
+            probeResults = ex.probeResults,
+            probeStatus = ex.probeStatus,
+            diagnostics = ex.diagnostics,
+            diagnosticsRunning = ex.diagnosticsRunning,
+            shared = ex.shared,
+            sharedStatus = ex.sharedStatus,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), VpnUiState())
+
+    init {
+        viewModelScope.launch {
+            users.observeMe().collect { me ->
+                val fid = me?.familyId?.takeIf { it.isNotBlank() }
+                familyId = fid
+                if (fid != null && loadedFamily != fid) {
+                    loadedFamily = fid
+                    loadShared(fid)
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ режимы
+
+    fun selectMode(mode: VpnMode) {
+        local.update { it.copy(mode = mode) }
+        if (mode == VpnMode.FAMILY) {
+            // Сначала читаем конфиг партнёра — не затираем его своим до загрузки
+            loadShared(familyId ?: return)
+        } else {
+            pushShared()
+        }
+    }
+
+    fun selectStrategy(strategy: BypassStrategy) {
+        local.update { it.copy(strategy = strategy) }
+        pushShared()
+    }
+
+    // ------------------------------------------------------------ старт / стоп
+
+    fun requestStart() = VpnRuntime.requestStart()
+
+    fun consumeStartRequest() = VpnRuntime.consumeStartRequest()
+
+    fun startVpn() {
+        val sel = local.value
+        runCatching { DuoVpnService.start(context, sel.mode, sel.strategy) }
+            .onFailure { VpnRuntime.log("Не удалось запустить: ${it.message}") }
+        VpnRuntime.consumeStartRequest()
+    }
+
+    fun stopVpn() {
+        DuoVpnService.stop(context)
+    }
+
+    // ------------------------------------------------------------ диагностика и подбор
+
+    fun runDiagnostics() {
+        if (extra.value.diagnosticsRunning) return
+        viewModelScope.launch {
+            updateExtra { it.copy(diagnosticsRunning = true) }
+            val results = VpnProbes.runDiagnostics()
+            updateExtra { it.copy(diagnostics = results, diagnosticsRunning = false) }
+        }
+    }
+
+    /** «🔧 Подобрать обход (3 сек)»: прогон 5 стратегий и выбор самой быстрой. */
+    fun autoPick() {
+        if (extra.value.probing) return
+        viewModelScope.launch {
+            updateExtra { it.copy(probing = true, probeResults = emptyList(), probeStatus = null) }
+            val results = VpnProbes.probeAllStrategies()
+            val best = VpnProbes.pickBest(results)
+            updateExtra {
+                it.copy(
+                    probing = false,
+                    probeResults = results,
+                    probeStatus = if (best != null) {
+                        "Лучший: ${best.title}"
+                    } else {
+                        "Серверы молчат — оставляю текущую стратегию"
+                    },
+                )
+            }
+            if (best != null) {
+                local.update { sel -> sel.copy(strategy = best) }
+                pushShared()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ «Семейный ключ» (Firestore + FamilyCrypto)
+
+    /** Записать конфиг в `families/{fid}/vpn/sharedConfig` (поле `payload` — ENCv1-строка). */
+    private fun pushShared() {
+        val fid = familyId ?: return
+        val cfg = FamilyVpnConfig(
+            mode = local.value.mode.id,
+            strategy = local.value.strategy.id,
+            updatedAt = System.currentTimeMillis(),
+        )
+        viewModelScope.launch {
+            val key = crypto.keyFor(fid)
+            if (key == null) {
+                updateExtra { it.copy(sharedStatus = "🔒 Нет секрета семьи — конфиг не сохранён") }
+                return@launch
+            }
+            val payload = withContext(Dispatchers.Default) { FamilyCrypto.encryptString(key, cfg.encode()) }
+            runCatching {
+                sharedRef(fid).set(
+                    mapOf(
+                        "payload" to payload,
+                        "updatedAt" to cfg.updatedAt,
+                    ),
+                ).await()
+            }.onSuccess {
+                updateExtra { e -> e.copy(shared = cfg, sharedStatus = "✅ Конфиг синхронизирован с партнёром") }
+            }.onFailure { err ->
+                updateExtra { e -> e.copy(sharedStatus = "⚠️ Не удалось сохранить конфиг: ${err.message}") }
+            }
+        }
+    }
+
+    /** Прочитать конфиг партнёра и применить его стратегию. */
+    private fun loadShared(fid: String) {
+        viewModelScope.launch {
+            updateExtra { it.copy(sharedStatus = "Читаю конфиг партнёра…") }
+            runCatching {
+                val doc = sharedRef(fid).get().await()
+                val payload = doc.getString("payload") ?: return@runCatching null
+                val key = crypto.keyFor(fid) ?: return@runCatching null
+                val plain = withContext(Dispatchers.Default) { FamilyCrypto.decryptString(key, payload) }
+                FamilyVpnConfig.decode(plain)
+            }.onSuccess { cfg ->
+                if (cfg != null) {
+                    updateExtra {
+                        it.copy(
+                            shared = cfg,
+                            sharedStatus = "Конфиг партнёра: ${VpnMode.byId(cfg.mode).emoji} " +
+                                "${VpnMode.byId(cfg.mode).title} · ${BypassStrategy.byId(cfg.strategy).title}",
+                        )
+                    }
+                    local.update { sel -> sel.copy(strategy = BypassStrategy.byId(cfg.strategy)) }
+                } else {
+                    updateExtra { it.copy(sharedStatus = "У партнёра пока нет конфига — сохранится при первом изменении") }
+                }
+            }.onFailure { err ->
+                updateExtra { it.copy(sharedStatus = "⚠️ Не удалось прочитать конфиг: ${err.message}") }
+            }
+        }
+    }
+
+    private fun sharedRef(fid: String) = db
+        .collection(FirestorePaths.FAMILIES)
+        .document(fid)
+        .collection(FirestorePaths.VPN)
+        .document(FirestorePaths.VPN_SHARED_CONFIG)
+
+    private fun updateExtra(transform: (Extra) -> Extra) = extra.update(transform)
+}

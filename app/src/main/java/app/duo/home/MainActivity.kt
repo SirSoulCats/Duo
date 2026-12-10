@@ -85,11 +85,16 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Плитка шторки попросила включить VPN — экран «VPN» увидит флаг и пройдёт диалог согласия
+        if (intent.getBooleanExtra(EXTRA_START_VPN, false)) {
+            app.duo.home.vpn.VpnRuntime.requestStart()
+        }
         val raw = intent.dataString ?: intent.getStringExtra(EXTRA_DEEP_LINK)
         viewModel.onDeepLink(raw)
     }
 
     companion object {
         const val EXTRA_DEEP_LINK = "app.duo.home.extra.DEEP_LINK"
+        const val EXTRA_START_VPN = "app.duo.home.extra.START_VPN"
     }
 }

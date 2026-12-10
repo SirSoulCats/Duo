@@ -28,6 +28,8 @@ object FirestorePaths {
     const val IMPORTANT_DATES = "importantDates"
     const val LINKS = "links"
     const val DOCUMENTS = "documents"
+    const val VPN = "vpn"
+    const val VPN_SHARED_CONFIG = "sharedConfig"
 
     // Поля, по которым строятся запросы
     const val FIELD_MEMBER_COUNT = "memberCount"

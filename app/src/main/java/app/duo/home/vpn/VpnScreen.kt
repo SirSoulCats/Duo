@@ -1,0 +1,470 @@
+package app.duo.home.vpn
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.net.VpnService
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.VpnLock
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoPrimaryButton
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.SectionTitle
+import app.duo.home.core.designsystem.SettingRow
+import app.duo.home.core.theme.DuoTheme
+import kotlinx.coroutines.delay
+
+/**
+ * Вкладка «VPN» нижней навигации: круглая Power Button, 3 режима, быстрый диплинк Telegram,
+ * подбор обхода за 3 секунды, карточка Split Tunneling и «Живая диагностика».
+ * Работает в обеих темах (Cozy M3 и Nothing OS) — все компоненты из designsystem.
+ */
+@Composable
+fun VpnScreen(
+    contentPadding: PaddingValues,
+    viewModel: VpnViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingStart by viewModel.pendingStart.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    // Системное согласие VpnService.prepare → (выдали) → старт DuoVpnService
+    val consentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) viewModel.startVpn() else viewModel.consumeStartRequest()
+    }
+    LaunchedEffect(pendingStart) {
+        if (!pendingStart) return@LaunchedEffect
+        val consent = VpnService.prepare(context)
+        if (consent == null) viewModel.startVpn() else consentLauncher.launch(consent)
+    }
+
+    // Живые замеры при первом открытии экрана
+    LaunchedEffect(Unit) { viewModel.runDiagnostics() }
+
+    DuoScreenContainer(kind = BackgroundKind.PLAIN) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Spacer(Modifier.height(12.dp))
+            DuoHeadline("VPN", modifier = Modifier.padding(horizontal = 16.dp))
+            Spacer(Modifier.height(4.dp))
+
+            PowerCard(state = state, onToggle = {
+                if (state.runtime.enabled) viewModel.stopVpn() else viewModel.requestStart()
+            })
+
+            // --------------------------------------------------3 режима
+            SectionTitle("Режим работы")
+            DuoCard(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                VpnMode.entries.forEach { mode ->
+                    val selected = state.mode == mode
+                    SettingRow(
+                        title = "${mode.emoji} ${mode.title}",
+                        subtitle = mode.subtitle,
+                        trailing = {
+                            Icon(
+                                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (selected) DuoTheme.style.accent else MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        },
+                        onClick = { viewModel.selectMode(mode) },
+                    )
+                }
+            }
+            if (state.mode == VpnMode.FAMILY && state.sharedStatus != null) {
+                Text(
+                    state.sharedStatus.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                )
+            }
+
+            // -------------------------------------------------- быстрые действия
+            SectionTitle("Быстрые действия")
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DuoPrimaryButton(
+                    text = "⚡ Ускорить Telegram в 1 тап",
+                    onClick = { openTelegramSocks(context) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DuoPrimaryButton(
+                    text = if (state.probing) "Замеряю отклик…" else "🔧 Подобрать обход (3 сек)",
+                    onClick = { viewModel.autoPick() },
+                    enabled = !state.probing,
+                    loading = state.probing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.probeStatus?.let { status ->
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state.probeResults.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        state.probeResults.forEach { probe ->
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(
+                                    probe.strategy.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    probe.latencyMs?.let { "$it мс" } ?: "нет отклика",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (probe.latencyMs != null) DuoTheme.style.accent
+                                    else MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // -------------------------------------------------- split tunneling
+            SectionTitle("Split Tunneling")
+            DuoCard(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                EXCLUDED_APPS.forEach { (emoji, title, pkg) ->
+                    SettingRow(
+                        title = "$emoji  $title",
+                        subtitle = pkg,
+                        trailing = {
+                            Text(
+                                "мимо VPN",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        },
+                    )
+                }
+            }
+            Text(
+                "Эти приложения всегда ходят в сеть напрямую: банки, маркетплейсы, Яндекс, Госуслуги и само Duo — " +
+                    "без перехвата и без смены маршрута.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+            )
+
+            // -------------------------------------------------- живая диагностика
+            SectionTitle("Живая диагностика")
+            DuoCard(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                if (state.diagnosticsRunning && state.diagnostics.isEmpty()) {
+                    Text(
+                        "Меряю отклик до сервисов…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                state.diagnostics.forEach { ping ->
+                    SettingRow(
+                        title = "${ping.emoji} ${ping.label}",
+                        subtitle = ping.host,
+                        trailing = {
+                            Text(
+                                ping.latencyMs?.let { "$it мс" } ?: "—",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (ping.latencyMs != null) DuoTheme.style.accent
+                                else MaterialTheme.colorScheme.outline,
+                            )
+                        },
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                SessionStats(state = state)
+
+                if (state.runtime.log.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        state.runtime.log.take(8).forEach { line ->
+                            Text(
+                                line,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = { viewModel.runDiagnostics() },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text("🔄 Обновить замеры", style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    TextButton(
+                        onClick = { viewModel.runDiagnostics() },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text("🔄 Замерить отклик", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+// ================================================================ Power Button
+
+@Composable
+private fun PowerCard(state: VpnUiState, onToggle: () -> Unit) {
+    val accent = DuoTheme.style.accent
+    val active = state.runtime.enabled
+    val infinite = rememberInfiniteTransition(label = "vpnPower")
+    val pulse by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
+        label = "vpnPulse",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) accent else MaterialTheme.colorScheme.outlineVariant,
+        animationSpec = tween(400),
+        label = "vpnBorder",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(400),
+        label = "vpnIcon",
+    )
+
+    DuoCard(
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(132.dp)
+                    .scale(if (active) pulse else 1f)
+                    .clip(CircleShape)
+                    .background(
+                        if (active) accent.copy(alpha = 0.12f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                    )
+                    .border(width = 3.dp, color = borderColor, shape = CircleShape)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VpnLock,
+                    contentDescription = if (active) "Выключить VPN" else "Включить VPN",
+                    modifier = Modifier.size(56.dp),
+                    tint = iconTint,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = if (active) "Защита активна" else "Защита выключена",
+                style = MaterialTheme.typography.titleLarge,
+                color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (active) {
+                    "Telegram, YouTube, Instagram, Discord доступны"
+                } else {
+                    "Нажмите, чтобы включить семейный обход"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (active) {
+                Spacer(Modifier.height(8.dp))
+                SessionUptime(startedAt = state.runtime.startedAt)
+            }
+        }
+    }
+}
+
+/** Тикающий счётчик сессии (раз в секунду). */
+@Composable
+private fun SessionUptime(startedAt: Long) {
+    val baseSeconds = remember(startedAt) {
+        if (startedAt > 0) (System.currentTimeMillis() - startedAt) / 1_000 else 0L
+    }
+    var tick by remember(startedAt) { mutableStateOf(0) }
+    LaunchedEffect(startedAt) {
+        while (true) {
+            delay(1_000)
+            tick++
+        }
+    }
+    val seconds = baseSeconds + tick
+    val uptime = "%d:%02d:%02d".format(seconds / 3_600, (seconds % 3_600) / 60, seconds % 60)
+    Text(
+        "⏱ Сессия $uptime",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+// ================================================================ статистика и лог
+
+@Composable
+private fun SessionStats(state: VpnUiState) {
+    val accent = DuoTheme.style.accent
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                "Прокачано",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatBytes(state.bytes),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                "QUIC отброшен · DNS перенаправлен",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${state.runtime.quicDropped} · ${state.runtime.dnsForwarded}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                "Telegram-мостов · проходов обхода",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${state.runtime.tgBridges} · ${state.runtime.dpiConnections}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            "Стратегия: ${state.strategy.title}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+// ================================================================ прочее
+
+/** Диплинк Telegram: SOCKS5-прокси Duo уже слушает `127.0.0.1:10808`. */
+private fun openTelegramSocks(context: Context) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("tg://socks?server=127.0.0.1&port=10808"))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+        .onFailure { VpnRuntime.log("Telegram не установлен или не открыл SOCKS-настройки") }
+}
+
+private fun formatBytes(value: Long): String = when {
+    value < 1_024 -> "$value Б"
+    value < 1_024 * 1_024 -> "${value / 1_024} КБ"
+    else -> "%.1f МБ".format(value / 1_024.0 / 1_024.0)
+}
+
+/** Приложения, которые всегда идут мимо VPN (список из DuoVpnService.DISALLOWED_PACKAGES). */
+private val EXCLUDED_APPS = listOf(
+    Triple("🏦", "Сбербанк", "ru.sberbankmobile"),
+    Triple("💳", "Т-Банк", "com.idamob.tinkoff.android"),
+    Triple("🏦", "ВТБ", "ru.vtb24.mobapp"),
+    Triple("🏦", "Альфа-Банк", "ru.alfabank.mobile"),
+    Triple("🛒", "Ozon", "ru.ozon.app.android"),
+    Triple("🛍️", "Wildberries", "com.wildberries"),
+    Triple("🧭", "Яндекс · Браузер / Поиск / Go", "com.yandex.browser, ru.yandex.searchplugin, ru.yandex.taxi"),
+    Triple("🏛", "Госуслуги", "ru.gosuslugi.android"),
+    Triple("🏠", "Duo (само приложение)", "app.duo.home · app.duo.home.debug"),
+)

@@ -9,6 +9,24 @@
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-10
+
+Раздел «VPN (Семейный обход)»: локальные движки обхода ТСПУ, системный `VpnService` и плитка в шторке.
+
+### Добавлено
+- **Движки проксирования** (`app.duo.home.vpn.engine`):
+  - **`TgWsProxyEngine`** — локальный SOCKS5-сервер на `127.0.0.1:10808` → Telegram WebSocket-мост: определение DC1..DC5 по IP-подсетям Telegram (`149.154.175.0/24` → DC1, `149.154.160.0/20` и `95.161.64.0/20` → DC2, `149.154.175.100` → DC3, `149.154.164.0/22` и `91.108.4.0/22` → DC4, `91.108.8.0/22` и `91.108.12.0/22` → DC5) и из самого заголовка MTProto Obfuscated2 (`extractTelegramDc`: AES-CTR-расшифровка байтов 56..63 ключом из байтов 8..39 / IV 40..55, `Short LE` по смещению 60, `abs(dc)` 1..5); TLS WebSocket (`OkHttpClient`) на `wss://kws{dc}.web.telegram.org/apiws` с заголовками `Sec-WebSocket-Protocol: binary` и `Origin: https://web.telegram.org`, защитой каждого сокета через `VpnService.protect`, первым бинарным фреймом уходят 64 байта MTProto и пайпится двунаправленный поток; без DC — прямой TCP-релей.
+  - **`DpiBypassProxyEngine`** — диспетчер на `127.0.0.1:10809`: принимает `HTTP CONNECT` и `SOCKS5 CONNECT`, домены резолвит чистым **DNS-over-HTTPS** (`https://1.1.1.1/dns-query`, кэш 10 минут), трафик Telegram перенаправляет в `TgWsProxyEngine`, а для YouTube / Instagram / Discord читает первый TLS ClientHello, находит SNI и применяет одну из **5 стратегий** (`TLS_RECORD_SPLIT` — перепаковка одного TLS Record в два валидных с разрезом посередине SNI-домена, `TCP_MULTI_SPLIT`, `OOB_URGENT_DESYNC`, `CHUNKED_8B`, `DOH_RECORD_SPLIT`) — отправка в защищённый сокет с `tcpNoDelay`.
+- **`DuoVpnService : VpnService()`** (foreground service `specialUse`, разрешения `BIND_VPN_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE`): `setSession("Duo VPN")`, MTU 1280, адрес `10.111.222.1/24`, DNS `1.1.1.1`/`1.0.0.1`, системный HTTP-прокси `127.0.0.1:10809`, `addDisallowedApplication` для банков (`ru.sberbankmobile`, `com.idamob.tinkoff.android`, `ru.vtb24.*`, `ru.alfabank.*`), маркетплейсов (Ozon, Wildberries), Яндекса, Госуслуг и самого `app.duo.home`; в цикле `tun0` — сброс `UDP 443 (QUIC)` (переход клиентов на TCP/TLS) и форвардинг `UDP 53` на `1.1.1.1` через `protect()`-сокет; смена Wi-Fi ↔ LTE перехватывается `ConnectivityManager.NetworkCallback`.
+- **`DuoVpnTileService`** — плитка в шторке быстрых настроек: включение/выключение VPN в 1 тап, активный режим в `subtitle`, при необходимости — открытие приложения для системного согласия.
+- **Вкладка «VPN» в `HomeShell`** (6-я внизу, между «Финансы» и «Ещё»): крупная анимированная Power Button («Защита выключена» / «Защита активна • Telegram, YouTube, Instagram, Discord доступны»), 3 режима — 🌟 **«Всё сразу (Умный режим)»** (по умолчанию), 🎬 **«Турбо без смены IP»** (только локальные прокси, туннель не поднимается), 👨‍👩‍👧 **«Семейный ключ»**; кнопка «⚡ Ускорить Telegram в 1 тап» (диплинк `tg://socks?server=127.0.0.1&port=10808`), кнопка «🔧 Подобрать обход (3 сек)» (реальный прогон 5 стратегий с бюджетом ~3 с и выбор самого быстрого отклика), карточка Split Tunneling (банки/магазины РФ мимо VPN) и панель «Живая диагностика» (TCP-пинги до Telegram/YouTube/Instagram/Discord, счётчики сессии, байты, QUIC/DNS и живой лог). Экран собран на компонентах designsystem — работает в Cozy M3 и Nothing OS.
+- **«Семейный ключ»**: конфиг синхронизируется в `families/{familyId}/vpn/sharedConfig` (поле `payload`), JSON шифруется существующим **`FamilyCrypto`** (AES-256-GCM, `ENCv1:`), при открытии режима читается конфиг партнёра и применяется его стратегия.
+- **Unit-тесты** (+6 файлов, все in-memory, без блокирующих сокетов): `TelegramDcTest` (подсети DC, приоритеты, AES-CTR-заголовок Obfuscated2, шлюзы), `TlsBypassTest` (сборка/разбор ClientHello, валидность разреза записи, безубыточность всех 5 планов, выбор лучшей стратегии), `DnsOverHttpsTest` (A-запрос и ответ с 0xC0-указателями), `ProxyProtoTest` (SOCKS5/HTTP CONNECT, классификация хостов), `IpPacketsTest` (checksum RFC, roundtrip IPv4+UDP, правила QUIC/DNS), `VpnModelsTest` (JSON «Семейного ключа»).
+
+### Изменено
+- `duoVersionName = "0.8.3"` (`versionCode` 8030).
+- `DuoNotificationChannels`: новый канал `duo_vpn` («Duo VPN», низкий приоритет) для уведомления foreground-сервиса.
+
 ## [0.8.2.1] - 2026-12-10
 
 Сервисный микро-патч: в приложении остаются только два настоящих человека.
