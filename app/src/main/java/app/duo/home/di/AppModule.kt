@@ -1,7 +1,5 @@
 package app.duo.home.di
 
-import app.duo.home.data.dev.DevAwareFamilyRepository
-import app.duo.home.data.dev.DevAwareUserRepository
 import app.duo.home.data.repository.AuthRepositoryImpl
 import app.duo.home.data.repository.DashboardRepositoryImpl
 import app.duo.home.data.repository.PokeRepositoryImpl
@@ -58,8 +56,8 @@ object FirebaseModule {
 abstract class RepositoryModule {
     @Binds abstract fun bindAuth(impl: AuthRepositoryImpl): AuthRepository
     // Dev-декораторы: при выключенной «тестовой половинке» прозрачно делегируют в *Impl.
-    @Binds abstract fun bindUser(impl: DevAwareUserRepository): UserRepository
-    @Binds abstract fun bindFamily(impl: DevAwareFamilyRepository): FamilyRepository
+    @Binds abstract fun bindUser(impl: UserRepositoryImpl): UserRepository
+    @Binds abstract fun bindFamily(impl: FamilyRepositoryImpl): FamilyRepository
     @Binds abstract fun bindDashboard(impl: DashboardRepositoryImpl): DashboardRepository
     @Binds abstract fun bindTasks(impl: TaskRepositoryImpl): TaskRepository
     @Binds abstract fun bindPokes(impl: PokeRepositoryImpl): PokeRepository

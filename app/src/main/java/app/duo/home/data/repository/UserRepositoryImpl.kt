@@ -105,19 +105,11 @@ class UserRepositoryImpl @Inject constructor(
         val now = Dates.now()
 
         val me = getMe() ?: Member(uid = uid, email = auth.currentEmail.orEmpty(), createdAt = now)
-        val existingDevice = me.devices.firstOrNull { it.deviceId == deviceId }
-        val isNew = existingDevice == null
-        val isFirstDevice = me.devices.isEmpty()
-
-        val updatedDevice = DeviceInfo(
-            deviceId = deviceId,
-            name = deviceName,
-            fcmToken = token.ifBlank { existingDevice?.fcmToken.orEmpty() },
-            isPrimaryForStatus = existingDevice?.isPrimaryForStatus ?: isFirstDevice,
-            lastActiveAt = now,
-        )
-        val devices = me.devices.filter { it.deviceId != deviceId } + updatedDevice
-        val active = me.activeStatusDeviceId.ifBlank { if (isFirstDevice) deviceId else "" }
+        val merged = DeviceDedup.register(me.devices, me.activeStatusDeviceId, deviceId, deviceName, token, now)
+        val isNew = merged.isNewDevice
+        val updatedDevice = merged.current
+        val devices = merged.devices
+        val active = merged.activeStatusDeviceId
         val updated = me.copy(devices = devices, activeStatusDeviceId = active, updatedAt = now)
 
         userDoc(uid).set(

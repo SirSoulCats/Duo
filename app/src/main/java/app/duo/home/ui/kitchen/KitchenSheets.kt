@@ -1,5 +1,6 @@
 package app.duo.home.ui.kitchen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -371,6 +372,8 @@ fun CatalogSheet(
     val browse = remember(department) { ShoppingCatalog.products(department).map { ShoppingCatalog.Indexed(it, department, ShoppingCatalog.norm(it), emptyList()) } }
     val shown = if (searching) results else browse
     val inListCount = openByNorm.size
+    // «Назад» из поиска — обратно к отделам каталога, а не закрытие всего листа.
+    BackHandler(enabled = searching) { query = "" }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()) {

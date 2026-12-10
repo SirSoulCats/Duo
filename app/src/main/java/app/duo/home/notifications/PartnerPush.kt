@@ -1,6 +1,5 @@
 package app.duo.home.notifications
 
-import app.duo.home.data.dev.DevFakePartner
 import app.duo.home.data.model.Member
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,7 +21,6 @@ class PartnerPush @Inject constructor(
      *            (`poke:{id}`, `nudge:{taskId}:{nudgedAt}`, `eta:{uid}:{updatedAt}`, `lowbat:{uid}:{lowBatteryAt}`).
      */
     suspend fun send(partner: Member, key: String, channelId: String, title: String, body: String, deepLink: String?): Int {
-        if (DevFakePartner.isFake(partner.uid)) return 0
         val tokens = partner.devices.map { it.fcmToken }.filter { it.isNotBlank() }
         if (tokens.isEmpty()) return 0
         val data = buildMap {

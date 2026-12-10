@@ -228,6 +228,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                                 Text(
                                     buildString {
                                         append(if (isPrimary) "Основной со мной" else "Дополнительный")
+                                        if (!isThis && device.name.isNotBlank() && me.devices.count { it.name == device.name } > 1) append(" · похоже, дубль")
                                         if (device.lastActiveAt > 0) append(" · активен ${formatRelative(device.lastActiveAt)}")
                                         if (device.fcmToken.isBlank()) append(" · без push")
                                     },
@@ -243,8 +244,9 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                                 )
                             }
                             if (!isThis) {
+                                // 🗑 в один тап: старый/неактуальный телефон исчезает из профиля (и из получателей push).
                                 IconButton(onClick = { viewModel.removeDevice(device.deviceId) }) {
-                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Удалить устройство")
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Удалить устройство «${device.name.ifBlank { "Смартфон" }}»", tint = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }

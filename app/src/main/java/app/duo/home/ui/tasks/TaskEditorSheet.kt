@@ -60,7 +60,6 @@ import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Subtask
-import app.duo.home.data.dev.DevFakePartner
 import app.duo.home.data.model.Task
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
@@ -81,11 +80,9 @@ fun TaskEditorSheet(
     onNudge: (Task) -> Unit,
     fromTemplate: TaskTemplate? = null,
     suggestedTags: List<String> = TaskTags.BASE,
-    onNudgeAsPartner: ((Task) -> Unit)? = null,
     onSaveAsTemplate: ((Task) -> Unit)? = null,
 ) {
     val isNew = task.id.isBlank()
-    val fakePartner = partner != null && DevFakePartner.isFake(partner.uid)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
@@ -348,17 +345,6 @@ fun TaskEditorSheet(
                     Text("👉 Подпихнуть ${partner.customNicknameByPartner.ifBlank { partner.displayName }}", maxLines = 1)
                 }
                 Spacer(Modifier.height(8.dp))
-            }
-            if (!isNew && fakePartner && onNudgeAsPartner != null && task.assigneeUid == me?.uid && !task.done) {
-                OutlinedButton(onClick = { onNudgeAsPartner(task) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("🧪 Пусть ${partner!!.displayName} подпихнёт меня", maxLines = 1)
-                }
-                Text(
-                    "Тест уведомления на одном телефоне: придёт так же, как от настоящего партнёра.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-                )
             }
             if (onSaveAsTemplate != null) {
                 TextButton(onClick = { onSaveAsTemplate(build()) }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {

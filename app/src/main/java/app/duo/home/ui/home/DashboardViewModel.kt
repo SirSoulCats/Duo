@@ -255,18 +255,14 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch { runCatching { batterySync.sync(m, state.value.partner) } }
     }
 
-    /**
-     * «Тыкнуть» партнёра. С тестовой половинкой тык адресуется самому себе (от её имени),
-     * чтобы проверить уведомление и Glyph на одном телефоне.
-     */
+    /** «Тыкнуть» партнёра: запись в Firestore + прямой push на его телефоны. */
     fun sendPoke(emoji: String, text: String, kind: String) {
         val m = me.value ?: return
         val partner = state.value.partner ?: return
         if (m.familyId.isBlank() || text.isBlank()) return
-        val fake = app.duo.home.data.dev.DevFakePartner.isFake(partner.uid)
         val poke = Poke(
-            fromUid = if (fake) partner.uid else m.uid,
-            toUid = if (fake) m.uid else partner.uid,
+            fromUid = m.uid,
+            toUid = partner.uid,
             emoji = emoji,
             text = text,
             kind = kind,
@@ -275,19 +271,17 @@ class DashboardViewModel @Inject constructor(
             pokes.send(m.familyId, poke).fold(
                 onSuccess = { saved ->
                     haptics.nothingPulse()
-                    if (!fake) {
-                        val myName = m.customNicknameByPartner.ifBlank { m.displayName }
-                        partnerPush.send(
-                            partner = partner,
-                            key = app.duo.home.sync.NotificationSync.pokeKey(saved.id),
-                            channelId = app.duo.home.notifications.DuoNotificationChannels.forPoke(kind),
-                            title = app.duo.home.sync.NotificationSync.pokeTitle(myName, emoji),
-                            body = text,
-                            deepLink = "today",
-                        )
-                    }
+                    val myName = m.customNicknameByPartner.ifBlank { m.displayName }
+                    partnerPush.send(
+                        partner = partner,
+                        key = app.duo.home.sync.NotificationSync.pokeKey(saved.id),
+                        channelId = app.duo.home.notifications.DuoNotificationChannels.forPoke(kind),
+                        title = app.duo.home.sync.NotificationSync.pokeTitle(myName, emoji),
+                        body = text,
+                        deepLink = "today",
+                    )
                     val name = partner.customNicknameByPartner.ifBlank { partner.displayName }
-                    transient.update { it.copy(message = if (fake) "Тык отправлен вам от имени $name — ждите уведомление" else "Тык отправлен: $emoji $text → $name") }
+                    transient.update { it.copy(message = "Тык отправлен: $emoji $text → $name") }
                 },
                 onFailure = { e -> transient.update { it.copy(message = "Не удалось тыкнуть: ${e.message}") } },
             )

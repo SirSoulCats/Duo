@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
-import app.duo.home.data.dev.DevFakePartner
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PokePreset
 import app.duo.home.data.model.PokePresets
@@ -53,7 +52,6 @@ fun PokeSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val name = partner.customNicknameByPartner.ifBlank { partner.displayName }
-    val fake = DevFakePartner.isFake(partner.uid)
     var selected by rememberSaveable { mutableStateOf<Int?>(null) } // индекс в PokePresets.all
     var custom by rememberSaveable { mutableStateOf("") }
     var customKind by rememberSaveable { mutableStateOf(PokePresets.ATTENTION) }
@@ -74,7 +72,7 @@ fun PokeSheet(
                 Column {
                     Text("Тыкнуть $name", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        if (fake) "Тестовая половинка: тык придёт на этот же телефон — удобно проверить уведомление и Glyph." else "Короткое уведомление на телефон $name — чтобы обратить внимание.",
+                        "Короткое уведомление на телефон $name — чтобы обратить внимание.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

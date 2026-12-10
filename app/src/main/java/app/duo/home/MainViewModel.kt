@@ -19,6 +19,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -49,6 +53,7 @@ class MainViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val localState: LocalStatePreferences,
     private val iconManager: AppIconManager,
+    private val sanitizer: app.duo.home.data.maintenance.FamilyDataSanitizer,
 ) : ViewModel() {
 
     val settings: StateFlow<AppearanceSettings?> = appearance.settings
@@ -104,6 +109,15 @@ class MainViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState())
 
     init {
+        // Санитайзер (0.8.2.1): один раз на семью и сборку вычищаем следы тестовой половинки и демо-сидера.
+        viewModelScope.launch {
+            uiState.map { it.takeIf { st -> st.gate == Gate.HOME }?.me?.familyId }
+                .filterNotNull().filter { it.isNotBlank() }.distinctUntilChanged()
+                .collect { fid ->
+                    val report = sanitizer.autoRun(fid) ?: return@collect
+                    if (!report.isEmpty) runCatching { android.widget.Toast.makeText(appContext, "🧹 ${report.summary()}", android.widget.Toast.LENGTH_LONG).show() }
+                }
+        }
         viewModelScope.launch {
             auth.authState().collect { uid ->
                 if (uid == null) {

@@ -27,10 +27,16 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreF
 // ---------------------------------------------------------------------------
 // Версия приложения (SemVer, см. docs/RELEASING.md).
 // 0.x: каждая завершённая фаза ROADMAP → +minor (Фаза 1 = 0.2.0, Фаза 2 = 0.3.0 …), фиксы между фазами → +patch,
-// Фаза 11 «Полировка и релиз» → 1.0.0. versionCode вычисляется из версии: 0.2.0 → 200, 1.0.0 → 10000.
+// Фаза 11 «Полировка и релиз» → 1.0.0. versionCode вычисляется из версии (с 0.8.2.1 — с местом под 4-й
+// сервисный компонент): major·100000 + minor·1000 + patch·10 + hotfix. 0.8.2 → 8020 (было 802), 0.8.2.1 → 8021,
+// 0.8.3 → 8030, 1.0.0 → 100000. Старая шкала (≤ 802) меньше новой — обновление поверх принимается.
 // ---------------------------------------------------------------------------
-val duoVersionName = "0.8.2"
-val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+val duoVersionName = "0.8.2.1"
+val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { parts ->
+    val (major, minor, patch) = parts
+    val hotfix = parts.getOrElse(3) { 0 }
+    major * 100_000 + minor * 1_000 + patch * 10 + hotfix
+}
 
 /** Короткий хеш коммита для экрана «О приложении» (из CI или из локального git). */
 val gitSha: String = (System.getenv("GITHUB_SHA")?.take(7))

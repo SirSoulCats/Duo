@@ -1,7 +1,6 @@
 package app.duo.home.data.repository
 
 import app.duo.home.core.util.Dates
-import app.duo.home.data.dev.DevFakePartner
 import app.duo.home.data.firestore.FirestorePaths
 import app.duo.home.data.firestore.toObjectOrNull
 import app.duo.home.data.model.Expense
@@ -14,7 +13,6 @@ import app.duo.home.data.model.Promocode
 import app.duo.home.data.model.Recipe
 import app.duo.home.data.model.SavedLink
 import app.duo.home.data.model.Task
-import app.duo.home.data.preferences.DevModePreferences
 import app.duo.home.domain.repository.DashboardRepository
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
@@ -24,7 +22,7 @@ import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,7 +30,6 @@ import javax.inject.Singleton
 @Singleton
 class DashboardRepositoryImpl @Inject constructor(
     private val db: FirebaseFirestore,
-    private val dev: DevModePreferences,
 ) : DashboardRepository {
 
     private fun col(familyId: String, name: String): CollectionReference =
@@ -51,11 +48,9 @@ class DashboardRepositoryImpl @Inject constructor(
     }
 
     override fun observeStatuses(familyId: String): Flow<List<PartnerStatus>> =
-        combine(col(familyId, FirestorePaths.STATUSES).observe<PartnerStatus>(), dev.state) { list, d ->
+        col(familyId, FirestorePaths.STATUSES).observe<PartnerStatus>().map { list ->
             // В этой же коллекции живёт «живая записка» (coupleDoodle) — это не статус.
-            val statuses = list.filter { it.uid != CoupleDoodle.DOC_ID }
-            // Тестовая половинка «живёт» только на телефоне — подмешиваем ей статус, если настоящего нет.
-            if (d.fakePartner && statuses.none { it.uid == DevFakePartner.UID }) statuses + DevFakePartner.status() else statuses
+            list.filter { it.uid != CoupleDoodle.DOC_ID }
         }
 
     private fun doodleDoc(familyId: String) = col(familyId, FirestorePaths.STATUSES).document(CoupleDoodle.DOC_ID)

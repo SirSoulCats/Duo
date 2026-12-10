@@ -266,22 +266,6 @@ class TasksViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Только для тестовой половинки: «подпихнуть» самого себя от её имени, чтобы проверить уведомление
-     * на одном телефоне. С настоящим партнёром кнопка не показывается.
-     */
-    fun nudgeAsPartner(task: Task) {
-        val m = me.value ?: return
-        val partner = state.value.partner ?: return
-        if (!app.duo.home.data.dev.DevFakePartner.isFake(partner.uid)) return
-        viewModelScope.launch {
-            tasks.nudge(m.familyId, task.id, partner.uid).fold(
-                onSuccess = { ui.update { it.copy(editing = null, editingFromTemplate = null, message = "${partner.displayName} подпихнула вас — ждите уведомление 👉") } },
-                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
-            )
-        }
-    }
-
     fun consumeMessage() = ui.update { it.copy(message = null) }
 
     private fun assigneeName(uid: String): String {

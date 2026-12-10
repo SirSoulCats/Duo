@@ -243,7 +243,6 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
             onSave = viewModel::save,
             onDelete = viewModel::delete,
             onNudge = viewModel::nudge,
-            onNudgeAsPartner = viewModel::nudgeAsPartner,
             onSaveAsTemplate = viewModel::saveAsTemplate,
         )
     }
