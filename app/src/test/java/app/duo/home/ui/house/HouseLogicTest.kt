@@ -78,7 +78,7 @@ class HouseLogicTest {
     @Test
     fun `date rows compute next occurrence, days left and years`() {
         val dates = listOf(
-            ImportantDate(id = "bday", title = "ДР Алисы", date = "1999-03-08", kind = "birthday"),
+            ImportantDate(id = "bday", title = "ДР партнёра B", date = "1999-03-08", kind = "birthday"),
             ImportantDate(id = "trip", title = "Отпуск", date = "2027-01-23", kind = "countdown", repeatYearly = false),
             ImportantDate(id = "past", title = "Прошло", date = "2026-12-01", repeatYearly = false),
             ImportantDate(id = "bad", title = "Кривая", date = "не дата"),

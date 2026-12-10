@@ -1,5 +1,6 @@
 package app.duo.home.ui.kitchen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -97,6 +98,8 @@ fun RecipeCatalogSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
     }
     val searching = found != null
     val shownRecipes = found ?: section.recipes
+    // «Назад» из поиска/фильтра по кухне — к разделам каталога, а не закрытие листа.
+    BackHandler(enabled = query.isNotBlank() || cuisine != null) { query = ""; cuisine = null }
     val newInSection = shownRecipes.filter { it.id !in added }
 
     ModalBottomSheet(onDismissRequest = viewModel::closeCatalog, sheetState = sheetState) {

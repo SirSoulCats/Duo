@@ -32,6 +32,7 @@ object DevResetGuard {
     private const val PREFS = "duo_dev_reset"
     private const val KEY_BUILD = "build"
     private const val KEY_FORCE = "force_reset"
+    private const val KEY_CLEAR_CACHE = "clear_cache"
 
     /** Префиксы SharedPreferences, которые принадлежат Firebase/Google и чистятся их SDK самостоятельно. */
     private val keepPrefsPrefixes = listOf("com.google", "FirebaseApp", "FirebaseHeartBeat", "WebView", "androidx.work", PREFS, app.duo.home.core.security.CredentialVault.PREFS)
@@ -44,6 +45,14 @@ object DevResetGuard {
         val previous = prefs.getString(KEY_BUILD, null)
         val forced = prefs.getBoolean(KEY_FORCE, false)
         val current = buildId
+        // «Сбросить локальный кэш и пересинхронизировать» (0.8.2.1): только офлайн-кэш Firestore, аккаунт и настройки остаются.
+        if (prefs.getBoolean(KEY_CLEAR_CACHE, false)) {
+            prefs.edit().putBoolean(KEY_CLEAR_CACHE, false).commit()
+            runCatching { FirebaseFirestore.getInstance().clearPersistence() }
+                .onSuccess { Log.i(TAG, "Офлайн-кэш Firestore очищен — данные подтянутся с сервера заново") }
+                .onFailure { Log.w(TAG, "clearPersistence", it) }
+            runCatching { Toast.makeText(context, "Локальный кэш очищен — синхронизируемся с сервером…", Toast.LENGTH_LONG).show() }
+        }
         // Автосброс выключен — срабатывает только ручной («Сбросить всё» в «Разработчику»).
         if (!ENABLED && !forced) return false
         if (previous == current && !forced) return false
@@ -75,6 +84,18 @@ object DevResetGuard {
         // Логин и пароль остаются подставленными на экране входа, но входить сами не будем — сброс нужен для чистого старта.
         app.duo.home.core.security.CredentialVault.markManualSignOut(context)
         runCatching { FirebaseAuth.getInstance().signOut() }
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (launch != null) context.startActivity(launch)
+        Runtime.getRuntime().exit(0)
+    }
+
+    /**
+     * Ручная пересинхронизация из «Разработчику»: ставим флаг и перезапускаем процесс — `clearPersistence()`
+     * возможен только до старта Firestore. Вход, настройки и ключи шифрования не трогаем.
+     */
+    fun scheduleCacheClearAndRestart(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CLEAR_CACHE, true).commit()
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if (launch != null) context.startActivity(launch)

@@ -102,6 +102,8 @@ fun HouseScreen(
         HouseHubGrid(contentPadding = contentPadding, hub = hub, onOpen = { section = it })
         return
     }
+    // «Назад» из любого из 12 разделов — на сетку «Дома» 2×6, а не из вкладки. Более глубокие состояния
+    // (режим готовки, режим магазина, удаление, поиск в каталоге) перехватывают жест своими BackHandler.
     BackHandler { section = null }
     val header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit = { actions ->
         HouseSectionHeader(section = current, onBack = { section = null }, onJump = { section = it }, actions = actions)

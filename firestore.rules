@@ -43,7 +43,11 @@ service cloud.firestore {
         allow read: if isFamilyMember(familyId) || familyIsOpen(familyId);
         allow create: if isOwner(memberId) && (isFamilyMember(familyId) || familyIsOpen(familyId));
         allow update: if isFamilyMember(familyId);
-        allow delete: if false;
+        // Удалить можно только фантомный профиль: не свой и не из списка участников семьи
+        // (санитайзер 0.8.2.1 убирает следы тестовой половинки). Настоящие профили не удаляются.
+        allow delete: if isFamilyMember(familyId)
+          && memberId != request.auth.uid
+          && !(memberId in familyData(familyId).memberUids);
       }
 
       // ВСЁ остальное внутри семьи (статусы, задачи, покупки, рецепты, финансы, вики, документы, рисунки…),

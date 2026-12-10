@@ -29,8 +29,8 @@ app.duo.home
 │   ├── model/                — все модели Firestore (см. §3)
 │   ├── firestore/            — имена коллекций
 │   ├── preferences/          — DataStore: AppearancePreferences, LocalStatePreferences (deviceId, флаги), NotificationPreferences (тихие часы, батарея, статусы, аппаратная кнопка)
-│   ├── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl, DashboardRepositoryImpl
-│   └── dev/                  — DevFakePartner + Dev-декораторы репозиториев (тестовая половинка без сервера)
+│   ├── repository/           — AuthRepositoryImpl, UserRepositoryImpl (+ DeviceDedup), FamilyRepositoryImpl, DashboardRepositoryImpl
+│   └── maintenance/          — FamilyDataSanitizer (0.8.2.1): чистка следов тестовой половинки/демо-сидера и починка осиротевших ссылок; DeviceDedup (склейка дублей смартфонов) — в repository/
 ├── domain/repository/        — интерфейсы репозиториев
 ├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь), StatusUpdater (статус + батарея + ETA-push), AutoMenuPlanner, FinanceMath (сводка месяца «кто сколько платил», статусы платежей и напоминания 5/3/2/1/0 дней, расход по счётчикам)
 ├── notifications/            — каналы (+ `duo_quiet` для тихих часов), DuoNotifier (Cozy / Nothing стиль, переадресация в тихий канал), DuoMessagingService (FCM-приёмник → NotificationSync.showOnce),

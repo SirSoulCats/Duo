@@ -21,11 +21,9 @@ import androidx.compose.foundation.horizontalScroll
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.notifications.DuoNotificationChannels
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -51,11 +49,11 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
-import app.duo.home.data.dev.DevFakePartner
+import app.duo.home.core.theme.DuoTheme
 
 /**
- * «Разработчику»: тестовая половинка (проверка функций с одного телефона), ручной сброс состояния,
- * выход из аккаунта, служебная информация и последний сбой. Раздел временный — до Фазы 3.
+ * «Разработчику» (0.8.2.1): санитайзер базы и пересинхронизация кэша, статус шифрования, проверка каналов
+ * уведомлений, ручной сброс состояния, выход из аккаунта, служебная информация и последний сбой.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +62,7 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmResync by remember { mutableStateOf(false) }
 
     LaunchedEffect(s.message) {
         s.message?.let {
@@ -91,68 +90,71 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
                     .padding(padding)
                     .verticalScroll(rememberScrollState()),
             ) {
-                // ---- Тестовая половинка ----
-                SectionTitle("Тестовая половинка")
+                // ---- База данных ----
+                SectionTitle("База данных")
+                DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    Text("Целостность данных семьи", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "В старых сборках была тестовая половинка и демо-примеры «для одного телефона». Проверка найдёт их следы в облаке " +
+                            "(фейковые профили и статусы, демо-покупки, запасы, статьи, даты, тестовые задачи и тыки), удалит их и починит " +
+                            "осиротевшие ссылки: исполнитель задачи → «вместе», «кто платил» → вы. Настоящие записи не трогаются. " +
+                            "Запускается сама один раз после обновления; здесь — вручную.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    s.lastPurge?.let { r ->
+                        Spacer(Modifier.height(6.dp))
+                        Text("Последняя проверка: ${r.summary()}", style = MaterialTheme.typography.bodySmall, color = DuoTheme.style.accent)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    DuoPrimaryButton(
+                        text = if (s.purging) "Проверяем…" else "🧹 Очистить демо-мусор и проверить целостность БД",
+                        onClick = viewModel::purgeDemoData,
+                        enabled = !s.purging && !s.me?.familyId.isNullOrBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { confirmResync = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("🔄 Сбросить локальный кэш и пересинхронизировать с Firestore", maxLines = 2)
+                    }
+                    Text(
+                        "Стирает только офлайн-кэш Firestore на этом телефоне и перезапускает приложение; вход, настройки и ключи шифрования остаются.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                // ---- Безопасность ----
+                SectionTitle("Шифрование")
                 DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                     SettingRow(
-                        title = "Включить «${DevFakePartner.NAME}»",
-                        subtitle = if (s.hasRealPartner) {
-                            "В доме уже есть настоящий партнёр — подмена не нужна и не применяется"
-                        } else {
-                            "Виртуальная партнёрша на этом телефоне: дом считается полным, появляются карточка партнёра и все функции для двоих. На сервере ничего не создаётся — настоящее сопряжение не ломается."
+                        title = "FamilyCrypto (AES-256-GCM): ${s.crypto.label}",
+                        subtitle = when (s.crypto) {
+                            CryptoStatus.ACTIVE -> "Номера, заметки и сканы документов, секретные статьи вики уходят в облако шифртекстом ENCv1. Ключ выводится из секрета пары и не покидает ваши телефоны."
+                            CryptoStatus.NO_SECRET -> "Карточка семьи ещё не загрузилась или в ней нет кода приглашения. Откройте приложение в сети и вернитесь."
+                            CryptoStatus.NO_FAMILY -> "Создайте или найдите семью — ключ появится вместе с ней."
+                            CryptoStatus.CHECKING -> "Секунду…"
                         },
-                        trailing = { Switch(checked = s.dev.fakePartner, enabled = !s.hasRealPartner, onCheckedChange = viewModel::setFakePartner) },
-                    )
-                    if (s.dev.fakePartner && !s.hasRealPartner) {
-                        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
-                            OutlinedTextField(
-                                value = s.nicknameDraft,
-                                onValueChange = viewModel::onNicknameDraft,
-                                label = { Text("Как она называет вас") },
-                                placeholder = { Text("Котик / Зай / Любимый") },
-                                singleLine = true,
-                                supportingText = { Text("Прозвище даёт партнёр, поэтому для теста его «даёт» ${DevFakePartner.NAME}. Как вы называете её — в «Профиль и пара».") },
-                                modifier = Modifier.fillMaxWidth(),
+                        trailing = {
+                            Text(
+                                when (s.crypto) { CryptoStatus.ACTIVE -> "🔐"; CryptoStatus.CHECKING -> "⏳"; else -> "⚠️" },
+                                style = MaterialTheme.typography.titleLarge,
                             )
-                            TextButton(onClick = viewModel::saveMyNickname, modifier = Modifier.align(Alignment.End)) { Text("Сохранить") }
-                        }
-                    }
+                        },
+                    )
                 }
 
                 // ---- Уведомления ----
                 SectionTitle("Проверка уведомлений")
                 DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-                    Text("«Подпихнуть» в свою сторону", style = MaterialTheme.typography.titleMedium)
+                    Text("Тестовое уведомление в канал", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        if (s.dev.fakePartner && !s.hasRealPartner) {
-                            "Создаст задачу «${DevViewModel.TEST_TASK_TITLE}» на вас и подпихнёт её от имени ${DevFakePartner.NAME} — уведомление придёт так же, как от настоящего партнёра. Повторное нажатие подпихивает ту же задачу ещё раз."
-                        } else {
-                            "Включите тестовую половинку выше — тогда она сможет «подпихнуть» вас."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    DuoPrimaryButton(
-                        text = "👉 Подпихни меня, ${DevFakePartner.NAME.substringBefore(" ")}",
-                        onClick = viewModel::nudgeMeFromFakePartner,
-                        enabled = s.dev.fakePartner && !s.hasRealPartner,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = viewModel::seedHomeFromFakePartner,
-                        enabled = s.dev.fakePartner && !s.hasRealPartner,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("🏡 Пусть ${DevFakePartner.NAME.substringBefore(" ")} наполнит дом примерами") }
-                    Text(
-                        "Добавит от её имени несколько покупок, запасов (еда, бытовое, аптечка), статей вики, дел по дому и дат — чтобы увидеть чужие записи на одном телефоне. Повтор не дублирует.",
+                        "Покажет уведомление на этом телефоне так, как оно придёт от ${s.partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } } ?: "партнёра"}: проверка разрешений, звука, Glyph и стиля.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Text("Тестовое уведомление в канал", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -215,6 +217,15 @@ fun DevScreen(onBack: () -> Unit, viewModel: DevViewModel = hiltViewModel()) {
         }
     }
 
+    if (confirmResync) {
+        AlertDialog(
+            onDismissRequest = { confirmResync = false },
+            title = { Text("Пересинхронизировать?") },
+            text = { Text("Офлайн-кэш Firestore на этом телефоне будет стёрт, приложение перезапустится и заново скачает данные семьи. Вы останетесь в аккаунте.") },
+            confirmButton = { TextButton(onClick = { confirmResync = false; viewModel.resyncFromServer() }) { Text("Пересинхронизировать") } },
+            dismissButton = { TextButton(onClick = { confirmResync = false }) { Text("Отмена") } },
+        )
+    }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },

@@ -1,5 +1,6 @@
 package app.duo.home.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -108,6 +109,10 @@ fun HomeShell(
         }
     }
     val style = DuoTheme.style
+    // Системный «Назад» (0.8.2.1): с любой вкладки — на «Главную», и только с «Главной» — выход из приложения.
+    // Вложенные экраны (разделы «Дома», режим готовки, режим магазина, удаление) ставят свои BackHandler позже
+    // по дереву и потому перехватывают жест раньше — иерархия разматывается шаг за шагом.
+    BackHandler(enabled = tab != HomeTab.TODAY) { tab = HomeTab.TODAY }
 
     Scaffold(
         containerColor = Color.Transparent,

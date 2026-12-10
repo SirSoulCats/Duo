@@ -22,8 +22,8 @@ class DashboardLogicTest {
 
     @Test
     fun `upcoming events sorted and limited to 90 days`() {
-        val me = Member(uid = "a", displayName = "Вася", birthDate = "1995-12-20")
-        val partner = Member(uid = "b", displayName = "Алиса", birthDate = "1999-04-08", customNicknameByPartner = "Зая")
+        val me = Member(uid = "partnerA", displayName = "Партнёр A", birthDate = "1995-12-20")
+        val partner = Member(uid = "partnerB", displayName = "Партнёр B", birthDate = "1999-04-08", customNicknameByPartner = "Зая")
         val family = Family(relationshipStartDate = "2024-12-31")
         val dates = listOf(ImportantDate(title = "Новый год", date = "2020-01-01", repeatYearly = true))
         val events = DashboardViewModel.upcomingEvents(today, me, partner, family, dates)
