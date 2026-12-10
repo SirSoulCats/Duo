@@ -108,9 +108,7 @@ fun VpnScreen(
             DuoHeadline("VPN", modifier = Modifier.padding(horizontal = 16.dp))
             Spacer(Modifier.height(4.dp))
 
-            PowerCard(state = state, onToggle = {
-                if (state.runtime.enabled) viewModel.stopVpn() else viewModel.requestStart()
-            })
+            PowerCard(state = state, onToggle = { viewModel.toggleVpn() })
 
             // --------------------------------------------------3 режима
             SectionTitle("Режим работы")
@@ -336,15 +334,36 @@ private fun PowerCard(state: VpnUiState, onToggle: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(16.dp))
+            // Тумблер: активен → «Выключить • Активно XX:YY» (тикает раз в секунду), иначе → «Включить»
+            val startedAt = state.runtime.startedAt
+            var uptimeTick by remember(startedAt, active) { mutableStateOf(0) }
+            LaunchedEffect(startedAt, active) {
+                while (active) {
+                    delay(1_000)
+                    uptimeTick++
+                }
+            }
+            val uptime = remember(startedAt, uptimeTick) {
+                val seconds = if (startedAt > 0) {
+                    (System.currentTimeMillis() - startedAt) / 1_000 + uptimeTick
+                } else {
+                    0L
+                }
+                if (seconds >= 3_600) {
+                    "%d:%02d:%02d".format(seconds / 3_600, (seconds % 3_600) / 60, seconds % 60)
+                } else {
+                    "%02d:%02d".format(seconds / 60, seconds % 60)
+                }
+            }
             Text(
-                text = if (active) "Защита активна" else "Защита выключена",
+                text = if (active) "Выключить • Активно $uptime" else "Включить",
                 style = MaterialTheme.typography.titleLarge,
                 color = if (active) accent else MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (active) {
-                    "Telegram, YouTube, Instagram, Discord доступны"
+                    "Защита активна · Telegram, YouTube, Instagram, Discord доступны"
                 } else {
                     "Нажмите, чтобы включить семейный обход"
                 },
@@ -352,34 +371,8 @@ private fun PowerCard(state: VpnUiState, onToggle: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            if (active) {
-                Spacer(Modifier.height(8.dp))
-                SessionUptime(startedAt = state.runtime.startedAt)
-            }
         }
     }
-}
-
-/** Тикающий счётчик сессии (раз в секунду). */
-@Composable
-private fun SessionUptime(startedAt: Long) {
-    val baseSeconds = remember(startedAt) {
-        if (startedAt > 0) (System.currentTimeMillis() - startedAt) / 1_000 else 0L
-    }
-    var tick by remember(startedAt) { mutableStateOf(0) }
-    LaunchedEffect(startedAt) {
-        while (true) {
-            delay(1_000)
-            tick++
-        }
-    }
-    val seconds = baseSeconds + tick
-    val uptime = "%d:%02d:%02d".format(seconds / 3_600, (seconds % 3_600) / 60, seconds % 60)
-    Text(
-        "⏱ Сессия $uptime",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 // ================================================================ статистика и лог

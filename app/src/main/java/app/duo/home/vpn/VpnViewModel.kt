@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.duo.home.core.security.FamilyCrypto
 import app.duo.home.data.firestore.FirestorePaths
+import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.vpn.engine.BypassStrategy
 import app.duo.home.vpn.engine.ProbeResult
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -50,6 +52,7 @@ class VpnViewModel @Inject constructor(
     private val users: UserRepository,
     private val crypto: FamilyCrypto,
     private val db: FirebaseFirestore,
+    private val localState: LocalStatePreferences,
 ) : ViewModel() {
 
     private data class LocalSel(val mode: VpnMode, val strategy: BypassStrategy)
@@ -72,6 +75,11 @@ class VpnViewModel @Inject constructor(
 
     /** Запрос системного согласия: UI показывает `VpnService.prepare` и запускает сервис. */
     val pendingStart: StateFlow<Boolean> = VpnRuntime.pendingStart
+
+    /** Живое состояние «VPN включён»: сервис пишет в VpnRuntime, дублируется в DataStore. */
+    val isRunning: StateFlow<Boolean> = VpnRuntime.state
+        .map { it.enabled }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, VpnRuntime.state.value.enabled)
 
     val uiState: StateFlow<VpnUiState> = combine(
         users.observeMe(),
@@ -107,6 +115,10 @@ class VpnViewModel @Inject constructor(
                 }
             }
         }
+        // Зеркалим состояние в DataStore: переживает рестарт процесса и поднимает UI мгновенно
+        viewModelScope.launch {
+            VpnRuntime.state.collect { st -> localState.setVpnRunning(st.enabled) }
+        }
     }
 
     // ------------------------------------------------------------ режимы
@@ -141,6 +153,15 @@ class VpnViewModel @Inject constructor(
 
     fun stopVpn() {
         DuoVpnService.stop(context)
+    }
+
+    /** Тумблер Power-кнопки: запущен → ACTION_STOP, остановлен → prepare() + старт. */
+    fun toggleVpn() {
+        if (isRunning.value) {
+            stopVpn()
+        } else {
+            requestStart()
+        }
     }
 
     // ------------------------------------------------------------ диагностика и подбор
