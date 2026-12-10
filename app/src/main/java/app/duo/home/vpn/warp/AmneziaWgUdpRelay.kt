@@ -43,7 +43,7 @@ object AmneziaWgUdpRelay {
     fun buildWgInitiation(seed: Long = DEFAULT_SEED): ByteArray {
         val rnd = java.util.Random(seed)
         val msg = ByteArray(WG_INITIATION_SIZE)
-        msg[0] = WG_TYPE_INITIATION // type = 1 LE, bytes 1..3 уже нули
+        msg[0] = WG_TYPE_INITIATION.toByte() // type = 1 LE, bytes 1..3 уже нули
         // bytes 4..7 — reserved, остаются нулями
         for (i in 8 until WG_INITIATION_SIZE) {
             msg[i] = rnd.nextInt(256).toByte()

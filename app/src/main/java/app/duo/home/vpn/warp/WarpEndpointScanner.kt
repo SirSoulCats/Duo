@@ -3,6 +3,7 @@ package app.duo.home.vpn.warp
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -54,11 +55,12 @@ class WarpEndpointScanner(
         ScanResult(endpoints = sorted, udpBlocked = sorted.isEmpty())
     }
 
-    /** Одна проба: protect → junk×4 → initiation → ожидание 92-байтового ответа. */
+    /** Одна проба: protect (до bind/connect) → junk×4 → initiation → ожидание 92-байтового ответа. */
     private fun probe(ip: String, port: Int, initiation: ByteArray): Endpoint? = runCatching {
         val started = System.nanoTime()
-        DatagramSocket().use { sock ->
-            protect?.invoke(sock) // protect() ДО connect — иначе петля через tun0
+        val sock = DatagramSocket(null) // unbound: protect() успевает ДО bind
+        try {
+            protect?.invoke(sock)
             sock.soTimeout = TIMEOUT_MS
             val target = InetSocketAddress(InetAddress.getByName(ip), port)
             sock.connect(target)
@@ -71,6 +73,8 @@ class WarpEndpointScanner(
             } else {
                 null
             }
+        } finally {
+            runCatching { sock.close() }
         }
     }.getOrNull()
 
