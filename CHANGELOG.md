@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-10
+
+### Исправлено
+- Автоменю: обед и ужин одного дня больше не получают одно и то же блюдо, даже если рецептов мало — выбор идёт по ярусам (подходящие и неиспользованные → любые основные неиспользованные → подходящие с повтором), но никогда то, что уже стоит в этот день; блюда, оставленные в занятых ячейках, тоже считаются занятыми.
+- Автоменю: чипы «Каждый день новое / На 2 дня / На 3 дня» и приёмы пищи переносятся на новую строку вместо сжатия в столбик.
+
 ## [0.5.1] - 2026-12-10
 
 ### Добавлено
@@ -145,7 +151,8 @@
 - Документация: `README.md`, `ROADMAP.md`, `ARCHITECTURE.md` (схема данных + Security Rules), `docs/SETUP.md`, `docs/DESIGN.md`, `firestore.rules`.
 - Unit-тесты: коды приглашений и QR-payload, даты и склонения, генератор цветовых схем.
 
-[Unreleased]: https://github.com/SirSoulCats/Duo/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/SirSoulCats/Duo/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/SirSoulCats/Duo/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/SirSoulCats/Duo/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/SirSoulCats/Duo/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/SirSoulCats/Duo/compare/v0.4.0...v0.4.1

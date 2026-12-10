@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -151,7 +153,7 @@ fun RecipeCatalogSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
 
 private val startFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AutoMenuSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -180,7 +182,7 @@ fun AutoMenuSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
 
             DuoLabel("Приёмы пищи")
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = breakfast, onClick = { breakfast = !breakfast }, label = { Text("🍳 Завтрак") })
                 FilterChip(selected = lunch, onClick = { lunch = !lunch }, label = { Text("🍲 Обед") })
                 FilterChip(selected = dinner, onClick = { dinner = !dinner }, label = { Text("🍝 Ужин") })
@@ -189,9 +191,9 @@ fun AutoMenuSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
 
             DuoLabel("Одно блюдо на несколько дней")
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1 to "Каждый день новое", 2 to "На 2 дня", 3 to "На 3 дня").forEach { (n, label) ->
-                    FilterChip(selected = batchDays == n, onClick = { batchDays = n }, label = { Text(label) })
+                    FilterChip(selected = batchDays == n, onClick = { batchDays = n }, label = { Text(label, maxLines = 1) })
                 }
             }
             Text(
