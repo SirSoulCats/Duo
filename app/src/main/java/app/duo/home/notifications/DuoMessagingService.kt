@@ -1,6 +1,7 @@
 package app.duo.home.notifications
 
 import app.duo.home.domain.repository.UserRepository
+import app.duo.home.sync.NotificationSync
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
@@ -17,6 +18,7 @@ class DuoMessagingService : FirebaseMessagingService() {
 
     @Inject lateinit var userRepository: UserRepository
     @Inject lateinit var notifier: DuoNotifier
+    @Inject lateinit var sync: NotificationSync
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -30,7 +32,13 @@ class DuoMessagingService : FirebaseMessagingService() {
         val body = data["body"] ?: message.notification?.body ?: ""
         val channel = data["channel"]?.takeIf { it.startsWith("duo_") } ?: DuoNotificationChannels.GENERAL
         val id = data["notificationId"]?.toIntOrNull() ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-        notifier.show(id = id, channelId = channel, title = title, text = body, deepLink = data["deepLink"])
+        val key = data["key"]
+        if (key.isNullOrBlank()) {
+            notifier.show(id = id, channelId = channel, title = title, text = body, deepLink = data["deepLink"])
+        } else {
+            // Ключ общий с Firestore-слушателями: кто первый показал — тот и показал, второго раза не будет.
+            scope.launch { sync.showOnce(key = key, id = id, channelId = channel, title = title, text = body, deepLink = data["deepLink"]) }
+        }
     }
 
     override fun onDestroy() {

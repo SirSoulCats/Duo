@@ -21,6 +21,8 @@ captures/
 !app/debug.keystore
 keystore.properties
 service-account*.json
+# Ключ сервисного аккаунта для прямых FCM push-ей — только из секрета CI (FCM_SERVICE_ACCOUNT_JSON)
+app/src/main/assets/fcm_service_account.json
 
 # Прочее
 .DS_Store

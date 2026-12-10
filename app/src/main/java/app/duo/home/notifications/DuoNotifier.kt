@@ -12,6 +12,7 @@ import app.duo.home.MainActivity
 import app.duo.home.R
 import app.duo.home.core.haptics.DuoHaptics
 import app.duo.home.data.preferences.AppearancePreferences
+import app.duo.home.data.preferences.NotificationPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
@@ -26,6 +27,7 @@ import javax.inject.Singleton
 class DuoNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val appearance: AppearancePreferences,
+    private val notificationPrefs: NotificationPreferences,
     private val haptics: DuoHaptics,
 ) {
 
@@ -46,8 +48,17 @@ class DuoNotifier @Inject constructor(
      * помечают событие «показанным» только в этом случае, иначе оно дождётся разрешения.
      */
     fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null): Boolean {
-        if (!canPost() || !channelEnabled(channelId)) return false
+        if (!canPost()) return false
         val nothingMode = runBlocking { runCatching { appearance.current().nothingMode }.getOrDefault(false) }
+        // Тихие часы: обычные уведомления уходят в беззвучный канал; срочные (если разрешено) — как есть.
+        val quiet = runBlocking { runCatching { notificationPrefs.current() }.getOrNull() }
+        val effectiveChannel = when {
+            quiet == null || !quiet.isQuietNow() -> channelId
+            channelId in DuoNotificationChannels.ALWAYS_LOUD -> channelId
+            quiet.urgentBreaksThrough && channelId == DuoNotificationChannels.NUDGE_URGENT -> channelId
+            else -> DuoNotificationChannels.QUIET
+        }
+        if (!channelEnabled(effectiveChannel)) return false
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -57,13 +68,13 @@ class DuoNotifier @Inject constructor(
             context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val builder = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, effectiveChannel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)
             .setContentIntent(pending)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (effectiveChannel == DuoNotificationChannels.QUIET) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
 
         if (nothingMode) {
             // Без кастомных RemoteViews: на части прошивок (в т.ч. Nothing OS) системе не удавалось их
@@ -74,8 +85,10 @@ class DuoNotifier @Inject constructor(
                 .setSubText("DUO")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text).setBigContentTitle(nothingTitle(title)))
                 .setColor(0xFFD71921.toInt())
-                .setVibrate(longArrayOf(0, 30, 40, 30))
-            runCatching { haptics.nothingPulse() }
+            if (effectiveChannel != DuoNotificationChannels.QUIET) {
+                builder.setVibrate(longArrayOf(0, 30, 40, 30))
+                runCatching { haptics.nothingPulse() }
+            }
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         }

@@ -52,7 +52,10 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) viewModel.applyPendingIcon()
+        if (!isChangingConfigurations) {
+            viewModel.applyPendingIcon()
+            viewModel.refreshWidget()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -176,7 +176,7 @@ fun DashboardScreen(
                         partner = s.partner,
                         partnerStatus = s.partnerStatus,
                         myStatus = s.myStatus,
-                        onPreset = { viewModel.setMyStatus(it.emoji, it.text) },
+                        onPreset = { if (it.text == "Еду домой") dialog = DashboardDialog.Eta else viewModel.setMyStatus(it.emoji, it.text) },
                         onCustom = { dialog = DashboardDialog.CustomStatus },
                         onPoke = { dialog = DashboardDialog.Poke },
                     )
@@ -233,6 +233,13 @@ fun DashboardScreen(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) viewModel.syncBattery() }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
     DashboardDialogs(
         dialog = dialog,
         me = s.me,
@@ -244,6 +251,7 @@ fun DashboardScreen(
         onLink = { url, cat, title -> viewModel.saveLink(url, cat, title); dialog = null },
         onDate = { title, date, yearly -> viewModel.addImportantDate(title, date, yearly); dialog = null },
         onPoke = { emoji, text, kind -> viewModel.sendPoke(emoji, text, kind); dialog = null },
+        onEta = { minutes -> viewModel.setMyStatus("🚗", "Еду домой", etaMinutes = minutes); dialog = null },
     )
 }
 
@@ -416,8 +424,8 @@ private fun PartnerStatusCard(
                                 Hint(
                                     buildString {
                                         append(agoLabel(st.updatedAt))
-                                        st.batteryLevel?.let { append(" · 🔋 $it%") }
-                                        st.etaMinutes?.let { append(" · дома через $it мин") }
+                                        st.batteryLevel?.let { append(if (st.charging == true) " · 🔌 $it%" else " · 🔋 $it%") }
+                                        st.etaLeftMinutes?.let { left -> append(if (left > 0) " · дома через $left мин" else " · уже должен(на) быть дома") }
                                     },
                                 )
                             }

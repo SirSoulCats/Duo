@@ -42,6 +42,7 @@ data class MainUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class MainViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val appearance: AppearancePreferences,
     private val auth: AuthRepository,
     private val userRepository: UserRepository,
@@ -148,6 +149,11 @@ class MainViewModel @Inject constructor(
 
     /** Приложение ушло в фон — безопасно переключить alias иконки. */
     fun applyPendingIcon() = iconManager.applyPendingIfAny()
+
+    /** Виджет на рабочем столе перерисовывается, когда пользователь уходит из приложения. */
+    fun refreshWidget() {
+        viewModelScope.launch { app.duo.home.widget.DuoWidget.refresh(appContext) }
+    }
 
     /** Иконка, которая сейчас соответствует настройкам (для брендового сплэша). */
     fun currentIcon(settings: AppearanceSettings, systemDark: Boolean): app.duo.home.core.theme.DuoIcon =

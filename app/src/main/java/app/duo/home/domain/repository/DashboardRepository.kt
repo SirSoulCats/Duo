@@ -27,7 +27,23 @@ interface DashboardRepository {
     fun observeImportantDates(familyId: String): Flow<List<ImportantDate>>
     fun observeExpensesSince(familyId: String, sinceMillis: Long): Flow<List<Expense>>
 
-    suspend fun setMyStatus(familyId: String, uid: String, emoji: String, text: String, sourceDeviceName: String): Result<Unit>
+    /** Разовая выборка статусов с сервера (фоновая проверка «Еду домой» / «батарея села»). */
+    suspend fun fetchStatuses(familyId: String): Result<List<PartnerStatus>>
+
+    /** Мой статус; [etaMinutes] — только для «Еду домой», заряд прикладывается, если известен. */
+    suspend fun setMyStatus(
+        familyId: String,
+        uid: String,
+        emoji: String,
+        text: String,
+        sourceDeviceName: String,
+        etaMinutes: Int? = null,
+        batteryLevel: Int? = null,
+        charging: Boolean? = null,
+    ): Result<Unit>
+
+    /** Обновить только заряд (и отметку «села», если [lowBatteryAt] задан), не трогая текст статуса. */
+    suspend fun updateMyBattery(familyId: String, uid: String, level: Int, charging: Boolean, lowBatteryAt: Long?): Result<Unit>
     suspend fun addTask(familyId: String, task: Task): Result<Unit>
     suspend fun setTaskDone(familyId: String, taskId: String, done: Boolean, byUid: String): Result<Unit>
     suspend fun savePromocode(familyId: String, promocode: Promocode): Result<Unit>

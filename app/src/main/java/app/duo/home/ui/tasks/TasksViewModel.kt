@@ -66,6 +66,7 @@ class TasksViewModel @Inject constructor(
     private val tasks: TaskRepository,
     private val completer: TaskCompleter,
     private val haptics: DuoHaptics,
+    private val partnerPush: app.duo.home.notifications.PartnerPush,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -191,7 +192,22 @@ class TasksViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             tasks.nudge(m.familyId, task.id, m.uid).fold(
-                onSuccess = { haptics.nothingPulse(); ui.update { it.copy(message = "Подпихнули: ${assigneeName(task.assigneeUid)} получит напоминание 👉") } },
+                onSuccess = { at ->
+                    haptics.nothingPulse()
+                    ui.update { it.copy(message = "Подпихнули: ${assigneeName(task.assigneeUid)} получит напоминание 👉") }
+                    val partner = state.value.partner
+                    if (partner != null && (task.assigneeUid == partner.uid || task.assigneeUid.isBlank())) {
+                        val myName = m.customNicknameByPartner.ifBlank { m.displayName }
+                        partnerPush.send(
+                            partner = partner,
+                            key = app.duo.home.sync.NotificationSync.nudgeKey(task.id, at),
+                            channelId = app.duo.home.notifications.DuoNotificationChannels.NUDGE_URGENT,
+                            title = app.duo.home.sync.NotificationSync.nudgeTitle(myName),
+                            body = app.duo.home.sync.NotificationSync.nudgeText(task.title, task.assigneeUid.isBlank()),
+                            deepLink = "tasks",
+                        )
+                    }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }

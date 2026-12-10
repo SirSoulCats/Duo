@@ -3,4 +3,9 @@
     <!-- app_name задаётся через resValue в build.gradle.kts (Duo / Duo Debug) -->
     <string name="notification_channel_general">Общие уведомления Duo</string>
     <string name="deep_link_host" translatable="false">join</string>
+    <string name="hardware_key_service_description">Duo перехватывает нажатие назначенной физической клавиши (например, Essential Key или кнопки громкости) и открывает быстрое действие: статус, добавление задачи или захват буфера. Служба не читает содержимое экрана и не выполняет жесты.</string>
+    <string name="tile_status">Статус</string>
+    <string name="tile_quick_add">Быстро добавить</string>
+    <string name="tile_capture">Захват буфера</string>
+    <string name="widget_description">Партнёр, задачи, покупки и дом — четыре вкладки в одном виджете.</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -45,6 +46,8 @@ sealed interface DashboardDialog {
     data class SaveLink(val insight: SmartClipboard.Insight.Link) : DashboardDialog
     data object AddDate : DashboardDialog
     data object Poke : DashboardDialog
+    /** «Еду домой»: выбор, через сколько минут буду. */
+    data object Eta : DashboardDialog
 }
 
 @Composable
@@ -59,9 +62,11 @@ fun DashboardDialogs(
     onLink: (url: String, category: String, title: String) -> Unit,
     onDate: (title: String, date: LocalDate, yearly: Boolean) -> Unit,
     onPoke: (emoji: String, text: String, kind: String) -> Unit = { _, _, _ -> },
+    onEta: (minutes: Int) -> Unit = {},
 ) {
     when (dialog) {
         null -> Unit
+        DashboardDialog.Eta -> EtaDialog(onDismiss, onEta)
         DashboardDialog.Poke -> if (partner != null) PokeSheet(partner, onDismiss, onPoke) else onDismiss()
         DashboardDialog.CustomStatus -> CustomStatusDialog(onDismiss, onStatus)
         DashboardDialog.QuickTask -> QuickTaskDialog(me, partner, onDismiss, onQuickTask)
@@ -69,6 +74,41 @@ fun DashboardDialogs(
         is DashboardDialog.SaveLink -> SaveLinkDialog(dialog.insight, onDismiss, onLink)
         DashboardDialog.AddDate -> AddDateDialog(onDismiss, onDate)
     }
+}
+
+private val EtaPresets = listOf(10, 15, 20, 30, 45, 60, 90)
+
+@Composable
+private fun EtaDialog(onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var minutes by rememberSaveable { mutableStateOf(30) }
+    var custom by rememberSaveable { mutableStateOf("") }
+    val value = custom.toIntOrNull()?.takeIf { it in 1..600 } ?: minutes
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("🚗 Еду домой") },
+        text = {
+            Column {
+                Text("Через сколько будете дома? Партнёр увидит обратный отсчёт и получит уведомление.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EtaPresets.forEach { m ->
+                        FilterChip(selected = custom.isBlank() && minutes == m, onClick = { minutes = m; custom = "" }, label = { Text(if (m < 60) "$m мин" else if (m == 60) "1 ч" else "1,5 ч") })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = custom,
+                    onValueChange = { custom = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Или своё, минут") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(value) }) { Text("Буду через $value мин") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 private val StatusEmojis = listOf("🏠", "💼", "🚗", "🛒", "🍳", "😴", "🏃", "❤️", "☕", "📚", "🎮", "🤒", "✈️", "🎉")
