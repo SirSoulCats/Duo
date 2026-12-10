@@ -310,10 +310,7 @@ data class Expense(
     val title: String = "",
     val amount: Double = 0.0,
     val paidByUid: String = "",
-    /**
-     * Доля плательщика: 0.5 — пополам, 1.0 — «за себя» (партнёр ничего не должен),
-     * 0.0 — «за партнёра» (он должен всю сумму). Для перевода «рассчитаться» всегда 0.0.
-     */
+    /** Историческое поле (деление трат убрано в 0.6.2 — в паре никто никому не должен). Не используется. */
     val splitRatio: Double = 0.5,
     val category: String = "",
     /** Момент траты, epoch millis. */
@@ -321,7 +318,7 @@ data class Expense(
     /** Сырая строка QR-кода чека ФНС: t=...&s=...&fn=...&i=...&fp=...&n=1 */
     val receiptFnQrRaw: String = "",
     val note: String = "",
-    /** expense — трата, settle — перевод партнёру для погашения долга. */
+    /** expense — трата; settle — устаревший тип «перевод» (0.6.0–0.6.1), в списках скрывается. */
     val kind: String = KIND_EXPENSE,
     /** Если создан из регулярного платежа — его id и период yyyy-MM. */
     val recurringId: String = "",
@@ -351,10 +348,13 @@ data class RecurringPayment(
     val dayOfMonth: Int = 1,
     val category: String = "ЖКХ",
     val active: Boolean = true,
+    /** Историческое поле (деление убрано в 0.6.2). Не используется. */
     val splitRatio: Double = 0.5,
     /** Последний оплаченный период yyyy-MM. */
     val lastPaidPeriod: String = "",
     val lastPaidAt: Long = 0L,
+    /** Кто оплатил последний период. */
+    val lastPaidByUid: String = "",
     val note: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,

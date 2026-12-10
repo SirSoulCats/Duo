@@ -150,7 +150,8 @@ object SchemeGenerator {
      * белый текст, красный акцент; светлая — бумажно-белая.
      */
     fun nothing(dark: Boolean): ColorScheme {
-        val red = Color(0xFFFF0000)
+        // Красный — только как сигнал (error). Tertiary в Nothing тоже ахроматический, чтобы компоненты M3 не «краснели».
+        val red = Color(0xFFD71921)
         return if (dark) {
             darkColorScheme(
                 primary = Color.White,
@@ -162,10 +163,10 @@ object SchemeGenerator {
                 onSecondary = Color(0xFF151515),
                 secondaryContainer = Color(0xFF333333),
                 onSecondaryContainer = Color(0xFFEDEDED),
-                tertiary = red,
-                onTertiary = Color.White,
-                tertiaryContainer = Color(0xFF4A1010),
-                onTertiaryContainer = Color(0xFFFFB4AB),
+                tertiary = Color(0xFFD6D6D6),
+                onTertiary = Color(0xFF151515),
+                tertiaryContainer = Color(0xFF3A3A3A),
+                onTertiaryContainer = Color(0xFFEDEDED),
                 error = red,
                 onError = Color.White,
                 errorContainer = Color(0xFF4A1010),
@@ -201,10 +202,10 @@ object SchemeGenerator {
                 onSecondary = Color.White,
                 secondaryContainer = Color(0xFFE3E3E3),
                 onSecondaryContainer = Color(0xFF1A1A1A),
-                tertiary = red,
+                tertiary = Color(0xFF3A3A3A),
                 onTertiary = Color.White,
-                tertiaryContainer = Color(0xFFFFDAD6),
-                onTertiaryContainer = Color(0xFF410002),
+                tertiaryContainer = Color(0xFFE3E3E3),
+                onTertiaryContainer = Color(0xFF1A1A1A),
                 error = red,
                 onError = Color.White,
                 errorContainer = Color(0xFFFFDAD6),

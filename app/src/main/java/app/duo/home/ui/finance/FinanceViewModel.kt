@@ -49,8 +49,6 @@ data class FinanceUiState(
     val expenses: List<Expense> = emptyList(),
     val days: List<ExpenseDay> = emptyList(),
     val summary: MonthSummary? = null,
-    /** > 0 — партнёр должен мне, < 0 — я партнёру. За всё время. */
-    val balance: Double = 0.0,
     val recurring: List<RecurringStatus> = emptyList(),
     val readings: List<MeterReading> = emptyList(),
     val settings: FinanceSettings = FinanceSettings(),
@@ -59,7 +57,6 @@ data class FinanceUiState(
     // --- листы/диалоги ---
     val editingExpense: Expense? = null,
     val scanning: Boolean = false,
-    val settleOpen: Boolean = false,
     val editingRecurring: RecurringPayment? = null,
     val paying: RecurringStatus? = null,
     val addingReading: MeterType? = null,
@@ -68,6 +65,12 @@ data class FinanceUiState(
 ) {
     val isCurrentMonth: Boolean get() = month == YearMonth.now()
     fun tariff(t: MeterType): Double = settings.tariffs[t.id] ?: t.defaultTariff
+    fun member(uid: String): Member? = when (uid) {
+        me?.uid -> me
+        partner?.uid -> partner
+        else -> null
+    }
+
     fun name(uid: String): String {
         val p = partner
         return when {
@@ -107,7 +110,7 @@ class FinanceViewModel @Inject constructor(
         val today = LocalDate.now()
         val monthList = FinanceMath.inMonth(exp, u.month).sortedByDescending { it.date }
         val days = monthList.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
-            .map { (d, l) -> ExpenseDay(d, l, l.filter { !it.isSettle }.sumOf { it.amount }) }
+            .map { (d, l) -> ExpenseDay(d, l, l.sumOf { it.amount }) }
         val types = st.meters.mapNotNull { MeterType.of(it) }.ifEmpty { MeterType.DEFAULT }
         u.copy(
             loading = m == null,
@@ -116,7 +119,6 @@ class FinanceViewModel @Inject constructor(
             expenses = exp,
             days = days,
             summary = FinanceMath.summary(exp, u.month, m?.uid, partner?.uid),
-            balance = FinanceMath.balance(exp, m?.uid, partner?.uid),
             recurring = FinanceMath.recurringStatuses(rec, u.month, today),
             readings = rd,
             settings = st,
@@ -200,27 +202,6 @@ class FinanceViewModel @Inject constructor(
         return other.fn == r.fn && other.fd == r.fd && other.fp == r.fp && r.fn.isNotBlank()
     }
 
-    // ---------------------------------------------------------------- баланс
-
-    fun openSettle() = ui.update { it.copy(settleOpen = true) }
-    fun closeSettle() = ui.update { it.copy(settleOpen = false) }
-
-    /** Перевод для погашения долга: платит должник, вся сумма «за партнёра». */
-    fun settle(amount: Double) {
-        val fid = familyId ?: return
-        val s = state.value
-        val partner = s.partner ?: return
-        if (amount <= 0) return
-        val payer = if (s.balance < 0) uid else partner.uid
-        val receiver = if (payer == uid) s.name(partner.uid) else "мне"
-        viewModelScope.launch {
-            finance.addExpense(
-                fid,
-                Expense(title = "Перевод $receiver", amount = amount, paidByUid = payer, splitRatio = 0.0, category = "Перевод", date = Dates.now(), kind = Expense.KIND_SETTLE, createdByUid = uid),
-            ).onSuccess { haptics.success(); ui.update { it.copy(settleOpen = false, message = "Рассчитались на ${FinanceMath.money(amount)} 🤝") } }
-        }
-    }
-
     // ---------------------------------------------------------------- регулярные платежи
 
     fun newRecurring() = ui.update { it.copy(editingRecurring = RecurringPayment(dayOfMonth = 10)) }
@@ -253,11 +234,11 @@ class FinanceViewModel @Inject constructor(
             finance.addExpense(
                 fid,
                 Expense(
-                    title = r.title, amount = amount, paidByUid = paidByUid.ifBlank { uid }, splitRatio = r.splitRatio, category = r.category,
+                    title = r.title, amount = amount, paidByUid = paidByUid.ifBlank { uid }, category = r.category,
                     date = Dates.now(), recurringId = r.id, period = status.period, createdByUid = uid,
                 ),
             ).onSuccess {
-                finance.upsertRecurring(fid, r.copy(lastPaidPeriod = status.period, lastPaidAt = Dates.now(), amount = if (r.amount <= 0) r.amount else amount))
+                finance.upsertRecurring(fid, r.copy(lastPaidPeriod = status.period, lastPaidAt = Dates.now(), lastPaidByUid = paidByUid.ifBlank { uid }, amount = if (r.amount <= 0) r.amount else amount))
                 haptics.success()
                 ui.update { it.copy(paying = null, message = "«${r.title}» за ${status.period} оплачен: ${FinanceMath.money(amount)}") }
             }
@@ -267,7 +248,7 @@ class FinanceViewModel @Inject constructor(
     /** Отменить отметку оплаты за текущий период (саму трату не удаляем — её можно убрать в списке). */
     fun unpay(status: RecurringStatus) {
         val fid = familyId ?: return
-        viewModelScope.launch { finance.upsertRecurring(fid, status.payment.copy(lastPaidPeriod = "")) }
+        viewModelScope.launch { finance.upsertRecurring(fid, status.payment.copy(lastPaidPeriod = "", lastPaidByUid = "")) }
     }
 
     // ---------------------------------------------------------------- счётчики

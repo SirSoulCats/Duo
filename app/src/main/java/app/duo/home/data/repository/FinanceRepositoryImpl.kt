@@ -11,6 +11,7 @@ import app.duo.home.domain.repository.FinanceRepository
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -59,6 +60,10 @@ class FinanceRepositoryImpl @Inject constructor(
     }
 
     override fun observeRecurring(familyId: String): Flow<List<RecurringPayment>> = recurring(familyId).observeList()
+
+    override suspend fun fetchRecurring(familyId: String): Result<List<RecurringPayment>> = runCatching {
+        recurring(familyId).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<RecurringPayment>() }
+    }
 
     override suspend fun upsertRecurring(familyId: String, payment: RecurringPayment): Result<RecurringPayment> = runCatching {
         val ref = if (payment.id.isBlank()) recurring(familyId).document() else recurring(familyId).document(payment.id)

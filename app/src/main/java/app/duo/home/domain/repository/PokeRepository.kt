@@ -9,4 +9,7 @@ interface PokeRepository {
 
     /** Свежие тыки семьи (новее [sinceMillis]); адресата фильтрует вызывающий. */
     fun observeRecent(familyId: String, sinceMillis: Long): Flow<List<Poke>>
+
+    /** Разовая выборка с сервера (для фоновой проверки, когда слушателей нет). */
+    suspend fun fetchRecent(familyId: String, sinceMillis: Long): Result<List<Poke>>
 }

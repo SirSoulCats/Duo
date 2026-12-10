@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,8 +49,6 @@ import app.duo.home.ui.home.DuoDatePickerDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 
@@ -68,7 +65,6 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
     var categoryTouched by rememberSaveable(initial.id) { mutableStateOf(initial.category.isNotBlank() && initial.id.isNotBlank()) }
     var paidBy by rememberSaveable(initial.id) { mutableStateOf(initial.paidByUid.ifBlank { s.me?.uid.orEmpty() }) }
-    var ratio by rememberSaveable(initial.id) { mutableStateOf(initial.splitRatio.toFloat()) }
     var date by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(Dates.toIso(Dates.epochMillisToLocalDate(if (initial.date > 0) initial.date else Dates.now()))) }
     var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
     var showPicker by remember { mutableStateOf(false) }
@@ -124,20 +120,6 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     FilterChip(selected = payerIsMe, onClick = { paidBy = s.me?.uid.orEmpty() }, label = { Text("Я") })
                     FilterChip(selected = !payerIsMe, onClick = { paidBy = s.partner.uid }, label = { Text(partnerName) })
                 }
-                DuoLabel("Как делим")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    FilterChip(selected = abs(ratio - 0.5f) < 0.01f, onClick = { ratio = 0.5f }, label = { Text("Пополам") })
-                    FilterChip(selected = ratio > 0.99f, onClick = { ratio = 1f }, label = { Text("Только за ${if (payerIsMe) "себя" else "себя ($partnerName)"}") })
-                    FilterChip(selected = ratio < 0.01f, onClick = { ratio = 0f }, label = { Text("Полностью за ${if (payerIsMe) partnerName else "меня"}") })
-                }
-                val payerName = if (payerIsMe) "я" else partnerName
-                val otherName = if (payerIsMe) partnerName else "я"
-                Text(
-                    "Доля ${payerName}: ${(ratio * 100).roundToInt()}% · $otherName: ${100 - (ratio * 100).roundToInt()}%" +
-                        (parsedAmount?.let { a -> " · $otherName должен(на) ${FinanceMath.money(a * (1 - ratio))}" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Slider(value = ratio, onValueChange = { ratio = (it * 20).roundToInt() / 20f }, valueRange = 0f..1f, steps = 19)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Дата", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -156,7 +138,6 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                             amount = parsedAmount ?: 0.0,
                             category = effectiveCategory,
                             paidByUid = paidBy,
-                            splitRatio = if (s.partner == null) 1.0 else ratio.toDouble(),
                             date = millis,
                             note = note.trim(),
                         ),
@@ -186,33 +167,6 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
 /** Чтобы трата «за прошлую дату» попадала в полдень, а не в полночь (стабильно внутри дня в любых зонах). */
 private fun Long.plusHoursNoon(): Long = this + 12L * 60 * 60 * 1000
 
-// ---------------------------------------------------------------- Рассчитаться
-
-@Composable
-fun SettleDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
-    val debt = abs(s.balance)
-    var amount by rememberSaveable { mutableStateOf(amountText((debt * 100).roundToInt() / 100.0)) }
-    val parsed = FinanceMath.parseAmount(amount)
-    val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
-    val iOwe = s.balance < 0
-    AlertDialog(
-        onDismissRequest = viewModel::closeSettle,
-        title = { Text("Рассчитаться") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (iOwe) "Вы переводите $partnerName. Долг — ${FinanceMath.money(debt)}." else "$partnerName переводит вам. Долг — ${FinanceMath.money(debt)}.")
-                OutlinedTextField(
-                    value = amount, onValueChange = { amount = it }, label = { Text("Сумма перевода, ₽") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Запишем как перевод — он уменьшит долг, но не попадёт в траты месяца.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = { TextButton(onClick = { parsed?.let(viewModel::settle) }, enabled = parsed != null) { Text("Записать перевод") } },
-        dismissButton = { TextButton(onClick = viewModel::closeSettle) { Text("Отмена") } },
-    )
-}
-
 // ---------------------------------------------------------------- Регулярный платёж
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -223,7 +177,6 @@ fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel)
     var amount by rememberSaveable(initial.id) { mutableStateOf(amountText(initial.amount)) }
     var day by rememberSaveable(initial.id) { mutableStateOf(initial.dayOfMonth.toString()) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
-    var ratio by rememberSaveable(initial.id) { mutableStateOf(initial.splitRatio.toFloat()) }
     var active by rememberSaveable(initial.id) { mutableStateOf(initial.active) }
     var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
     val dayInt = day.toIntOrNull()
@@ -255,13 +208,7 @@ fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 ExpenseCategories.ALL.forEach { c -> FilterChip(selected = category == c.name, onClick = { category = c.name }, label = { Text("${c.emoji} ${c.name}", maxLines = 1) }) }
             }
-            DuoLabel("Доля плательщика: ${(ratio * 100).roundToInt()}%")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                FilterChip(selected = abs(ratio - 0.5f) < 0.01f, onClick = { ratio = 0.5f }, label = { Text("Пополам") })
-                FilterChip(selected = ratio > 0.99f, onClick = { ratio = 1f }, label = { Text("Платит за себя") })
-                FilterChip(selected = ratio < 0.01f, onClick = { ratio = 0f }, label = { Text("Платит за партнёра") })
-            }
-            Slider(value = ratio, onValueChange = { ratio = (it * 20).roundToInt() / 20f }, valueRange = 0f..1f, steps = 19)
+            Text("Напомним за 5, 3, 2 дня и за день до срока, а также в день оплаты.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Активен", style = MaterialTheme.typography.bodyMedium)
@@ -277,7 +224,7 @@ fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel)
                     viewModel.saveRecurring(
                         initial.copy(
                             title = title, amount = FinanceMath.parseAmount(amount) ?: 0.0, dayOfMonth = dayInt ?: 1,
-                            category = category.ifBlank { "ЖКХ" }, splitRatio = ratio.toDouble(), active = active, note = note.trim(),
+                            category = category.ifBlank { "ЖКХ" }, active = active, note = note.trim(),
                         ),
                     )
                 },
@@ -312,7 +259,7 @@ fun PayDialog(st: RecurringStatus, s: FinanceUiState, viewModel: FinanceViewMode
                         FilterChip(selected = paidBy == s.partner.uid, onClick = { paidBy = s.partner.uid }, label = { Text(s.name(s.partner.uid)) })
                     }
                 }
-                Text("Запишем трату за ${st.period} в категорию «${r.category}», доля плательщика ${(r.splitRatio * 100).roundToInt()}%.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Запишем трату за ${st.period} в категорию «${r.category}» и отметим, кто платил.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton(onClick = { parsed?.let { viewModel.pay(st, it, paidBy) } }, enabled = parsed != null) { Text("Оплачено") } },

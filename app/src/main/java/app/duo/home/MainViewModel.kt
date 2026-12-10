@@ -48,8 +48,6 @@ class MainViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val localState: LocalStatePreferences,
     private val iconManager: AppIconManager,
-    private val nudgeWatcher: app.duo.home.sync.NudgeWatcher,
-    private val pokeWatcher: app.duo.home.sync.PokeWatcher,
 ) : ViewModel() {
 
     val settings: StateFlow<AppearanceSettings?> = appearance.settings
@@ -105,8 +103,6 @@ class MainViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState())
 
     init {
-        nudgeWatcher.start(viewModelScope)
-        pokeWatcher.start(viewModelScope)
         viewModelScope.launch {
             auth.authState().collect { uid ->
                 if (uid == null) {
@@ -157,11 +153,23 @@ class MainViewModel @Inject constructor(
     fun currentIcon(settings: AppearanceSettings, systemDark: Boolean): app.duo.home.core.theme.DuoIcon =
         iconManager.resolve(settings, systemDark)
 
+    /** Вкладка, которую нужно открыть по тапу на уведомление (today / tasks / finance / kitchen). */
+    val pendingTab = MutableStateFlow<String?>(null)
+
     fun onDeepLink(raw: String?) {
-        InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it }
+        InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it; return }
+        raw?.takeIf { it in DEEP_LINK_TABS }?.let { pendingTab.value = it }
+    }
+
+    fun consumePendingTab() {
+        pendingTab.value = null
     }
 
     fun consumePendingJoin() {
         pendingJoin.value = null
+    }
+
+    companion object {
+        val DEEP_LINK_TABS = setOf("today", "tasks", "kitchen", "finance", "more")
     }
 }

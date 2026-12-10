@@ -1,5 +1,11 @@
 package app.duo.home.ui.home
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -33,9 +39,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -44,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,11 +59,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoAvatar
@@ -79,7 +92,6 @@ import kotlinx.coroutines.flow.filter
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -153,6 +165,7 @@ fun DashboardScreen(
 
                 val family = s.family
                 var index = 0
+                NotificationsOffBanner()
                 if (family != null && !family.isComplete) {
                     Appear(index++) { InviteCard(family = family) }
                     Spacer(Modifier.height(16.dp))
@@ -212,7 +225,7 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
-                    BalanceCard(monthTotal = s.monthTotal, balance = s.balance, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
+                    FinanceCard(monthTotal = s.monthTotal, paidByMe = s.monthPaidByMe, paidByPartner = s.monthPaidByPartner, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
                 }
                 Spacer(Modifier.height(32.dp))
             }
@@ -321,6 +334,45 @@ private fun ClipboardCard(insight: SmartClipboard.Insight, onSave: () -> Unit, o
 // ---------------------------------------------------------------------------------------------
 // Карточки
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * Баннер «уведомления выключены»: без них не дойдут «тыки», «подпихивания» и напоминания о платежах.
+ * Проверяем и разрешение (Android 13+), и глобальный выключатель приложения; перепроверяем при возврате на экран.
+ */
+@Composable
+private fun NotificationsOffBanner() {
+    val context = LocalContext.current
+    fun enabled(): Boolean =
+        (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var on by remember { mutableStateOf(enabled()) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { on = enabled() }
+    val lifecycle = LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) on = enabled() }
+        lifecycle.lifecycle.addObserver(obs)
+        onDispose { lifecycle.lifecycle.removeObserver(obs) }
+    }
+    if (on) return
+    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.errorContainer) {
+        CardTitle("🔕", "Уведомления выключены")
+        Spacer(Modifier.height(4.dp))
+        Hint("«Тыки», «подпихивания» и напоминания о платежах не дойдут. Включите уведомления Duo.")
+        TextButton(
+            onClick = {
+                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    }
+                }
+            },
+            modifier = Modifier.align(Alignment.End),
+        ) { Text("Включить") }
+    }
+    Spacer(Modifier.height(16.dp))
+}
 
 @Composable
 private fun CardTitle(emoji: String, title: String, trailing: (@Composable () -> Unit)? = null) {
@@ -563,7 +615,7 @@ private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit) {
                             else -> "через ${Dates.pluralDays(e.daysLeft)}"
                         },
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (e.daysLeft <= 1) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (e.daysLeft <= 1) DuoTheme.style.signal else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -572,7 +624,7 @@ private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun BalanceCard(monthTotal: Double, balance: Double, partner: Member?, onClick: () -> Unit) {
+private fun FinanceCard(monthTotal: Double, paidByMe: Double, paidByPartner: Double, partner: Member?, onClick: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         CardTitle("💸", "Финансы") { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
         Spacer(Modifier.height(6.dp))
@@ -581,13 +633,7 @@ private fun BalanceCard(monthTotal: Double, balance: Double, partner: Member?, o
         } else {
             Text("За месяц: ${money(monthTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             val who = partner?.customNicknameByPartner?.ifBlank { partner.displayName } ?: "партнёр"
-            Hint(
-                when {
-                    abs(balance) < 1.0 -> "Расчёт ровный 🤝"
-                    balance > 0 -> "$who должен(на) вам ${money(balance)}"
-                    else -> "Вы должны $who ${money(-balance)}"
-                },
-            )
+            Hint(if (partner != null) "Платили: я ${money(paidByMe)} · $who ${money(paidByPartner)}" else "Платил(а): я ${money(paidByMe)}")
         }
     }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
@@ -68,7 +69,6 @@ import app.duo.home.ui.pairing.QrScannerScreen
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
 private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
@@ -141,7 +141,6 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
     }
 
     s.editingExpense?.let { e -> ExpenseEditorSheet(initial = e, s = s, viewModel = viewModel) }
-    if (s.settleOpen) SettleDialog(s, viewModel)
     s.editingRecurring?.let { r -> RecurringEditorSheet(initial = r, viewModel = viewModel) }
     s.paying?.let { st -> PayDialog(st, s, viewModel) }
     s.addingReading?.let { t -> ReadingDialog(t, s, viewModel) }
@@ -167,9 +166,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 }
                 TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
             }
-            BalanceCard(s, viewModel)
-            Spacer(Modifier.height(10.dp))
-            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary)
+            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary) else NoDebtsCard()
         }
         if (s.days.isEmpty()) {
             item {
@@ -218,50 +215,39 @@ private fun ExpenseRow(e: Expense, s: FinanceUiState, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val who = s.name(e.paidByUid)
-                val split = when {
-                    e.isSettle -> "перевод"
-                    e.splitRatio >= 0.999 -> "за себя"
-                    e.splitRatio <= 0.001 -> "за ${if (e.paidByUid == s.me?.uid) s.name(s.partner?.uid.orEmpty()) else "меня"}"
-                    abs(e.splitRatio - 0.5) < 0.001 -> "пополам"
-                    else -> "${(e.splitRatio * 100).toInt()}/${100 - (e.splitRatio * 100).toInt()}"
+                val meta = listOfNotNull(e.category.takeIf { it.isNotBlank() }, if (e.receiptFnQrRaw.isNotBlank()) "🧾 чек" else null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PayerBadge(uid = e.paidByUid, s = s)
+                    if (meta.isNotEmpty()) {
+                        Text(" · " + meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                val meta = listOfNotNull(e.category.takeIf { it.isNotBlank() && !e.isSettle }, "платил(а): $who", split, if (e.receiptFnQrRaw.isNotBlank()) "🧾 чек" else null)
-                Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
-            Text(
-                FinanceMath.moneyExact(e.amount),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (e.isSettle) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurface,
-            )
+            Text(FinanceMath.moneyExact(e.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+/** Мини-бейдж «кто платил»: аватар + имя. */
 @Composable
-private fun BalanceCard(s: FinanceUiState, viewModel: FinanceViewModel) {
-    val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
-    val b = s.balance
-    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                DuoLabel("Баланс пары")
-                Text(
-                    when {
-                        s.partner == null -> "Пока вы одни — делить не с кем"
-                        abs(b) < 1.0 -> "Расчёт ровный 🤝"
-                        b > 0 -> "$partnerName должен(на) вам ${FinanceMath.money(b)}"
-                        else -> "Вы должны $partnerName ${FinanceMath.money(-b)}"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text("За всё время, с учётом переводов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (s.partner != null && abs(b) >= 1.0) TextButton(onClick = viewModel::openSettle) { Text("Рассчитаться") }
+fun PayerBadge(uid: String, s: FinanceUiState, modifier: Modifier = Modifier) {
+    val m = s.member(uid)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (m != null) {
+            DuoAvatar(name = m.displayName, avatarBase64 = m.avatarBase64Webp, colorHex = m.avatarColorHex, size = 16.dp)
+            Spacer(Modifier.width(4.dp))
         }
+        Text(s.name(uid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NoDebtsCard() {
+    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
+        DuoLabel("Общий кошелёк")
+        Text("В паре никто никому не должен 🤝", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Записывайте траты и отмечайте, кто платил — без долей и расчётов.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -292,10 +278,13 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
         }
         if (s.partner != null) {
             Spacer(Modifier.height(8.dp))
-            Text(
-                "Платили: я ${FinanceMath.money(summary.paidByMe)} · ${s.name(s.partner.uid)} ${FinanceMath.money(summary.paidByPartner)}   ·   Доли: ${FinanceMath.money(summary.myShare)} / ${FinanceMath.money(summary.partnerShare)}",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Платили:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                s.me?.let { me -> PayerBadge(uid = me.uid, s = s); Text(FinanceMath.money(summary.paidByMe), style = MaterialTheme.typography.bodySmall) }
+                PayerBadge(uid = s.partner.uid, s = s)
+                Text(FinanceMath.money(summary.paidByPartner), style = MaterialTheme.typography.bodySmall)
+            }
+            Text("Никто никому не должен — это просто статистика.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         if (summary.byCategory.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
@@ -339,7 +328,7 @@ private fun PaymentsList(s: FinanceUiState, viewModel: FinanceViewModel) {
                     if (s.recurring.isEmpty()) "Регулярных платежей пока нет" else if (left == 0) "Всё оплачено 🎉" else "Осталось $left из ${s.recurring.size}" + if (unpaid > 0) " · ${FinanceMath.money(unpaid)}" else "",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
-                Text("ЖКХ, интернет, аренда, подписки. «Оплачено» записывает трату и делит её по правилу платежа.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("ЖКХ, интернет, аренда, подписки. Напомним за 5, 3, 2 дня и за день до срока; «Оплачено» записывает трату и запоминает, кто платил.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (s.recurring.isEmpty()) {
@@ -347,7 +336,7 @@ private fun PaymentsList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 EmptyState(
                     emoji = "🔁",
                     title = "Добавьте первый платёж",
-                    hint = "Например: «Квартплата» 10-го числа, «Интернет» 1-го, «Яндекс Плюс» 15-го. Напомним за 3 дня и покажем просроченные.",
+                    hint = "Например: «Квартплата» 10-го числа, «Интернет» 1-го, «Яндекс Плюс» 15-го. Напомним за 5, 3, 2 и 1 день и покажем просроченные.",
                     actionText = "Добавить платёж",
                     onAction = viewModel::newRecurring,
                 )
@@ -379,6 +368,12 @@ private fun RecurringRow(st: RecurringStatus, s: FinanceUiState, viewModel: Fina
                     color = if (st.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                 )
+                if (st.paid && r.lastPaidByUid.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        Text("Платил(а): ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PayerBadge(uid = r.lastPaidByUid, s = s)
+                    }
+                }
             }
             if (st.paid) {
                 TextButton(onClick = { viewModel.unpay(st) }) { Text("✓", color = DuoTheme.style.accent) }

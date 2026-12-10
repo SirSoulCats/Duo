@@ -52,6 +52,7 @@ import kotlinx.serialization.Serializable
 fun DuoRoot(viewModel: MainViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingJoin by viewModel.pendingJoin.collectAsStateWithLifecycle()
+    val pendingTab by viewModel.pendingTab.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -70,7 +71,7 @@ fun DuoRoot(viewModel: MainViewModel) {
                     pendingJoin = pendingJoin,
                     onPendingJoinConsumed = viewModel::consumePendingJoin,
                 )
-                Gate.HOME -> HomeNavHost()
+                Gate.HOME -> HomeNavHost(pendingTab = pendingTab, onPendingTabConsumed = viewModel::consumePendingTab)
             }
         }
 
@@ -128,7 +129,7 @@ private fun PairingNavHost(
 }
 
 @Composable
-private fun HomeNavHost() {
+private fun HomeNavHost(pendingTab: String?, onPendingTabConsumed: () -> Unit) {
     val navController = rememberNavController()
     NavHost(
         navController = navController,
@@ -140,6 +141,8 @@ private fun HomeNavHost() {
     ) {
         composable<HomeRoute> {
             HomeShell(
+                pendingTab = pendingTab,
+                onPendingTabConsumed = onPendingTabConsumed,
                 onOpenProfile = { navController.navigate(ProfileRoute) },
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
                 onOpenPermissions = { navController.navigate(PermissionsRoute) },

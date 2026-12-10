@@ -472,7 +472,171 @@ def moon() -> IconSpec:
     return IconSpec("moon", "DuoIconMoon", "Лунная ночь", "#1B1A24", s, mono_bg_dark=True)
 
 
-ICONS = [cats, ducks, bears, foxes, penguins, bunnies, otters, whales, birds, hedgehogs, coffee, moon]
+# ------------------------------------------------------------------ пак 2 (0.6.2)
+
+
+def frogs() -> IconSpec:
+    s = []
+    for cx, col, d in ((41, "#7CBF6A", 1), (67, "#A3CF7A", -1)):
+        cy = 61
+        # глаза-«шарики» сверху головы
+        for ex in (cx - 6.5, cx + 6.5):
+            s.append(circle(ex, cy - 9.5, 4.6, col))
+            s.append(circle(ex, cy - 9.5, 2.6, "#FFFFFF", mono=False, role="LIGHT"))
+            s.append(circle(ex + 0.6 * d, cy - 9.2, 1.3, INK, mono=False, role="DETAIL"))
+        s.append(ellipse(cx, cy, 13, 10.5, col))
+        s.append(ellipse(cx, cy + 4, 8.5, 4.5, "#D8EFC2", mono=False, role="LIGHT"))
+        # улыбка — тонкая дуга из прямоугольничков
+        s.append(rrect(cx - 4.5, cy + 2.6, 9, 1.1, 0.55, INK, mono=False, role="DETAIL"))
+        s += blush(cx, cy, dx=9, dy=1.5, r=1.8)
+    s.append(heart(54, 38, 10, HEART))
+    return IconSpec("frogs", "DuoIconFrogs", "Лягушата", "#E3F2DC", s)
+
+
+def pandas() -> IconSpec:
+    s = []
+    for cx, d in ((41, 1), (67, -1)):
+        cy, r = 59, 12
+        s += [circle(cx - 9, cy - 9, 4.4, INK), circle(cx + 9, cy - 9, 4.4, INK)]
+        s.append(circle(cx, cy, r, "#FFFFFF"))
+        s.append(ellipse(cx - 4.6, cy - 1.5, 3.4, 4.2, INK, rot=-20, mono=False, role="DETAIL"))
+        s.append(ellipse(cx + 4.6, cy - 1.5, 3.4, 4.2, INK, rot=20, mono=False, role="DETAIL"))
+        s += [circle(cx - 4.2, cy - 2.2, 1.1, "#FFFFFF", mono=False, role="LIGHT"), circle(cx + 4.2, cy - 2.2, 1.1, "#FFFFFF", mono=False, role="LIGHT")]
+        s.append(ellipse(cx, cy + 4, 2.2, 1.6, INK, mono=False, role="DETAIL"))
+        s += blush(cx, cy, dx=8.5, dy=3, r=1.7)
+    s.append(heart(54, 37, 11, HEART))
+    return IconSpec("pandas", "DuoIconPandas", "Панды", "#EEF0F2", s)
+
+
+def koalas() -> IconSpec:
+    s = []
+    for cx, col, d in ((41, "#9AA3AD", 1), (67, "#B4BCC4", -1)):
+        cy, r = 59, 11.5
+        for ex in (cx - 11, cx + 11):
+            s.append(circle(ex, cy - 4, 6.2, col))
+            s.append(circle(ex, cy - 4, 3.6, "#F2C4CC", mono=False, role="LIGHT"))
+        s.append(circle(cx, cy, r, col))
+        s.append(ellipse(cx, cy + 2.5, 3.6, 4.6, "#3C3A44", mono=False, role="DETAIL"))
+        s += eyes(cx, cy, dx=5, dy=-3, r=1.3)
+        s += blush(cx, cy, dx=8, dy=3.5, r=1.6)
+    s.append(heart(54, 36, 10, HEART))
+    return IconSpec("koalas", "DuoIconKoalas", "Коалы", "#E8ECEF", s)
+
+
+def mice() -> IconSpec:
+    s = []
+    for cx, col, d in ((41, "#B7B3C4", 1), (67, "#D8C9B8", -1)):
+        cy, r = 61, 10.5
+        for ex in (cx - 8.5, cx + 8.5):
+            s.append(circle(ex, cy - 9, 6, col))
+            s.append(circle(ex, cy - 9, 3.6, "#F4B4C4", mono=False, role="LIGHT"))
+        s.append(ellipse(cx, cy, 11.5, r, col))
+        s += eyes(cx, cy, dx=4.2, dy=-1.5, r=1.3)
+        s.append(circle(cx, cy + 4.2, 1.7, "#E88A9A", mono=False, role="DETAIL"))
+        for sy in (3.6, 5.8):
+            s.append(rrect(cx - 11.5, cy + sy - 0.4, 5, 0.9, 0.45, INK, mono=False, role="DETAIL"))
+            s.append(rrect(cx + 6.5, cy + sy - 0.4, 5, 0.9, 0.45, INK, mono=False, role="DETAIL"))
+    s.append(heart(54, 37, 10, HEART))
+    return IconSpec("mice", "DuoIconMice", "Мышки", "#F2EAF0", s)
+
+
+def sheep() -> IconSpec:
+    s = []
+    for cx, wool, d in ((41, "#FFFFFF", 1), (67, "#F4E6D2", -1)):
+        cy = 60
+        # облачко шерсти из кружков вокруг головы
+        for i in range(8):
+            a = math.radians(i * 45 + 22.5)
+            s.append(circle(cx + 9.5 * math.cos(a), cy + 8.5 * math.sin(a), 5.2, wool))
+        s.append(circle(cx, cy, 9.5, wool))
+        # мордочка
+        s.append(ellipse(cx, cy + 2, 6.5, 7.5, "#4A4048", mono=False, role="DETAIL"))
+        s += [ellipse(cx - 7.5, cy + 2, 3, 1.8, "#4A4048", rot=20, mono=False, role="DETAIL"), ellipse(cx + 7.5, cy + 2, 3, 1.8, "#4A4048", rot=-20, mono=False, role="DETAIL")]
+        s += eyes(cx, cy, dx=2.6, dy=0.5, r=1.1, fill="#FFFFFF")
+        s += blush(cx, cy, dx=4.6, dy=4.5, r=1.3)
+    s.append(heart(54, 37, 10, HEART))
+    return IconSpec("sheep", "DuoIconSheep", "Овечки", "#EAF1E6", s)
+
+
+def owls() -> IconSpec:
+    s = []
+    for cx, col, belly, d in ((41, "#8C6A4F", "#E9CDB0", 1), (67, "#A98566", "#F3E0CB", -1)):
+        cy = 60
+        s += [ear(cx, cy - 2, 12, 125, 5, 10, col), ear(cx, cy - 2, 12, 55, 5, 10, col)]
+        s.append(ellipse(cx, cy + 1, 12, 14, col))
+        s.append(ellipse(cx, cy + 7, 7, 7, belly, mono=False, role="LIGHT"))
+        s.append(ellipse(cx - d * 11, cy + 4, 3, 8, col, rot=12 * d))
+        for ex in (cx - 4.6, cx + 4.6):
+            s.append(circle(ex, cy - 3, 4, "#FFFFFF", mono=False, role="LIGHT"))
+            s.append(circle(ex + 0.5 * d, cy - 3, 1.9, INK, mono=False, role="DETAIL"))
+        s.append(poly([(cx - 1.8, cy + 1), (cx + 1.8, cy + 1), (cx, cy + 4)], "#F4A23C", mono=False, role="DETAIL"))
+    s.append(heart(54, 38, 10, HEART))
+    s.append(star(27, 44, 2.6, 1.1, "#FFE9A8", mono=False, role="LIGHT"))
+    s.append(star(82, 48, 2.2, 1.0, "#FFE9A8", mono=False, role="LIGHT"))
+    return IconSpec("owls", "DuoIconOwls", "Совы", "#F1E7DA", s)
+
+
+def snowmen() -> IconSpec:
+    s = []
+    for cx, scarf, d in ((41, "#E0585B", 1), (67, "#4A90A4", -1)):
+        cy = 62
+        s.append(circle(cx, cy + 6, 10.5, "#FFFFFF"))
+        s.append(circle(cx, cy - 7, 7.5, "#FFFFFF"))
+        s.append(rrect(cx - 7.5, cy - 1.5, 15, 3.2, 1.6, scarf, mono=False, role="ACCENT"))
+        s.append(rrect(cx + d * 2, cy + 0.5, 3, 6, 1.5, scarf, mono=False, role="ACCENT"))
+        s += eyes(cx, cy - 7, dx=2.6, dy=-1, r=1.0)
+        s.append(poly([(cx + 1, cy - 5.5), (cx + 6.5, cy - 4.5), (cx + 1, cy - 3.5)], "#F08A3C", mono=False, role="DETAIL"))
+        for by in (3, 7.5, 12):
+            s.append(circle(cx, cy + by, 1.0, INK, mono=False, role="DETAIL"))
+        # шапка
+        s.append(rrect(cx - 7, cy - 14, 14, 2.2, 1.1, "#4A4048"))
+        s.append(rrect(cx - 4.5, cy - 20, 9, 6.5, 1.5, "#4A4048"))
+    s.append(heart(54, 40, 9, HEART))
+    for bx, by, br in ((28, 42, 1.2), (80, 38, 1.5), (84, 70, 1.1), (24, 70, 1.3)):
+        s.append(circle(bx, by, br, "#FFFFFF", mono=False, role="LIGHT"))
+    return IconSpec("snowmen", "DuoIconSnowmen", "Снеговики", "#DCEBF7", s)
+
+
+def hearts() -> IconSpec:
+    s = [heart(46, 55, 24, "#E0585B", role="BODY"), heart(63, 60, 20, "#F2A0A6", role="BODY")]
+    s.append(heart(63, 60, 11, "#FFFFFF", mono=False, role="LIGHT"))
+    s.append(circle(40, 48, 2.2, "#FFFFFF", mono=False, role="LIGHT"))
+    s.append(star(76, 42, 3.2, 1.4, "#FFD66B", mono=False, role="LIGHT"))
+    s.append(star(31, 70, 2.4, 1.0, "#FFD66B", mono=False, role="LIGHT"))
+    return IconSpec("hearts", "DuoIconHearts", "Два сердца", "#FBE4E6", s)
+
+
+def cacti() -> IconSpec:
+    s = []
+    for cx, pot, d in ((41, "#D98B5F", 1), (67, "#C9825B", -1)):
+        cy = 58
+        s.append(rrect(cx - 8, cy + 10, 16, 3.5, 1.2, pot))
+        s.append(poly([(cx - 6.5, cy + 13.5), (cx + 6.5, cy + 13.5), (cx + 5, cy + 22), (cx - 5, cy + 22)], pot))
+        s.append(rrect(cx - 4.5, cy - 12, 9, 24, 4.5, "#6FAF72"))
+        s.append(rrect(cx + d * 5, cy - 4, 4, 9, 2, "#6FAF72"))
+        s.append(rrect(cx + d * 5 - (2 if d < 0 else 0) + (0 if d > 0 else 0), cy + 1.5, (7 if d > 0 else 7), 3.6, 1.8, "#6FAF72"))
+        for ly in (-7, -1, 5):
+            s.append(rrect(cx - 0.6, cy + ly, 1.2, 3, 0.6, "#4E8B52", mono=False, role="DETAIL"))
+        s.append(circle(cx, cy - 12.5, 3, "#F4A0B5" if d > 0 else "#FFD66B", mono=False, role="ACCENT"))
+    s.append(heart(54, 38, 9, HEART))
+    return IconSpec("cacti", "DuoIconCacti", "Кактусы", "#EEF3E4", s)
+
+
+def donuts() -> IconSpec:
+    s = []
+    for cx, glaze, d in ((41, "#F4A0B5", 1), (67, "#8C5E4A", -1)):
+        cy = 60
+        s.append(ring(cx, cy, 13, 4.5, "#E9B98A"))
+        s.append(ring(cx, cy - 1, 12, 4.8, glaze, mono=False, role="LIGHT"))
+        for i, (ox, oy, rot) in enumerate(((-6, -5, 30), (5, -7, -20), (8, 2, 60), (-7, 4, -45), (0, 7.5, 15), (-1, -8.5, 80))):
+            cols = ("#FFFFFF", "#FFD66B", "#7FB3D5", "#E0585B")
+            s.append(rrect(cx + ox - 1.6, cy + oy - 0.6, 3.2, 1.2, 0.6, cols[i % 4], mono=False, role="DETAIL"))
+    s.append(heart(54, 36, 9, HEART))
+    return IconSpec("donuts", "DuoIconDonuts", "Пончики", "#FBEBD9", s)
+
+
+ICONS = [cats, ducks, bears, foxes, penguins, bunnies, otters, whales, birds, hedgehogs, coffee, moon,
+         frogs, pandas, koalas, mice, sheep, owls, snowmen, hearts, cacti, donuts]
 
 # ------------------------------------------------------------------ вывод
 

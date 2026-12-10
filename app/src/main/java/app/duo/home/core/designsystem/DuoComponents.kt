@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.duo.home.core.theme.DuoStyle
 import app.duo.home.core.theme.DuoTheme
 
 /** Карточка в стиле текущего «мира»: уютная (скругления 20dp, мягкая тень) или Nothing (строгая, тонкая рамка). */
@@ -82,7 +81,7 @@ fun DuoPrimaryButton(
         onClick = onClick,
         modifier = modifier.height(52.dp),
         enabled = enabled && !loading,
-        shape = RoundedCornerShape(style.smallCorner + 4.dp),
+        shape = if (style.nothingMode) RoundedCornerShape(50) else RoundedCornerShape(style.smallCorner + 4.dp),
         colors = ButtonDefaults.buttonColors(),
     ) {
         if (loading) {
@@ -101,7 +100,7 @@ fun DuoPrimaryButton(
 @Composable
 fun StatusDot(modifier: Modifier = Modifier, active: Boolean = true, size: androidx.compose.ui.unit.Dp = 8.dp) {
     val style = DuoTheme.style
-    val color = if (style.nothingMode) DuoStyle.NothingRed else MaterialTheme.colorScheme.primary
+    val color = style.signal
     val alpha by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "dot")
     Box(
         modifier

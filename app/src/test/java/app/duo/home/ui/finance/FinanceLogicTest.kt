@@ -51,38 +51,21 @@ class FinanceLogicTest {
     }
 
     @Test
-    fun `balance follows payer share and settle transfers`() {
-        val expenses = listOf(
-            Expense(amount = 1000.0, paidByUid = "me", splitRatio = 0.5), // партнёр должен 500
-            Expense(amount = 400.0, paidByUid = "partner", splitRatio = 0.5), // я должен 200
-            Expense(amount = 300.0, paidByUid = "me", splitRatio = 1.0), // за себя — ничего
-            Expense(amount = 100.0, paidByUid = "partner", splitRatio = 0.0), // за меня — я должен 100
-        )
-        assertEquals(200.0, FinanceMath.balance(expenses, "me", "partner"), 0.001)
-        assertEquals(-200.0, FinanceMath.balance(expenses, "partner", "me"), 0.001)
-        // Партнёр перевёл мне 200 — расчёт ровный.
-        val settled = expenses + Expense(amount = 200.0, paidByUid = "partner", splitRatio = 0.0, kind = Expense.KIND_SETTLE)
-        assertEquals(0.0, FinanceMath.balance(settled, "me", "partner"), 0.001)
-        assertEquals(0.0, FinanceMath.balance(expenses, null, "partner"), 0.001)
-    }
-
-    @Test
-    fun `month summary ignores transfers and groups categories`() {
+    fun `month summary counts who paid without debts and groups categories`() {
         val month = YearMonth.of(2026, 12)
         val expenses = listOf(
-            Expense(amount = 1000.0, paidByUid = "me", splitRatio = 0.5, category = "Продукты", date = millis(LocalDate.of(2026, 12, 1))),
-            Expense(amount = 500.0, paidByUid = "partner", splitRatio = 0.5, category = "Продукты", date = millis(LocalDate.of(2026, 12, 5))),
-            Expense(amount = 250.0, paidByUid = "me", splitRatio = 1.0, category = "Кафе", date = millis(LocalDate.of(2026, 12, 7))),
+            Expense(amount = 1000.0, paidByUid = "me", category = "Продукты", date = millis(LocalDate.of(2026, 12, 1))),
+            Expense(amount = 500.0, paidByUid = "partner", category = "Продукты", date = millis(LocalDate.of(2026, 12, 5))),
+            Expense(amount = 250.0, paidByUid = "me", category = "Кафе", date = millis(LocalDate.of(2026, 12, 7))),
             Expense(amount = 999.0, paidByUid = "me", category = "Продукты", date = millis(LocalDate.of(2026, 11, 30))), // прошлый месяц
-            Expense(amount = 300.0, paidByUid = "partner", splitRatio = 0.0, kind = Expense.KIND_SETTLE, date = millis(LocalDate.of(2026, 12, 8))),
+            Expense(amount = 300.0, paidByUid = "partner", kind = Expense.KIND_SETTLE, date = millis(LocalDate.of(2026, 12, 8))), // устаревший перевод — не трата
         )
         val s = FinanceMath.summary(expenses, month, "me", "partner")
         assertEquals(1750.0, s.total, 0.001)
         assertEquals(3, s.count)
         assertEquals(1250.0, s.paidByMe, 0.001)
         assertEquals(500.0, s.paidByPartner, 0.001)
-        assertEquals(1000.0, s.myShare, 0.001) // 500 + 250 + 250
-        assertEquals(750.0, s.partnerShare, 0.001) // 500 + 250
+        assertEquals(0.0, FinanceMath.summary(expenses, month, "me", null).paidByPartner, 0.001)
         assertEquals(listOf("Продукты", "Кафе"), s.byCategory.map { it.category })
         assertEquals(1500.0 / 1750.0, s.byCategory.first().share, 0.001)
     }
@@ -117,6 +100,31 @@ class FinanceLogicTest {
         // Февраль: 31-е число превращается в последний день месяца.
         val feb = FinanceMath.recurringStatuses(list, YearMonth.of(2027, 2), LocalDate.of(2027, 2, 1)).first { it.payment.id == "31" }
         assertEquals(LocalDate.of(2027, 2, 28), feb.dueDate)
+    }
+
+    @Test
+    fun `payment reminders fire 5 3 2 1 and 0 days before due`() {
+        val list = listOf(
+            RecurringPayment(id = "rent", title = "Аренда", dayOfMonth = 10),
+            RecurringPayment(id = "paid", title = "Квартплата", dayOfMonth = 10, lastPaidPeriod = "2026-12"),
+            RecurringPayment(id = "off", title = "Выключен", dayOfMonth = 10, active = false),
+            RecurringPayment(id = "jan", title = "Январский", dayOfMonth = 2, lastPaidPeriod = "2026-12"),
+        )
+        fun on(day: LocalDate) = FinanceMath.remindersFor(list, day).associateBy { it.payment.id }
+        assertEquals(5, on(LocalDate.of(2026, 12, 5)).getValue("rent").daysLeft)
+        assertNull(on(LocalDate.of(2026, 12, 6))["rent"]) // за 4 дня не напоминаем
+        assertEquals(3, on(LocalDate.of(2026, 12, 7)).getValue("rent").daysLeft)
+        assertEquals(2, on(LocalDate.of(2026, 12, 8)).getValue("rent").daysLeft)
+        assertEquals(1, on(LocalDate.of(2026, 12, 9)).getValue("rent").daysLeft)
+        assertEquals(0, on(LocalDate.of(2026, 12, 10)).getValue("rent").daysLeft)
+        assertNull(on(LocalDate.of(2026, 12, 11))["rent"]) // просрочка — это уже не напоминание «до срока»
+        assertNull(on(LocalDate.of(2026, 12, 8))["paid"])
+        assertNull(on(LocalDate.of(2026, 12, 8))["off"])
+        // Оплаченный за декабрь платёж 2-го числа напоминает о январе.
+        val jan = on(LocalDate.of(2026, 12, 30)).getValue("jan")
+        assertEquals("2027-01", jan.period)
+        assertEquals(3, jan.daysLeft)
+        assertEquals("jan:2027-01:3", jan.key)
     }
 
     @Test

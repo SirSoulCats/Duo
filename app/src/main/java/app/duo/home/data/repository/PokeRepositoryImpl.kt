@@ -7,6 +7,7 @@ import app.duo.home.data.model.Poke
 import app.duo.home.domain.repository.PokeRepository
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -38,5 +39,10 @@ class PokeRepositoryImpl @Inject constructor(
             trySend(snapshot?.documents?.mapNotNull { it.toObjectOrNull<Poke>() }.orEmpty())
         }
         awaitClose { reg.remove() }
+    }
+
+    override suspend fun fetchRecent(familyId: String, sinceMillis: Long): Result<List<Poke>> = runCatching {
+        col(familyId).whereGreaterThan("createdAt", sinceMillis).get(Source.SERVER).await()
+            .documents.mapNotNull { it.toObjectOrNull<Poke>() }
     }
 }

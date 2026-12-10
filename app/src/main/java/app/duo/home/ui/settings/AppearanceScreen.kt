@@ -327,6 +327,16 @@ fun DuoIcon.foregroundRes(): Int = when (this) {
     DuoIcon.HEDGEHOGS -> R.drawable.ic_fg_hedgehogs
     DuoIcon.COFFEE -> R.drawable.ic_fg_coffee
     DuoIcon.MOON -> R.drawable.ic_fg_moon
+    DuoIcon.FROGS -> R.drawable.ic_fg_frogs
+    DuoIcon.PANDAS -> R.drawable.ic_fg_pandas
+    DuoIcon.KOALAS -> R.drawable.ic_fg_koalas
+    DuoIcon.MICE -> R.drawable.ic_fg_mice
+    DuoIcon.SHEEP -> R.drawable.ic_fg_sheep
+    DuoIcon.OWLS -> R.drawable.ic_fg_owls
+    DuoIcon.SNOWMEN -> R.drawable.ic_fg_snowmen
+    DuoIcon.HEARTS -> R.drawable.ic_fg_hearts
+    DuoIcon.CACTI -> R.drawable.ic_fg_cacti
+    DuoIcon.DONUTS -> R.drawable.ic_fg_donuts
 }
 
 /** Превью adaptive-иконки: фон + foreground, видимая область ≈ 66/108. */

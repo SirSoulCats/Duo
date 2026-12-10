@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -34,8 +35,7 @@ class LocalStatePreferences @Inject constructor(
         val ONBOARDING_INTRO_SEEN = booleanPreferencesKey("onboarding_intro_seen")
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
-        val LAST_NUDGE_SEEN = stringPreferencesKey("last_nudge_seen")
-        val LAST_POKE_SEEN = stringPreferencesKey("last_poke_seen")
+        val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -81,20 +81,31 @@ class LocalStatePreferences @Inject constructor(
         context.deviceDataStore.edit { it[Keys.CALENDAR_LOG] = enabled }
     }
 
-    /** Последний показанный «подпих» (taskId:nudgedAt), чтобы не уведомлять повторно. */
-    suspend fun lastNudgeSeen(): String? = context.deviceDataStore.data.map { it[Keys.LAST_NUDGE_SEEN] }.first()
-    suspend fun markNudgeSeen(key: String) {
-        context.deviceDataStore.edit { it[Keys.LAST_NUDGE_SEEN] = key }
-    }
+    /**
+     * Ключи уже показанных уведомлений («тыки», «подпихи», напоминания о платежах) — чтобы один и тот же
+     * сигнал не приходил дважды ни из foreground-слушателя, ни из фоновой проверки. Храним последние
+     * [SEEN_LIMIT] ключей с отметкой времени; отмечаем ТОЛЬКО после успешного показа.
+     */
+    suspend fun isNotificationSeen(key: String): Boolean =
+        context.deviceDataStore.data.map { it[Keys.SEEN_NOTIFICATIONS].orEmpty() }.first().any { it.substringAfter('|') == key }
 
-    /** Последний показанный «тык» (pokeId), чтобы не уведомлять повторно. */
-    suspend fun lastPokeSeen(): String? = context.deviceDataStore.data.map { it[Keys.LAST_POKE_SEEN] }.first()
-    suspend fun markPokeSeen(id: String) {
-        context.deviceDataStore.edit { it[Keys.LAST_POKE_SEEN] = id }
+    suspend fun markNotificationSeen(key: String) {
+        context.deviceDataStore.edit { prefs ->
+            val now = System.currentTimeMillis()
+            val kept = prefs[Keys.SEEN_NOTIFICATIONS].orEmpty()
+                .filter { it.substringAfter('|') != key }
+                .sortedByDescending { it.substringBefore('|').toLongOrNull() ?: 0L }
+                .take(SEEN_LIMIT - 1)
+            prefs[Keys.SEEN_NOTIFICATIONS] = (kept + "$now|$key").toSet()
+        }
     }
 
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }
     suspend fun markIntroSeen() {
         context.deviceDataStore.edit { it[Keys.ONBOARDING_INTRO_SEEN] = true }
+    }
+
+    private companion object {
+        const val SEEN_LIMIT = 300
     }
 }

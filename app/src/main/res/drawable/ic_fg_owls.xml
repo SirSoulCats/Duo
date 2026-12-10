@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DuoIconOwls: Совы (сгенерировано tools/gen_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#8C6A4F" android:pathData="M37.2,49.84 L31.25,44.07 L34.64,51.64 Z" />
+    <path android:fillColor="#8C6A4F" android:pathData="M47.36,51.64 L50.75,44.07 L44.8,49.84 Z" />
+    <path android:fillColor="#8C6A4F" android:pathData="M53,61 C53,68.73 47.63,75 41,75 C34.37,75 29,68.73 29,61 C29,53.27 34.37,47 41,47 C47.63,47 53,53.27 53,61 Z" />
+    <path android:fillColor="#E9CDB0" android:pathData="M48,67 C48,70.87 44.87,74 41,74 C37.13,74 34,70.87 34,67 C34,63.13 37.13,60 41,60 C44.87,60 48,63.13 48,67 Z" />
+    <path android:fillColor="#8C6A4F" android:pathData="M32.93,64.62 C32.02,68.95 29.96,72.17 28.34,71.83 C26.72,71.48 26.15,67.7 27.07,63.38 C27.98,59.05 30.04,55.83 31.66,56.17 C33.28,56.52 33.85,60.3 32.93,64.62 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M40.4,57 C40.4,59.21 38.61,61 36.4,61 C34.19,61 32.4,59.21 32.4,57 C32.4,54.79 34.19,53 36.4,53 C38.61,53 40.4,54.79 40.4,57 Z" />
+    <path android:fillColor="#2E2A33" android:pathData="M38.8,57 C38.8,58.05 37.95,58.9 36.9,58.9 C35.85,58.9 35,58.05 35,57 C35,55.95 35.85,55.1 36.9,55.1 C37.95,55.1 38.8,55.95 38.8,57 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M49.6,57 C49.6,59.21 47.81,61 45.6,61 C43.39,61 41.6,59.21 41.6,57 C41.6,54.79 43.39,53 45.6,53 C47.81,53 49.6,54.79 49.6,57 Z" />
+    <path android:fillColor="#2E2A33" android:pathData="M48,57 C48,58.05 47.15,58.9 46.1,58.9 C45.05,58.9 44.2,58.05 44.2,57 C44.2,55.95 45.05,55.1 46.1,55.1 C47.15,55.1 48,55.95 48,57 Z" />
+    <path android:fillColor="#F4A23C" android:pathData="M39.2,61 L42.8,61 L41,64 Z" />
+    <path android:fillColor="#A98566" android:pathData="M63.2,49.84 L57.25,44.07 L60.64,51.64 Z" />
+    <path android:fillColor="#A98566" android:pathData="M73.36,51.64 L76.75,44.07 L70.8,49.84 Z" />
+    <path android:fillColor="#A98566" android:pathData="M79,61 C79,68.73 73.63,75 67,75 C60.37,75 55,68.73 55,61 C55,53.27 60.37,47 67,47 C73.63,47 79,53.27 79,61 Z" />
+    <path android:fillColor="#F3E0CB" android:pathData="M74,67 C74,70.87 70.87,74 67,74 C63.13,74 60,70.87 60,67 C60,63.13 63.13,60 67,60 C70.87,60 74,63.13 74,67 Z" />
+    <path android:fillColor="#A98566" android:pathData="M80.93,63.38 C81.85,67.7 81.28,71.48 79.66,71.83 C78.04,72.17 75.98,68.95 75.07,64.62 C74.15,60.3 74.72,56.52 76.34,56.17 C77.96,55.83 80.02,59.05 80.93,63.38 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M66.4,57 C66.4,59.21 64.61,61 62.4,61 C60.19,61 58.4,59.21 58.4,57 C58.4,54.79 60.19,53 62.4,53 C64.61,53 66.4,54.79 66.4,57 Z" />
+    <path android:fillColor="#2E2A33" android:pathData="M63.8,57 C63.8,58.05 62.95,58.9 61.9,58.9 C60.85,58.9 60,58.05 60,57 C60,55.95 60.85,55.1 61.9,55.1 C62.95,55.1 63.8,55.95 63.8,57 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M75.6,57 C75.6,59.21 73.81,61 71.6,61 C69.39,61 67.6,59.21 67.6,57 C67.6,54.79 69.39,53 71.6,53 C73.81,53 75.6,54.79 75.6,57 Z" />
+    <path android:fillColor="#2E2A33" android:pathData="M73,57 C73,58.05 72.15,58.9 71.1,58.9 C70.05,58.9 69.2,58.05 69.2,57 C69.2,55.95 70.05,55.1 71.1,55.1 C72.15,55.1 73,55.95 73,57 Z" />
+    <path android:fillColor="#F4A23C" android:pathData="M65.2,61 L68.8,61 L67,64 Z" />
+    <path android:fillColor="#E0585B" android:pathData="M54,42.5 C53,41.5 49,39 49,36.5 C49,34.5 50.4,33.5 51.5,33.5 C52.8,33.5 54,34.5 54,35.8 C54,34.5 55.2,33.5 56.5,33.5 C57.6,33.5 59,34.5 59,36.5 C59,39 55,41.5 54,42.5 Z" />
+    <path android:fillColor="#FFE9A8" android:pathData="M27,41.4 L27.65,43.11 L29.47,43.2 L28.05,44.34 L28.53,46.1 L27,45.1 L25.47,46.1 L25.95,44.34 L24.53,43.2 L26.35,43.11 Z" />
+    <path android:fillColor="#FFE9A8" android:pathData="M82,45.8 L82.59,47.19 L84.09,47.32 L82.95,48.31 L83.29,49.78 L82,49 L80.71,49.78 L81.05,48.31 L79.91,47.32 L81.41,47.19 Z" />
+</vector>

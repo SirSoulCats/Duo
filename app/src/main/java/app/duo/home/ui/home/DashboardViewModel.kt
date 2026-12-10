@@ -86,8 +86,9 @@ data class DashboardUiState(
     /** Продуктов в холодильнике со сроком ≤ 3 дней (или просроченных). */
     val pantrySoon: List<PantryItem> = emptyList(),
     val monthTotal: Double = 0.0,
-    /** > 0 — партнёр должен мне, < 0 — я должен партнёру. */
-    val balance: Double = 0.0,
+    /** Сколько за месяц заплатил я и сколько партнёр (без долгов — просто кто платил). */
+    val monthPaidByMe: Double = 0.0,
+    val monthPaidByPartner: Double = 0.0,
     val clipboard: SmartClipboard.Insight? = null,
     val refreshing: Boolean = false,
     val message: String? = null,
@@ -173,8 +174,9 @@ class DashboardViewModel @Inject constructor(
             upcoming = upcomingEvents(today, m, partner, f, dateList),
             shoppingOpen = shopList.filter { !it.checked }.sortedBy { it.createdAt },
             pantrySoon = pantryList.filter { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(3)) } == true }.sortedBy { it.expiresAt },
-            monthTotal = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { !it.isSettle }.sumOf { it.amount },
-            balance = FinanceMath.balance(expenseList, m?.uid, partner?.uid),
+            monthTotal = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).sumOf { it.amount },
+            monthPaidByMe = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { it.paidByUid == m?.uid }.sumOf { it.amount },
+            monthPaidByPartner = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { partner != null && it.paidByUid == partner.uid }.sumOf { it.amount },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
 
@@ -369,7 +371,5 @@ class DashboardViewModel @Inject constructor(
             }
         }
 
-        /** Баланс пары: > 0 — партнёр должен мне, < 0 — я должен партнёру. Делегирует [FinanceMath.balance]. */
-        fun balance(expenses: List<Expense>, myUid: String?, partnerUid: String?): Double = FinanceMath.balance(expenses, myUid, partnerUid)
     }
 }

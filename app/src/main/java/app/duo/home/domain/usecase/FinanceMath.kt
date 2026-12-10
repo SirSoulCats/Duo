@@ -21,11 +21,9 @@ data class CategoryTotal(val category: String, val total: Double, val share: Dou
 data class MonthSummary(
     val month: YearMonth,
     val total: Double,
+    /** Кто сколько заплатил — просто статистика, без долгов. */
     val paidByMe: Double,
     val paidByPartner: Double,
-    /** Моя доля (сколько «съел» я по правилам деления). */
-    val myShare: Double,
-    val partnerShare: Double,
     val byCategory: List<CategoryTotal>,
     val count: Int,
 )
@@ -69,48 +67,19 @@ object FinanceMath {
         return (if (v < 0) "−" else "") + whole + "," + "%02d".format(kop) + " ₽"
     }
 
-    /** Сколько партнёр должен плательщику за эту трату. */
-    fun otherShare(e: Expense): Double = e.amount * (1.0 - e.splitRatio.coerceIn(0.0, 1.0))
-
-    /** Баланс за всё время: > 0 — партнёр должен мне, < 0 — я должен партнёру. Переводы «рассчитаться» учитываются как splitRatio = 0. */
-    fun balance(expenses: List<Expense>, myUid: String?, partnerUid: String?): Double {
-        if (myUid == null) return 0.0
-        var b = 0.0
-        expenses.forEach { e ->
-            val share = otherShare(e)
-            when (e.paidByUid) {
-                myUid -> b += share
-                partnerUid -> b -= share
-            }
-        }
-        return b
-    }
-
-    fun inMonth(expenses: List<Expense>, month: YearMonth): List<Expense> = expenses.filter { it.date > 0 && monthOf(it.date) == month }
+    /** Траты месяца (устаревшие «переводы» не считаются). */
+    fun inMonth(expenses: List<Expense>, month: YearMonth): List<Expense> = expenses.filter { !it.isSettle && it.date > 0 && monthOf(it.date) == month }
 
     fun summary(expenses: List<Expense>, month: YearMonth, myUid: String?, partnerUid: String?): MonthSummary {
-        val list = inMonth(expenses, month).filter { !it.isSettle }
+        val list = inMonth(expenses, month)
         val total = list.sumOf { it.amount }
         val byCat = list.groupBy { it.category.ifBlank { "Другое" } }.map { (c, l) -> CategoryTotal(c, l.sumOf { it.amount }, if (total > 0) l.sumOf { it.amount } / total else 0.0) }
             .sortedByDescending { it.total }
-        var my = 0.0
-        var partner = 0.0
-        list.forEach { e ->
-            val payerShare = e.amount * e.splitRatio.coerceIn(0.0, 1.0)
-            val other = e.amount - payerShare
-            when (e.paidByUid) {
-                myUid -> { my += payerShare; partner += other }
-                partnerUid -> { partner += payerShare; my += other }
-                else -> { my += e.amount / 2; partner += e.amount / 2 }
-            }
-        }
         return MonthSummary(
             month = month,
             total = total,
             paidByMe = list.filter { it.paidByUid == myUid }.sumOf { it.amount },
-            paidByPartner = list.filter { it.paidByUid == partnerUid }.sumOf { it.amount },
-            myShare = my,
-            partnerShare = partner,
+            paidByPartner = list.filter { partnerUid != null && it.paidByUid == partnerUid }.sumOf { it.amount },
             byCategory = byCat,
             count = list.size,
         )
@@ -124,6 +93,29 @@ object FinanceMath {
             val paid = r.lastPaidPeriod >= p && r.lastPaidPeriod.isNotBlank()
             RecurringStatus(r, p, due, paid, java.time.temporal.ChronoUnit.DAYS.between(today, due).toInt())
         }.sortedWith(compareBy<RecurringStatus> { it.paid }.thenBy { it.dueDate })
+    }
+
+    /** За сколько дней до срока напоминаем о регулярном платеже. */
+    val REMINDER_DAYS: Set<Int> = setOf(5, 3, 2, 1, 0)
+
+    /** Напоминание о платеже на сегодня: ближайший неоплаченный срок (в этом или следующем месяце), если до него 5/3/2/1/0 дней. */
+    data class Reminder(val payment: RecurringPayment, val period: String, val dueDate: LocalDate, val daysLeft: Int) {
+        val key: String get() = "${payment.id}:$period:$daysLeft"
+    }
+
+    fun remindersFor(payments: List<RecurringPayment>, today: LocalDate): List<Reminder> {
+        val months = listOf(YearMonth.from(today), YearMonth.from(today).plusMonths(1))
+        return payments.filter { it.active }.mapNotNull { r ->
+            months.asSequence()
+                .map { m ->
+                    val due = m.atDay(r.dayOfMonth.coerceIn(1, m.lengthOfMonth()))
+                    val paid = r.lastPaidPeriod.isNotBlank() && r.lastPaidPeriod >= period(m)
+                    Reminder(r, period(m), due, java.time.temporal.ChronoUnit.DAYS.between(today, due).toInt()) to paid
+                }
+                .firstOrNull { (rem, paid) -> !paid && rem.daysLeft >= 0 }
+                ?.first
+                ?.takeIf { it.daysLeft in REMINDER_DAYS }
+        }
     }
 
     /** Сумма неоплаченных регулярных платежей за месяц (с известной суммой). */

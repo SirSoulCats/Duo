@@ -29,12 +29,24 @@ class DuoNotifier @Inject constructor(
     private val haptics: DuoHaptics,
 ) {
 
+    /** Разрешение выдано и уведомления приложения не выключены в системных настройках. */
     fun canPost(): Boolean =
-        android.os.Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        (android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null) {
-        if (!canPost()) return
+    /** Канал не заблокирован пользователем (иначе система молча отбросит уведомление). */
+    fun channelEnabled(channelId: String): Boolean {
+        val ch = NotificationManagerCompat.from(context).getNotificationChannel(channelId) ?: return true
+        return ch.importance != android.app.NotificationManager.IMPORTANCE_NONE
+    }
+
+    /**
+     * Показать уведомление. Возвращает true, если оно реально отправлено системе — вызывающие
+     * помечают событие «показанным» только в этом случае, иначе оно дождётся разрешения.
+     */
+    fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null): Boolean {
+        if (!canPost() || !channelEnabled(channelId)) return false
         val nothingMode = runBlocking { runCatching { appearance.current().nothingMode }.getOrDefault(false) }
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -61,14 +73,14 @@ class DuoNotifier @Inject constructor(
                 .setContentTitle(nothingTitle(title))
                 .setSubText("DUO")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text).setBigContentTitle(nothingTitle(title)))
-                .setColor(0xFFFF0000.toInt())
+                .setColor(0xFFD71921.toInt())
                 .setVibrate(longArrayOf(0, 30, 40, 30))
             runCatching { haptics.nothingPulse() }
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         }
 
-        runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
+        return runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
     }
 
     /**

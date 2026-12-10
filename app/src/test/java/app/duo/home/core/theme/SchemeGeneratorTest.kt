@@ -43,13 +43,16 @@ class SchemeGeneratorTest {
     }
 
     @Test
-    fun `nothing scheme is graphite with red tertiary`() {
+    fun `nothing scheme is graphite and achromatic except error`() {
         val nothing = SchemeGenerator.nothing(dark = true)
         // Графит, а не чистый чёрный: заметно темнее карточек, но не #000.
         assertEquals(Color(0xFF171717), nothing.background)
         assertTrue(nothing.background.luminance() > 0.05f)
         assertTrue(nothing.surfaceContainerLow.luminance() > nothing.background.luminance())
-        assertEquals(Color(0xFFFF0000), nothing.tertiary)
+        // Красный — только сигнальный (error); tertiary ахроматический, чтобы интерфейс не «краснел».
+        assertEquals(Color(0xFFD71921), nothing.error)
+        assertEquals(nothing.tertiary.red, nothing.tertiary.green, 0.001f)
+        assertEquals(nothing.tertiary.green, nothing.tertiary.blue, 0.001f)
     }
 
     private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue

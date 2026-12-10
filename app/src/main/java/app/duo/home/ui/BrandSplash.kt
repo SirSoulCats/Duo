@@ -65,7 +65,7 @@ fun BrandSplash(icon: DuoIcon, modifier: Modifier = Modifier) {
                 Text(
                     text = if (nothing) "ДОМ ДЛЯ ДВОИХ" else "дом для двоих",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (nothing) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
