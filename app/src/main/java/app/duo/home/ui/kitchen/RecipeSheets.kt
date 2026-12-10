@@ -73,6 +73,7 @@ import app.duo.home.core.util.ImageCompressor
 import app.duo.home.data.model.IngredientParser
 import app.duo.home.data.model.MealType
 import app.duo.home.data.model.Recipe
+import app.duo.home.data.model.RecipeCatalog
 import app.duo.home.data.model.RecipeTags
 import app.duo.home.data.model.formatQuantity
 import kotlinx.coroutines.Dispatchers
@@ -183,7 +184,10 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
             }
 
             Spacer(Modifier.height(18.dp))
-            if (r.sourceUrl.isNotBlank()) {
+            if (r.sourceUrl.startsWith(RecipeCatalog.SOURCE_PREFIX)) {
+                Text("📚 Из каталога Duo · проверенный домашний рецепт", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+            } else if (r.sourceUrl.isNotBlank()) {
                 Text(
                     "Источник: ${r.sourceUrl.removePrefix("https://").removePrefix("http://").take(60)}",
                     style = MaterialTheme.typography.labelSmall,
@@ -308,9 +312,19 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                 Spacer(Modifier.height(12.dp))
                 DuoLabel("Теги")
                 Spacer(Modifier.height(4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (RecipeTags.BASE + tags).distinct().forEach { tag ->
-                        FilterChip(selected = tag in tags, onClick = { tags = if (tag in tags) tags - tag else tags + tag }, label = { Text(tag) })
+                RecipeTags.GROUPS.forEach { (group, groupTags) ->
+                    Text(group, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        groupTags.forEach { tag ->
+                            FilterChip(selected = tag in tags, onClick = { tags = if (tag in tags) tags - tag else tags + tag }, label = { Text(tag) })
+                        }
+                    }
+                }
+                val custom = tags.filter { it !in RecipeTags.BASE }
+                if (custom.isNotEmpty()) {
+                    Text("Свои", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        custom.forEach { tag -> FilterChip(selected = true, onClick = { tags = tags - tag }, label = { Text(tag) }) }
                     }
                 }
                 OutlinedTextField(
@@ -428,10 +442,14 @@ private val pickFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE
 fun MenuPickSheet(date: LocalDate, meal: MealType, s: RecipesUiState, viewModel: RecipesViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
+    var tag by rememberSaveable { mutableStateOf("") }
     val current = s.week.firstOrNull { it.date == date }?.entries?.get(meal)
     val q = query.trim().lowercase()
+    val present = s.recipes.flatMap { it.tags }.toSet()
+    val tagChips = (listOf(meal.title) + RecipeTags.MENU_FILTERS + RecipeTags.BASE).distinct().filter { it in present }
     val list = s.recipes
-        .filter { q.isBlank() || it.title.lowercase().contains(q) || it.tags.any { t -> t.lowercase().contains(q) } }
+        .filter { q.isBlank() || it.title.lowercase().contains(q) || it.tags.any { t -> t.lowercase().contains(q) } || it.ingredients.any { i -> i.name.lowercase().contains(q) } }
+        .filter { r -> tag.isBlank() || r.tags.any { it.equals(tag, true) } }
         .sortedWith(compareByDescending<Recipe> { r -> r.tags.any { it.equals(meal.title, true) } }.thenByDescending { it.favorite }.thenBy { it.lastCookedAt ?: 0L })
 
     ModalBottomSheet(onDismissRequest = viewModel::closePick, sheetState = sheetState) {
@@ -441,7 +459,7 @@ fun MenuPickSheet(date: LocalDate, meal: MealType, s: RecipesUiState, viewModel:
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query, onValueChange = { query = it.take(60) },
-                placeholder = { Text("Рецепт или просто текст: «Заказать суши»") }, singleLine = true,
+                placeholder = { Text("Рецепт, ингредиент или текст: «Заказать суши»") }, singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) viewModel.setMenu(date, meal, null, query) }),
@@ -452,6 +470,14 @@ fun MenuPickSheet(date: LocalDate, meal: MealType, s: RecipesUiState, viewModel:
                 FilterChip(selected = false, onClick = { viewModel.pickRandom(date, meal) }, label = { Text("🎲 Случайный") })
                 if (query.isNotBlank()) FilterChip(selected = false, onClick = { viewModel.setMenu(date, meal, null, query) }, label = { Text("✍️ Записать «${query.take(24)}»") })
                 if (current != null) FilterChip(selected = false, onClick = { viewModel.clearMenu(current) }, label = { Text("Очистить") })
+            }
+            if (tagChips.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tagChips.forEach { t ->
+                        FilterChip(selected = tag == t, onClick = { tag = if (tag == t) "" else t }, label = { Text(t) })
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             if (s.recipes.isEmpty()) {

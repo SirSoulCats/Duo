@@ -289,9 +289,16 @@ data class MenuPlanEntry(
     /** Свободный текст без рецепта: «Заказать суши», «У мамы». */
     val title: String = "",
     val note: String = "",
+    /** Сколько порций готовим (0 — как в рецепте). Автоменю ставит с запасом на несколько дней. */
+    val portions: Int = 0,
+    /** Если блюдо готовили заранее (на 2–3 дня) — дата, когда готовили; покупки для таких ячеек не считаем. */
+    val leftoverOf: String = "",
     val setByUid: String = "",
     val updatedAt: Long = 0L,
 ) {
+    @get:Exclude
+    val isLeftover: Boolean get() = leftoverOf.isNotBlank() && leftoverOf != date
+
     companion object {
         fun idFor(dateIso: String, meal: MealType): String = "${dateIso}_${meal.id}"
     }

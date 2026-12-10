@@ -159,6 +159,8 @@ fun KitchenScreen(contentPadding: PaddingValues, viewModel: KitchenViewModel = h
         ImportDialog(url = url, importing = rs.importing, onUrl = recipesViewModel::setImportUrl, onImport = recipesViewModel::import, onDismiss = { recipesViewModel.setImportUrlClosed() })
     }
     rs.pickFor?.let { (date, meal) -> MenuPickSheet(date = date, meal = meal, s = rs, viewModel = recipesViewModel) }
+    if (rs.catalogOpen) RecipeCatalogSheet(rs, recipesViewModel)
+    if (rs.autoMenuOpen) AutoMenuSheet(rs, recipesViewModel)
     if (s.catalogOpen) {
         CatalogSheet(
             inList = (s.sections.flatMap { it.items }).map { it.name.lowercase() }.toSet(),

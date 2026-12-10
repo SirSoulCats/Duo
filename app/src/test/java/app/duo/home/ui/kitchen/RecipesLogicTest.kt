@@ -3,10 +3,17 @@ package app.duo.home.ui.kitchen
 import app.duo.home.data.model.Ingredient
 import app.duo.home.data.model.IngredientParser
 import app.duo.home.data.model.PantryItem
+import app.duo.home.data.model.MealType
+import app.duo.home.data.model.MenuPlanEntry
 import app.duo.home.data.model.Recipe
+import app.duo.home.data.model.RecipeCatalog
 import app.duo.home.data.model.RecipeTags
 import app.duo.home.data.model.formatQuantity
 import app.duo.home.data.recipes.RecipeHtmlParser
+import app.duo.home.domain.usecase.AutoMenuOptions
+import app.duo.home.domain.usecase.AutoMenuPlanner
+import java.time.LocalDate
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -175,5 +182,228 @@ class RecipesLogicTest {
         assertEquals(90, RecipeHtmlParser.duration("PT1H30M"))
         assertEquals(20, RecipeHtmlParser.duration("P0DT0H20M"))
         assertNull(RecipeHtmlParser.duration("garbage"))
+    }
+
+    // ---------- каталог ----------
+
+    @Test
+    fun `catalog has 12 sections with at least 10 complete recipes each`() {
+        assertEquals(12, RecipeCatalog.sections.size)
+        RecipeCatalog.sections.forEach { sec ->
+            assertTrue("${sec.title}: ${sec.recipes.size}", sec.recipes.size >= 10)
+            sec.recipes.forEach { c ->
+                val r = c.recipe
+                assertTrue(r.title, r.ingredients.size >= 3)
+                assertTrue(r.title, r.steps.size >= 2)
+                assertTrue(r.title, r.portions in 1..12 && r.totalMinutes > 0)
+                assertTrue(r.title, r.tags.isNotEmpty())
+                assertTrue(r.title, r.sourceUrl.startsWith(RecipeCatalog.SOURCE_PREFIX))
+            }
+        }
+        assertEquals(RecipeCatalog.all.size, RecipeCatalog.all.map { it.id }.distinct().size)
+        assertEquals(RecipeCatalog.all.size, RecipeCatalog.all.map { it.recipe.title.lowercase() }.distinct().size)
+        assertTrue(RecipeCatalog.all.size >= 130)
+        // Картинки лежат в assets и указаны через file:///android_asset
+        val withPhoto = RecipeCatalog.all.filter { it.hasPhoto }
+        assertTrue(withPhoto.isNotEmpty())
+        assertTrue(withPhoto.all { it.recipe.photoUrl == "file:///android_asset/recipes/${it.id}.webp" })
+        // Все теги каталога — из стандартного набора (иначе фильтры меню их не покажут)
+        val unknown = RecipeCatalog.all.flatMap { it.recipe.tags }.filter { it !in RecipeTags.BASE }.distinct()
+        assertTrue("unknown tags: $unknown", unknown.isEmpty())
+    }
+
+    @Test
+    fun `catalog detects already added by source or title`() {
+        val syrniki = RecipeCatalog.all.first { it.recipe.title == "Сырники" }
+        val borsch = RecipeCatalog.all.first { it.recipe.title == "Борщ" }
+        val added = RecipeCatalog.alreadyAdded(listOf(Recipe(id = "1", title = "сырники"), Recipe(id = "2", title = "Другое", sourceUrl = borsch.recipe.sourceUrl)))
+        assertEquals(setOf(syrniki.id, borsch.id), added)
+        assertEquals(borsch.id, RecipeCatalog.idOf(borsch.recipe))
+        assertNull(RecipeCatalog.idOf(Recipe(sourceUrl = "https://e.com")))
+    }
+
+    @Test
+    fun `base tags are unique and grouped`() {
+        assertEquals(RecipeTags.BASE.size, RecipeTags.BASE.distinct().size)
+        assertTrue(RecipeTags.BASE.size >= 45)
+        assertTrue(RecipeTags.GROUPS.flatMap { it.second }.toSet() == RecipeTags.BASE.toSet())
+        assertTrue(RecipeTags.MENU_FILTERS.all { it in RecipeTags.BASE })
+        assertEquals("🍲", RecipeTags.emojiFor(emptyList(), "Щи из свежей капусты"))
+        assertEquals("🥦", RecipeTags.emojiFor(emptyList(), "Овощи на гриле"))
+    }
+
+    // ---------- автоменю ----------
+
+    private fun r(id: String, title: String, vararg tags: String, portions: Int = 4, minutes: Int = 40, fav: Boolean = false) =
+        Recipe(id = id, title = title, tags = tags.toList(), portions = portions, totalMinutes = minutes, favorite = fav, ingredients = listOf(Ingredient("Картошка", 1.0, "кг")))
+
+    private val pool = listOf(
+        r("b1", "Сырники", "Завтрак", "Творог", minutes = 25), r("b2", "Овсянка", "Завтрак", "Каша", minutes = 15), r("b3", "Омлет", "Завтрак", "Яйца", minutes = 15),
+        r("l1", "Борщ", "Обед", "Суп", "На 2-3 дня", portions = 6), r("l2", "Харчо", "Обед", "Суп", "На 2-3 дня", portions = 6), r("l3", "Солянка", "Обед", "Суп", portions = 6),
+        r("d1", "Котлеты", "Ужин", "Мясо", "На 2-3 дня"), r("d2", "Плов", "Ужин", "Мясо", "На 2-3 дня"), r("d3", "Паста", "Ужин", "Паста", "Быстро", minutes = 30), r("d4", "Курица в духовке", "Ужин", "Курица"),
+        r("x1", "Медовик", "Десерт"), r("x2", "Компот", "Напиток"),
+    )
+
+    @Test
+    fun `portions have margin for bigger eater and spare meal`() {
+        assertEquals(3, AutoMenuPlanner.portionsFor(2, 1))
+        assertEquals(6, AutoMenuPlanner.portionsFor(2, 2))
+        assertEquals(8, AutoMenuPlanner.portionsFor(2, 3))
+        assertEquals(2, AutoMenuPlanner.portionsFor(1, 1))
+    }
+
+    @Test
+    fun `auto plan starts today, batches lunch and dinner, keeps breakfasts fresh`() {
+        val wed = LocalDate.of(2026, 12, 9) // среда
+        val opts = AutoMenuOptions(start = wed, days = 3, meals = setOf(MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER), people = 2, batchDays = 3)
+        val plan = AutoMenuPlanner.plan(pool, opts, random = Random(1))
+        assertEquals(9, plan.size)
+        assertTrue(plan.all { it.date >= "2026-12-09" && it.date <= "2026-12-11" })
+        assertTrue(plan.none { it.date < "2026-12-09" })
+        // Десерты и напитки в основное меню не попадают
+        assertTrue(plan.none { it.recipeId.startsWith("x") })
+        // Завтраки: три разных, без остатков
+        val breakfasts = plan.filter { it.mealType == "breakfast" }
+        assertEquals(3, breakfasts.map { it.recipeId }.distinct().size)
+        assertTrue(breakfasts.none { it.isLeftover })
+        assertEquals(3, breakfasts.first().portions)
+        // Обед: одно блюдо на 3 дня, 8 порций, остальные дни — разогреть
+        val lunches = plan.filter { it.mealType == "lunch" }.sortedBy { it.date }
+        assertEquals(1, lunches.map { it.recipeId }.distinct().size)
+        assertFalse(lunches[0].isLeftover)
+        assertTrue(lunches[1].isLeftover && lunches[2].isLeftover)
+        assertEquals("2026-12-09", lunches[2].leftoverOf)
+        assertTrue(lunches.all { it.portions == 8 })
+        assertTrue(lunches[0].note.contains("на 3 дня"))
+        assertTrue(lunches[1].note.contains("Разогреть"))
+        // Обед и ужин — разные блюда
+        val dinner = plan.first { it.mealType == "dinner" }
+        assertTrue(dinner.recipeId != lunches[0].recipeId)
+        assertTrue(dinner.recipeId.startsWith("d") || dinner.recipeId.startsWith("l"))
+    }
+
+    @Test
+    fun `auto plan respects existing cells unless overwrite and splits batches around them`() {
+        val start = LocalDate.of(2026, 12, 9)
+        val existing = listOf(MenuPlanEntry(id = "2026-12-10_dinner", date = "2026-12-10", mealType = "dinner", title = "У мамы"))
+        val opts = AutoMenuOptions(start = start, days = 4, meals = setOf(MealType.DINNER), people = 2, batchDays = 3)
+        val plan = AutoMenuPlanner.plan(pool, opts, existing, random = Random(7))
+        assertTrue(plan.none { it.id == "2026-12-10_dinner" })
+        // 9-е — одиночное (10-е занято), 11–12 — пачка на 2 дня
+        val d9 = plan.first { it.date == "2026-12-09" }
+        assertEquals(3, d9.portions)
+        assertFalse(d9.isLeftover)
+        val d11 = plan.first { it.date == "2026-12-11" }
+        val d12 = plan.first { it.date == "2026-12-12" }
+        assertEquals(d11.recipeId, d12.recipeId)
+        assertEquals(6, d11.portions)
+        assertTrue(d12.isLeftover)
+        val over = AutoMenuPlanner.plan(pool, opts.copy(overwrite = true), existing, random = Random(7))
+        assertEquals(4, over.size)
+        assertTrue(over.any { it.id == "2026-12-10_dinner" })
+    }
+
+    @Test
+    fun `auto plan without batching picks a new dish every day and avoids repeats`() {
+        val opts = AutoMenuOptions(start = LocalDate.of(2026, 12, 9), days = 4, meals = setOf(MealType.DINNER), people = 2, batchDays = 1)
+        val plan = AutoMenuPlanner.plan(pool, opts, random = Random(3))
+        assertEquals(4, plan.size)
+        assertEquals(4, plan.map { it.recipeId }.distinct().size)
+        assertTrue(plan.none { it.isLeftover })
+        assertTrue(plan.all { it.portions == 3 })
+        assertTrue(AutoMenuPlanner.plan(emptyList(), opts).isEmpty())
+        assertTrue(AutoMenuPlanner.plan(pool, opts.copy(meals = emptySet())).isEmpty())
+    }
+
+    @Test
+    fun `favorites are weighted higher and candidates fall back by kind`() {
+        val fav = r("f", "Любимое", "Ужин", fav = true)
+        assertTrue(AutoMenuPlanner.weight(fav, MealType.DINNER, 1, LocalDate.now()) > AutoMenuPlanner.weight(r("n", "Обычное", "Ужин"), MealType.DINNER, 1, LocalDate.now()))
+        // Без тегов приёма пищи — по типу блюда
+        val onlyKinds = listOf(r("1", "Суп", "Суп"), r("2", "Мясо", "Мясо"), r("3", "Торт", "Десерт"))
+        assertEquals(listOf("1", "2"), AutoMenuPlanner.candidates(onlyKinds, MealType.LUNCH).map { it.id })
+        assertEquals(listOf("1", "2"), AutoMenuPlanner.candidates(onlyKinds, MealType.DINNER).map { it.id }.sorted())
+    }
+
+    @Test
+    fun `week shopping counts cooked cells with planned portions and skips leftovers`() {
+        val borsch = r("l1", "Борщ", "Обед", "Суп", portions = 4)
+        val entries = listOf(
+            MenuPlanEntry(id = "a", date = "2026-12-08", mealType = "lunch", recipeId = "l1", portions = 8, leftoverOf = "2026-12-08"), // вчера — не считаем
+            MenuPlanEntry(id = "b", date = "2026-12-09", mealType = "lunch", recipeId = "l1", portions = 8, leftoverOf = "2026-12-09"),
+            MenuPlanEntry(id = "c", date = "2026-12-10", mealType = "lunch", recipeId = "l1", portions = 8, leftoverOf = "2026-12-09"), // разогрев
+            MenuPlanEntry(id = "d", date = "2026-12-11", mealType = "dinner", recipeId = "l1"), // вручную, порции рецепта
+            MenuPlanEntry(id = "e", date = "2026-12-11", mealType = "breakfast", title = "Кафе"),
+        )
+        val pairs = RecipesViewModel.plannedPairs(entries, listOf(borsch), "2026-12-09")
+        assertEquals(listOf(8, 4), pairs.map { it.second })
+        val missing = RecipesViewModel.missingFor(pairs, emptyList(), emptyList())
+        assertEquals(1, missing.size)
+        assertEquals(3.0, missing.first().qty, 0.001) // 1 кг × 8/4 + 1 кг × 4/4
+    }
+
+    // ---------- russianfood.com и сайты без разметки ----------
+
+    private val russianFoodHtml = """
+        <html><head><meta charset="windows-1251"><title>Рецепт: Борщ украинский на RussianFood.com</title>
+        <meta property="og:title" content="Рецепт: Борщ украинский на RussianFood.com">
+        <meta property="og:image" content="https://www.russianfood.com/dycontent/images_upl/22/big_21696.jpg">
+        <meta name="description" content="Настоящий украинский борщ со свёклой и салом."></head><body>
+        <div class="title"><h1>Борщ украинский</h1></div>
+        <div class="recipe_time"><b>90</b> мин</div>
+        <table class="ingr"><tr class="ingr_title"><th>Продукты (на 6 порций)</th></tr>
+        <tr class="ingr_tr_0"><td><span>Говядина - 500 г</span></td></tr>
+        <tr class="ingr_tr_1"><td><span>Свекла - 2 шт.</span></td></tr>
+        <tr class="ingr_tr_0"><td><span>Капуста белокочанная - 300 г</span></td></tr>
+        <tr class="ingr_tr_1"><td><span>Вода - 2,5 л</span></td></tr>
+        <tr class="ingr_tr_0"><td><span>Соль - по вкусу</span></td></tr></table>
+        <h2>Пошаговый фото рецепт</h2>
+        <div class="step_n"><div class="step_img"><img src="/x1.jpg"></div><p>Мясо залить водой и варить 1 час, снимая пену.</p></div>
+        <div class="step_n"><div class="step_img"><img src="/x2.jpg"></div><p>Свёклу натереть и потушить 10 минут.</p></div>
+        <div class="step_n"><p>Добавить капусту и варить ещё 15 минут. Посолить.</p></div>
+        <p>Запомнить и поделиться рецептом с друзьями:</p>
+        </body></html>
+    """.trimIndent()
+
+    @Test
+    fun `parses russianfood page without schema markup`() {
+        val r = RecipeHtmlParser.parse(russianFoodHtml, "https://www.russianfood.com/recipes/recipe.php?rid=120211")
+        assertNotNull(r)
+        r!!
+        assertEquals("Борщ украинский", r.title)
+        assertEquals(5, r.ingredients.size)
+        assertEquals(Ingredient("Говядина", 500.0, "г"), r.ingredients[0])
+        assertEquals(Ingredient("Вода", 2.5, "л"), r.ingredients[3])
+        assertEquals("по вкусу", r.ingredients[4].note)
+        assertEquals(3, r.steps.size)
+        assertTrue(r.steps[0].startsWith("Мясо залить"))
+        assertEquals(6, r.portions)
+        assertEquals(90, r.totalMinutes)
+        assertEquals("https://www.russianfood.com/dycontent/images_upl/22/big_21696.jpg", r.photoUrl)
+        assertTrue(r.tags.contains("Суп"))
+        assertTrue(r.description.startsWith("Настоящий"))
+    }
+
+    @Test
+    fun `heuristic parser handles generic page with headings and lists`() {
+        val html = """
+            <html><head><meta property="og:image" content="https://e.com/p.jpg"></head><body>
+            <h1>Сырники из творога</h1><p>Рассчитано на 2 порции, 25 минут.</p>
+            <h2>Ингредиенты</h2><ul><li>Творог — 400 г</li><li>Яйцо — 1 шт</li><li>Мука — 3 ст. л.</li></ul>
+            <h2>Приготовление</h2><ol><li>Творог размять с яйцом и сахаром, добавить муку.</li><li>Сформировать сырники и обжарить по 3 минуты с каждой стороны.</li></ol>
+            <h2>Похожие рецепты</h2><ul><li>Оладьи</li></ul>
+            </body></html>
+        """.trimIndent()
+        val r = RecipeHtmlParser.parse(html, "https://e.com/syrniki")
+        assertNotNull(r)
+        r!!
+        assertEquals("Сырники из творога", r.title)
+        assertEquals(listOf("Творог", "Яйцо", "Мука"), r.ingredients.map { it.name })
+        assertEquals(2, r.steps.size)
+        assertEquals(2, r.portions)
+        assertEquals(25, r.totalMinutes)
+        assertTrue(r.tags.contains("Завтрак"))
+        assertEquals(listOf("Суп", "Обед"), RecipeHtmlParser.tagsFromTitle("Борщ с фасолью"))
+        assertNull(RecipeHtmlParser.parse("<html><body><h1>Новости</h1><p>Текст без рецепта.</p></body></html>", "https://e.com"))
     }
 }

@@ -11,11 +11,13 @@ import app.duo.home.data.model.Member
 import app.duo.home.data.model.MenuPlanEntry
 import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.Recipe
-import app.duo.home.data.model.SampleRecipes
+import app.duo.home.data.model.RecipeCatalog
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.recipes.RecipeImporter
 import app.duo.home.domain.repository.RecipeRepository
+import app.duo.home.domain.usecase.AutoMenuOptions
+import app.duo.home.domain.usecase.AutoMenuPlanner
 import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.notifications.DuoNotificationChannels
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -88,6 +91,11 @@ data class RecipesUiState(
     val editing: Recipe? = null,
     val importUrl: String? = null,
     val importing: Boolean = false,
+    // --- каталог ---
+    val catalogOpen: Boolean = false,
+    /** id рецептов каталога, которые уже есть в книге семьи. */
+    val catalogAdded: Set<String> = emptySet(),
+    val catalogAdding: Boolean = false,
     // --- готовка ---
     val cooking: Recipe? = null,
     val cookStep: Int = 0,
@@ -98,6 +106,8 @@ data class RecipesUiState(
     val week: List<MenuDay> = emptyList(),
     val pickFor: Pair<LocalDate, MealType>? = null,
     val weekMissing: Int = 0,
+    val autoMenuOpen: Boolean = false,
+    val autoPlanning: Boolean = false,
     val message: String? = null,
 ) {
     val isCurrentWeek: Boolean get() = weekStart == LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -141,7 +151,7 @@ class RecipesViewModel @Inject constructor(
             MenuDay(date, menuEntries.filter { it.date == iso }.associateBy { MealType.of(it.mealType) })
         }
         val todayIso = Dates.toIso(today)
-        val plannedRecipes = menuEntries.filter { it.date >= todayIso }.mapNotNull { e -> list.firstOrNull { it.id == e.recipeId } }
+        val planned = plannedPairs(menuEntries, list, todayIso)
         u.copy(
             loading = m == null,
             me = m,
@@ -151,7 +161,8 @@ class RecipesViewModel @Inject constructor(
             open = openRecipe,
             openLines = openRecipe?.let { lines(it, u.openPortions, pan, shop) }.orEmpty(),
             week = week,
-            weekMissing = missingForRecipes(plannedRecipes, pan, shop).size,
+            catalogAdded = if (u.catalogOpen) RecipeCatalog.alreadyAdded(list) else u.catalogAdded,
+            weekMissing = missingFor(planned, pan, shop.filter { !it.checked }.map { it.name }).size,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipesUiState())
 
@@ -253,14 +264,25 @@ class RecipesViewModel @Inject constructor(
         }
     }
 
-    fun addSamples() {
+    // ---------------------------------------------------------------- каталог
+
+    fun openCatalog() = ui.update { it.copy(catalogOpen = true, catalogAdded = RecipeCatalog.alreadyAdded(state.value.recipes)) }
+    fun closeCatalog() = ui.update { it.copy(catalogOpen = false) }
+
+    /** Добавить рецепты каталога в книгу семьи (уже добавленные пропускаем). */
+    fun addFromCatalog(ids: Collection<String>) {
         val fid = familyId ?: return
         val uid = me.value?.uid.orEmpty()
+        val already = RecipeCatalog.alreadyAdded(state.value.recipes)
+        val toAdd = ids.distinct().filter { it !in already }.mapNotNull { RecipeCatalog.byId(it) }
+        if (toAdd.isEmpty()) { ui.update { it.copy(message = "Эти рецепты уже есть в вашей книге") }; return }
+        ui.update { it.copy(catalogAdding = true) }
         viewModelScope.launch {
-            val existing = state.value.recipes.map { it.title.lowercase() }.toSet()
             var n = 0
-            SampleRecipes.all.filter { it.title.lowercase() !in existing }.forEach { recipes.add(fid, it.copy(createdByUid = uid)).onSuccess { n++ } }
-            ui.update { it.copy(message = if (n > 0) "Добавили $n ${KitchenViewModel.plural(n, "рецепт", "рецепта", "рецептов")} для примера" else "Примеры уже добавлены") }
+            val now = Dates.now()
+            toAdd.forEach { c -> recipes.add(fid, c.recipe.copy(createdByUid = uid, createdAt = now, updatedAt = now)).onSuccess { n++ } }
+            haptics.success()
+            ui.update { it.copy(catalogAdding = false, catalogAdded = it.catalogAdded + toAdd.map { c -> c.id }, message = "Добавили $n ${KitchenViewModel.plural(n, "рецепт", "рецепта", "рецептов")} из каталога") }
         }
     }
 
@@ -363,18 +385,49 @@ class RecipesViewModel @Inject constructor(
         setMenu(date, meal, weighted.random())
     }
 
+    fun openAutoMenu() = ui.update { it.copy(autoMenuOpen = true) }
+    fun closeAutoMenu() = ui.update { it.copy(autoMenuOpen = false) }
+
+    /** «Составить меню автоматически»: с сегодняшнего дня на N дней, обед/ужин — сразу на 2–3 дня, порции с запасом. */
+    fun autoPlan(options: AutoMenuOptions) {
+        val fid = familyId ?: return
+        val uid = me.value?.uid.orEmpty()
+        val all = state.value.recipes
+        if (all.isEmpty()) { ui.update { it.copy(autoMenuOpen = false, message = "Сначала добавьте рецепты — например, из каталога") }; return }
+        ui.update { it.copy(autoPlanning = true) }
+        viewModelScope.launch {
+            val fromIso = Dates.toIso(options.start)
+            val toIso = Dates.toIso(options.start.plusDays((options.days - 1).coerceAtLeast(0).toLong()))
+            val existing = runCatching { recipes.observeMenu(fid, fromIso, toIso).first() }.getOrDefault(emptyList())
+            val entries = AutoMenuPlanner.plan(all, options, existing, uid)
+            var n = 0
+            entries.forEach { e -> recipes.setMenu(fid, e).onSuccess { n++ } }
+            // Показать неделю, с которой начинается план
+            val ws = options.start.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            weekStart.value = ws
+            haptics.success()
+            val dishes = entries.filter { !it.isLeftover }.size
+            ui.update {
+                it.copy(
+                    autoPlanning = false, autoMenuOpen = false, weekStart = ws,
+                    message = if (n == 0) "Все ячейки уже заняты — включите «Заменить запланированное»" else "Меню на ${options.days} ${KitchenViewModel.plural(options.days, "день", "дня", "дней")}: $dishes ${KitchenViewModel.plural(dishes, "блюдо", "блюда", "блюд")} готовим, остальное — разогреваем",
+                )
+            }
+        }
+    }
+
     /** Все недостающие ингредиенты запланированных рецептов (с сегодняшнего дня) — в список покупок. */
     fun shoppingForWeek() {
         val fid = familyId ?: return
         val m = me.value ?: return
         val s = state.value
         val todayIso = Dates.toIso(LocalDate.now())
-        val planned = s.week.flatMap { d -> d.entries.values }.filter { it.date >= todayIso }.mapNotNull { e -> s.recipes.firstOrNull { it.id == e.recipeId } }
+        val planned = plannedPairs(s.week.flatMap { d -> d.entries.values }, s.recipes, todayIso)
         if (planned.isEmpty()) { ui.update { it.copy(message = "На этой неделе пока ничего не запланировано") }; return }
         viewModelScope.launch {
             val pantryNow = lastPantry
             val shopNow = shoppingNames.value
-            val missing = missingFor(planned.map { it to it.portions }, pantryNow, shopNow)
+            val missing = missingFor(planned, pantryNow, shopNow)
             var added = 0
             missing.forEach { ing ->
                 val unit = shoppingUnit(ing.unit)
@@ -397,6 +450,12 @@ class RecipesViewModel @Inject constructor(
 
     companion object {
         private const val TIMER_ID = 7_301
+
+        /** Что реально готовим начиная с [todayIso]: разогрев остатков пропускаем, порции берём из ячейки меню. */
+        fun plannedPairs(entries: List<MenuPlanEntry>, recipes: List<Recipe>, todayIso: String): List<Pair<Recipe, Int>> =
+            entries.filter { it.date >= todayIso && !it.isLeftover }.mapNotNull { e ->
+                recipes.firstOrNull { it.id == e.recipeId }?.let { r -> r to (if (e.portions > 0) e.portions else r.portions) }
+            }
 
         /** Единица для списка покупок: кухонные меры (ст. л., щепотка) в магазине не нужны. */
         fun shoppingUnit(unit: String): String = when (unit) {
@@ -450,9 +509,6 @@ class RecipesViewModel @Inject constructor(
             }
             return out.values.toList()
         }
-
-        fun missingForRecipes(recipes: List<Recipe>, pantry: List<PantryItem>, shop: List<ShoppingItem>): List<Ingredient> =
-            missingFor(recipes.map { it to it.portions }, pantry, shop.filter { !it.checked }.map { it.name })
 
         fun cards(list: List<Recipe>, query: String, filter: RecipeFilter, pantry: List<PantryItem>, soon: List<PantryItem>): List<RecipeCard> {
             val q = query.trim().lowercase()

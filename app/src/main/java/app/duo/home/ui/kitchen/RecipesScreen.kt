@@ -99,6 +99,7 @@ fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = false, onClick = viewModel::openCatalog, label = { Text("📚 Каталог") })
                 FilterChip(selected = s.filter == RecipeFilter.Favorites, onClick = { viewModel.setFilter(RecipeFilter.Favorites) }, label = { Text("⭐ Любимые") })
                 FilterChip(selected = s.filter == RecipeFilter.FromPantry, onClick = { viewModel.setFilter(RecipeFilter.FromPantry) }, label = { Text("🧊 Из холодильника") })
                 s.availableTags.forEach { tag ->
@@ -112,9 +113,9 @@ fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
                 EmptyState(
                     emoji = "👩‍🍳",
                     title = "Рецептов пока нет",
-                    hint = "Напишите свой, вставьте ссылку с любого кулинарного сайта (кнопка-скрепка) или добавьте несколько примеров, чтобы попробовать меню и режим «Приготовить».",
-                    actionText = "Добавить примеры",
-                    onAction = viewModel::addSamples,
+                    hint = "Выберите блюда из каталога (130+ проверенных домашних рецептов с фото), напишите свой или вставьте ссылку с кулинарного сайта (кнопка-скрепка).",
+                    actionText = "Открыть каталог",
+                    onAction = viewModel::openCatalog,
                 )
             }
         } else if (s.cards.isEmpty()) {
@@ -203,6 +204,17 @@ fun MenuWeek(s: RecipesUiState, viewModel: RecipesViewModel) {
                 }
                 TextButton(onClick = { viewModel.shiftWeek(1) }) { Text("След. ›") }
             }
+            DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp), onClick = viewModel::openAutoMenu, containerColor = DuoTheme.style.accent.copy(alpha = 0.10f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("✨", fontSize = 24.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Составить меню автоматически", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("С сегодняшнего дня на 2–3 дня вперёд, обед и ужин — сразу на несколько дней, порции с запасом", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -248,14 +260,23 @@ fun MenuWeek(s: RecipesUiState, viewModel: RecipesViewModel) {
                         if (entry == null) {
                             Text("—", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                         } else {
-                            Text(
-                                entry.title.ifBlank { recipe?.title ?: "Рецепт удалён" },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title.ifBlank { recipe?.title ?: "Рецепт удалён" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (entry.isLeftover) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                )
+                                val sub = when {
+                                    entry.isLeftover -> "♻️ " + entry.note.ifBlank { "разогреть" }
+                                    entry.portions > 0 -> "🍲 " + entry.note.ifBlank { "${entry.portions} ${KitchenViewModel.plural(entry.portions, "порция", "порции", "порций")}" }
+                                    entry.note.isNotBlank() -> entry.note
+                                    else -> ""
+                                }
+                                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             if (recipe != null) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(recipe.emoji, fontSize = 16.sp, modifier = Modifier.clickable { viewModel.open(recipe) })
