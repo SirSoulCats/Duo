@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.security.DuoBiometrics
 import app.duo.home.core.util.ImageCompressor
 import app.duo.home.data.model.DocumentCategories
 import app.duo.home.data.model.FamilyDocument
 import app.duo.home.data.model.Member
+import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.DocumentsRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.UserRepository
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,7 +51,16 @@ data class DocumentsUiState(
     val viewing: FamilyDocument? = null,
     val viewingPage: Int = 0,
     val message: String? = null,
-)
+    /** 🔒 Сейф: включён ли вход по биометрии (тумблер в шапке и в «Ещё → Безопасность»). */
+    val lockEnabled: Boolean = false,
+    /** Можно ли вообще защищать (на устройстве есть биометрия или блокировка экрана). */
+    val lockAvailable: Boolean = false,
+    /** Раздел разблокирован в этот визит (сбрасывается при выходе из раздела). */
+    val unlocked: Boolean = false,
+) {
+    /** Показывать содержимое: сейф выключен, защищать нечем или уже подтвердили личность. */
+    val accessGranted: Boolean get() = !lockEnabled || !lockAvailable || unlocked
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -58,9 +70,14 @@ class DocumentsViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val documents: DocumentsRepository,
     private val haptics: DuoHaptics,
+    private val localState: LocalStatePreferences,
 ) : ViewModel() {
 
-    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val lockAvailable = DuoBiometrics.available(context)
+    /** Тумблер по умолчанию включён, если на телефоне настроена биометрия / блокировка. */
+    private val lockEnabled: Flow<Boolean> = localState.documentsLock.map { it ?: lockAvailable }
+
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private fun <T> perFamily(empty: T, block: (String) -> Flow<T>) =
         me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
 
@@ -68,9 +85,11 @@ class DocumentsViewModel @Inject constructor(
     private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
     private val ui = MutableStateFlow(DocumentsUiState())
 
-    val state: StateFlow<DocumentsUiState> = combine(me, members, docs, ui) { m, list, all, u ->
+    val state: StateFlow<DocumentsUiState> = combine(me, members, docs, ui, lockEnabled) { m, list, all, u, lock ->
         val filtered = filter(all, u.query, u.category)
         u.copy(
+            lockEnabled = lock,
+            lockAvailable = lockAvailable,
             loading = m == null,
             me = m,
             partner = list.firstOrNull { it.uid != m?.uid },
@@ -82,6 +101,21 @@ class DocumentsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentsUiState())
 
     fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    // ---- 🔒 сейф ----
+
+    /** Личность подтверждена (BiometricPrompt) — показываем документы до выхода из раздела. */
+    fun unlock() { haptics.tap(); ui.update { it.copy(unlocked = true) } }
+
+    /** Вышли из раздела — в следующий раз снова спросим отпечаток. */
+    fun lock() = ui.update { it.copy(unlocked = false, viewing = null, editing = null) }
+
+    fun setLockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            localState.setDocumentsLock(enabled)
+            ui.update { it.copy(unlocked = if (enabled) it.unlocked else true, message = if (enabled) "Документы открываются по отпечатку / Face Unlock" else "Биометрия для Документов выключена") }
+        }
+    }
     fun setQuery(q: String) = ui.update { it.copy(query = q.take(60)) }
     fun setCategory(c: String?) = ui.update { it.copy(category = if (it.category == c) null else c) }
 

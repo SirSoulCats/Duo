@@ -2,7 +2,7 @@ package app.duo.home
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -10,7 +10,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.core.input.VolumeKeys
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.ui.BrandSplash
 import app.duo.home.ui.CrashReportDialog
@@ -18,7 +20,11 @@ import app.duo.home.ui.navigation.DuoRoot
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+/**
+ * Единственная Activity приложения. Наследует [FragmentActivity] (а не ComponentActivity) ради
+ * `BiometricPrompt` — биометрического сейфа раздела «Документы».
+ */
+class MainActivity : FragmentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
@@ -56,6 +62,20 @@ class MainActivity : ComponentActivity() {
             viewModel.applyPendingIcon()
             viewModel.refreshWidget()
         }
+    }
+
+    /**
+     * Физические кнопки громкости: пока открыт «Режим готовки (без рук)», он перехватывает их через
+     * [VolumeKeys] и листает шаги (вниз — следующий, вверх — предыдущий). В остальное время — системная громкость.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (VolumeKeys.onKeyDown(keyCode, event?.repeatCount ?: 0)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (VolumeKeys.consumes(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -11,6 +11,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.layout.ContentScale
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -57,7 +60,7 @@ enum class WidgetTab(val id: String, val emoji: String, val title: String, val d
     PARTNER("partner", "💞", "Партнёр", "today"),
     TASKS("tasks", "✅", "Задачи", "tasks"),
     SHOPPING("shopping", "🛒", "Покупки", "kitchen"),
-    HOME("home", "🏠", "Дом", "today"),
+    HOME("home", "🏠", "Сводка", "today"),
     ;
 
     companion object {
@@ -256,6 +259,29 @@ private fun HomeTab(s: WidgetSnapshot, skin: Skin, compact: Boolean) {
     val fmt = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
     Headline(LocalDate.now().format(fmt).replaceFirstChar { it.uppercase() }, skin)
     if (compact) return
+    // ✏️ Живая записка: рисунок партнёра прямо на рабочем столе (свой — тоже, с пометкой).
+    val doodle = s.doodle
+    val bmp = s.doodleBitmap
+    if (doodle != null && bmp != null) {
+        val fromPartner = doodle.authorUid != s.me?.uid
+        Spacer(GlanceModifier.height(4.dp))
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                provider = ImageProvider(bmp),
+                contentDescription = if (fromPartner) "Рисунок от ${s.partnerName}" else "Ваш рисунок",
+                contentScale = ContentScale.Fit,
+                modifier = GlanceModifier.width(96.dp).height(60.dp).cornerRadius(if (skin.mono) 6.dp else 10.dp).clickable(openApp("today")),
+            )
+            Column(GlanceModifier.padding(start = 8.dp).defaultWeight()) {
+                Line(if (fromPartner) "✏️ ${s.partnerName} нарисовал(а):" else "✏️ Ваш рисунок у ${s.partnerName}", skin, muted = !fromPartner)
+                if (doodle.caption.isNotBlank()) Line("«${doodle.caption}»", skin)
+                Box(GlanceModifier.padding(top = 4.dp).clickable(openApp("today"))) {
+                    Text(if (fromPartner) "Ответить рисунком" else "Нарисовать ещё", style = TextStyle(color = ColorProvider(skin.accent), fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+        }
+        Spacer(GlanceModifier.height(4.dp))
+    }
     Dates.daysTogether(s.family?.relationshipStartDate)?.let { Line("💞 Вместе $it ${Dates.pluralDays(it)}", skin) }
     s.events.take(2).forEach { e ->
         Line("${e.emoji} ${e.title} — ${if (e.daysLeft == 0L) "сегодня!" else "через ${e.daysLeft} ${Dates.pluralDays(e.daysLeft)}"}", skin, signal = e.daysLeft == 0L)

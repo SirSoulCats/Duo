@@ -1,6 +1,9 @@
 package app.duo.home.sync
 
 import app.duo.home.core.util.Dates
+import app.duo.home.data.model.CoupleDoodle
+import app.duo.home.data.model.DocumentCategories
+import app.duo.home.data.model.FamilyDocument
 import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.MaintenanceItem
 import app.duo.home.data.model.Member
@@ -78,6 +81,20 @@ class NotificationSync @Inject constructor(
                 )
             }
         }
+    }
+
+    /** ✏️ Новый рисунок/записка от партнёра (не старше [STATUS_TTL_MS]) — один раз на рисунок. */
+    suspend fun handleDoodle(me: Member, doodle: CoupleDoodle?, members: List<Member>) {
+        val d = doodle ?: return
+        if (d.authorUid.isBlank() || d.authorUid == me.uid || Dates.now() - d.createdAt > STATUS_TTL_MS) return
+        val name = members.displayNameOf(d.authorUid) ?: "Партнёр"
+        showOnce(
+            key = doodleKey(d.authorUid, d.createdAt),
+            channelId = DuoNotificationChannels.POKE_LOVE,
+            title = doodleTitle(name),
+            text = d.caption.ifBlank { "Откройте Duo — на Главной вас ждёт рисунок от руки ❤️" },
+            deepLink = "today",
+        )
     }
 
     /** «Тык» адресован мне, не старше [POKE_TTL_MS]. */
@@ -200,6 +217,23 @@ class NotificationSync @Inject constructor(
         }
     }
 
+    /**
+     * Гарантии и чеки: за [WARRANTY_REMIND_DAYS] дней до конца гарантии и в последний день — одно напоминание на
+     * (документ, дата окончания, стадия). Тоже не ночью.
+     */
+    suspend fun handleWarrantyReminders(documents: List<FamilyDocument>, today: LocalDate = LocalDate.now(), now: LocalTime = LocalTime.now()) {
+        if (now < QUIET_UNTIL || now >= QUIET_FROM) return
+        warrantyReminders(documents, today).forEach { (doc, days) ->
+            showOnce(
+                key = "warranty:${doc.id}:${doc.expiryDate}:${if (days == 0L) "last" else "before"}",
+                channelId = DuoNotificationChannels.HOUSE,
+                title = if (days == 0L) "🧾 Сегодня кончается гарантия: ${doc.title}" else "🧾 Гарантия на «${doc.title}» — ещё ${Dates.pluralDays(days)}",
+                text = listOfNotNull(doc.expiresOn?.format(dueFormatter)?.let { "до $it" }, doc.notes.takeIf { it.isNotBlank() }?.take(80)).joinToString(" · ").ifBlank { "Проверьте, всё ли работает, пока можно обратиться по гарантии" },
+                deepLink = "house",
+            )
+        }
+    }
+
     private fun List<Member>.displayNameOf(uid: String): String? =
         if (uid.isBlank()) null else firstOrNull { it.uid == uid }?.let { it.customNicknameByPartner.ifBlank { it.displayName } }?.takeIf { it.isNotBlank() }
 
@@ -212,6 +246,8 @@ class NotificationSync @Inject constructor(
 
         // Ключи и тексты общие для получателя (Firestore) и отправителя (FCM push), чтобы совпадали 1:1.
         fun pokeKey(pokeId: String) = "poke:$pokeId"
+        fun doodleKey(authorUid: String, createdAt: Long) = "doodle:$authorUid:$createdAt"
+        fun doodleTitle(name: String) = "✏️ $name оставил(а) вам рисунок"
         fun nudgeKey(taskId: String, nudgedAt: Long) = "nudge:$taskId:$nudgedAt"
         fun etaKey(uid: String, updatedAt: Long) = "eta:$uid:$updatedAt"
         fun etaTitle(name: String) = "$name едет домой 🚗"
@@ -226,6 +262,15 @@ class NotificationSync @Inject constructor(
                 else -> "Будет через $left мин"
             }
         }
+        const val WARRANTY_REMIND_DAYS = 14L
+
+        /** Документы «Гарантии и чеки», до конца гарантии которых ровно [WARRANTY_REMIND_DAYS] дней или меньше (но ≥ 0): пара (документ, дней осталось). */
+        fun warrantyReminders(documents: List<FamilyDocument>, today: LocalDate): List<Pair<FamilyDocument, Long>> =
+            documents.filter { it.category == DocumentCategories.WARRANTY }
+                .mapNotNull { d -> d.expiresOn?.let { d to java.time.temporal.ChronoUnit.DAYS.between(today, it) } }
+                .filter { (_, days) -> days in 0..WARRANTY_REMIND_DAYS }
+                .sortedBy { it.second }
+
         val QUIET_UNTIL: LocalTime = LocalTime.of(9, 0)
         val QUIET_FROM: LocalTime = LocalTime.of(22, 0)
         private val dueFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))

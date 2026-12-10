@@ -18,7 +18,7 @@ class CareSettingsViewModel @Inject constructor(
     private val prefs: NotificationPreferences,
     partnerPush: PartnerPush,
 ) : ViewModel() {
-    val settings: StateFlow<NotificationSettings?> = prefs.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val settings: StateFlow<NotificationSettings?> = prefs.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
 
     /** Есть ли в сборке ключ для прямых push-уведомлений партнёру. */
     val pushConfigured: Boolean = partnerPush.isConfigured

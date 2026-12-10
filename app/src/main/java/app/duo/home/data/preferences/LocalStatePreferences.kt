@@ -36,6 +36,7 @@ class LocalStatePreferences @Inject constructor(
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
+        val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -98,6 +99,15 @@ class LocalStatePreferences @Inject constructor(
                 .take(SEEN_LIMIT - 1)
             prefs[Keys.SEEN_NOTIFICATIONS] = (kept + "$now|$key").toSet()
         }
+    }
+
+    /**
+     * «🔒 Вход в Документы по отпечатку / Face Unlock». `null` — пользователь не трогал тумблер:
+     * тогда сейф включён, если на устройстве настроена биометрия или блокировка экрана.
+     */
+    val documentsLock: Flow<Boolean?> = context.deviceDataStore.data.map { it[Keys.DOCUMENTS_LOCK] }
+    suspend fun setDocumentsLock(enabled: Boolean) {
+        context.deviceDataStore.edit { it[Keys.DOCUMENTS_LOCK] = enabled }
     }
 
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }

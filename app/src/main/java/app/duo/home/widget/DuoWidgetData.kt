@@ -2,6 +2,7 @@ package app.duo.home.widget
 
 import android.content.Context
 import app.duo.home.core.util.Dates
+import app.duo.home.data.model.CoupleDoodle
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PartnerStatus
@@ -35,6 +36,9 @@ data class WidgetSnapshot(
     val events: List<UpcomingEvent> = emptyList(),
     val nothingSkin: Boolean = false,
     val dark: Boolean = false,
+    /** ✏️ Живая записка пары и её уже декодированный битмап (400×250, декодируется в фоне при загрузке снимка). */
+    val doodle: CoupleDoodle? = null,
+    val doodleBitmap: android.graphics.Bitmap? = null,
 ) {
     val partnerName: String get() = partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } }?.ifBlank { "Партнёр" } ?: "Партнёр"
     val todayTasks: List<Task> get() {
@@ -75,6 +79,8 @@ object DuoWidgetData {
         val tasks = read(emptyList()) { ep.dashboardRepository().observeOpenTasks(fid).first() }
         val shopping = read(emptyList()) { ep.shoppingRepository().observeItems(fid).first() }
         val dates = read(emptyList()) { ep.dashboardRepository().observeImportantDates(fid).first() }
+        val doodle = read(null) { ep.dashboardRepository().observeDoodle(fid).first() }
+        val doodleBitmap = doodle?.let { d -> runCatching { val b = android.util.Base64.decode(d.imageBase64Webp, android.util.Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) }.getOrNull() }
         return WidgetSnapshot(
             signedIn = true,
             me = me,
@@ -87,6 +93,8 @@ object DuoWidgetData {
             events = DashboardViewModel.upcomingEvents(LocalDate.now(), me, partner, family, dates),
             nothingSkin = nothing,
             dark = dark,
+            doodle = doodle,
+            doodleBitmap = doodleBitmap,
         )
     }
 }

@@ -1,5 +1,6 @@
 package app.duo.home.ui.house
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,8 +71,8 @@ fun WikiArticleSheet(article: WikiArticle, me: Member?, partner: Member?, onDism
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(article.title, style = MaterialTheme.typography.titleLarge)
-                    Text("${WikiCategories.emoji(article.category)} ${article.category.ifBlank { WikiCategories.OTHER }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text((if (article.secret) "🔒 " else "") + article.title, style = MaterialTheme.typography.titleLarge)
+                    Text("${WikiCategories.emoji(article.category)} ${article.category.ifBlank { WikiCategories.OTHER }}" + if (article.secret) " · зашифровано" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { clipboard.setText(AnnotatedString(article.content)) }, enabled = article.content.isNotBlank()) { Icon(Icons.Filled.ContentCopy, contentDescription = "Скопировать") }
                 IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
@@ -106,6 +107,7 @@ fun WikiEditorSheet(initial: WikiArticle, onDismiss: () -> Unit, onSave: (WikiAr
     var title by rememberSaveable(initial.id) { mutableStateOf(initial.title) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category.ifBlank { WikiCategories.OTHER }) }
     var content by rememberSaveable(initial.id) { mutableStateOf(initial.content) }
+    var secret by rememberSaveable(initial.id) { mutableStateOf(initial.secret) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -131,10 +133,18 @@ fun WikiEditorSheet(initial: WikiArticle, onDismiss: () -> Unit, onSave: (WikiAr
                 minLines = 5, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
             )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { secret = !secret }) {
+                Column(Modifier.weight(1f)) {
+                    Text("🔒 Секретная статья", style = MaterialTheme.typography.bodyLarge)
+                    Text("Пароли, PIN-коды, коды домофона: текст хранится в облаке зашифрованным (AES-256-GCM), прочитать его можно только с ваших двух телефонов.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = secret, onCheckedChange = { secret = it })
+            }
             Spacer(Modifier.height(14.dp))
             DuoPrimaryButton(
                 text = "Сохранить", enabled = title.isNotBlank(),
-                onClick = { onSave(initial.copy(title = title, category = category, content = content)) },
+                onClick = { onSave(initial.copy(title = title, category = category, content = content, secret = secret)) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))

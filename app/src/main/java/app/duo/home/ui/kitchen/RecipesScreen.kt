@@ -1,7 +1,6 @@
 package app.duo.home.ui.kitchen
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -44,12 +44,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,9 +60,11 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
+import app.duo.home.core.input.VolumeKeyHandler
+import app.duo.home.core.security.KeepScreenOn
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.rememberAvatarBitmap
+import app.duo.home.core.designsystem.DuoBase64Image
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.MealType
 import app.duo.home.data.model.Recipe
@@ -239,14 +241,19 @@ private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> U
 /** Фото рецепта (локальное base64 → ссылка → эмодзи). */
 @Composable
 fun RecipeThumb(r: Recipe, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp = 14.dp) {
-    val bitmap = rememberAvatarBitmap(r.photoBase64Webp.ifBlank { null })
     val shape = RoundedCornerShape(corner)
     Box(
         modifier = Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            bitmap != null -> Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // Своё фото (base64 WebP) — через общий асинхронный кэш, без декодирования в композиции.
+            r.photoBase64Webp.isNotBlank() -> DuoBase64Image(
+                base64 = r.photoBase64Webp,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                placeholder = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(r.emoji, fontSize = (size.value * 0.5f).sp) } },
+            )
             r.photoUrl.isNotBlank() -> AsyncImage(model = r.photoUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else -> Text(r.emoji, fontSize = (size.value * 0.5f).sp)
         }
@@ -371,27 +378,33 @@ fun MenuWeek(s: RecipesUiState, viewModel: RecipesViewModel) {
 
 private fun monthName(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("MMM", Locale("ru"))).trimEnd('.')
 
-// ---------------------------------------------------------------- Готовим (полноэкранно)
+// ---------------------------------------------------------------- Готовим без рук (полноэкранно)
 
+/**
+ * 👨‍🍳 «Режим готовки (Без рук)»: крупный контрастный шаг, прогресс «Шаг 2 из 6», сворачиваемый чек-лист
+ * ингредиентов, таймеры в один тап из текста шага. Экран не гаснет ([KeepScreenOn]), а кнопки громкости
+ * листают шаги ([VolumeKeyHandler]): «−» — следующий, «+» — предыдущий, с лёгкой вибрацией.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CookScreen(s: RecipesUiState, viewModel: RecipesViewModel, contentPadding: PaddingValues) {
     val recipe = s.cooking ?: return
     BackHandler { if (s.cookFinished) viewModel.cancelCooking() else viewModel.markCookFinished() }
-    val view = LocalView.current
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn()
+    VolumeKeyHandler { up -> if (!s.cookFinished) viewModel.cookStepBy(if (up) -1 else +1) }
     val steps = recipe.steps.ifEmpty { listOf("У рецепта нет шагов — готовьте по вдохновению 🙂") }
-    val step = steps[s.cookStep.coerceIn(0, steps.lastIndex)]
+    val stepIndex = s.cookStep.coerceIn(0, steps.lastIndex)
+    val step = steps[stepIndex]
     var removeUsed by remember { mutableStateOf(true) }
+    var ingredientsOpen by rememberSaveable(recipe.id) { mutableStateOf(stepIndex == 0) }
+    val checked = rememberSaveable(recipe.id, saver = androidx.compose.runtime.saveable.listSaver<MutableSet<Int>, Int>(save = { it.toList() }, restore = { it.toMutableSet() })) { mutableSetOf() }
+    var checkedVersion by remember { mutableStateOf(0) }
 
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Column(Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding().padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    DuoLabel("Готовим", color = DuoTheme.style.accent)
+                    DuoLabel("👨‍🍳 Режим готовки · без рук", color = DuoTheme.style.accent)
                     Text(recipe.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = viewModel::cancelCooking) { Icon(Icons.Filled.Close, contentDescription = "Выйти") }
@@ -417,23 +430,63 @@ fun CookScreen(s: RecipesUiState, viewModel: RecipesViewModel, contentPadding: P
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 steps.indices.forEach { i ->
                     Box(
-                        Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(if (i <= s.cookStep) DuoTheme.style.accent else MaterialTheme.colorScheme.surfaceVariant)
+                        Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))
+                            .background(if (i <= stepIndex) DuoTheme.style.accent else MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { viewModel.cookStepTo(i) },
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Text("Шаг ${s.cookStep + 1} из ${steps.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.weight(1f).fillMaxWidth()) {
-                Text(step, style = MaterialTheme.typography.headlineSmall, lineHeight = 34.sp)
-                Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Шаг ${stepIndex + 1} из ${steps.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DuoTheme.style.accent, modifier = Modifier.weight(1f))
+                Text("🔉 − след. · + пред.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            // Сворачиваемый чек-лист ингредиентов
+            if (recipe.ingredients.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { ingredientsOpen = !ingredientsOpen }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val done = checkedVersion.let { checked.size }
+                        Text("🧺 Ингредиенты · $done/${recipe.ingredients.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (ingredientsOpen) "Свернуть ▲" else "Показать ▼", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.animation.AnimatedVisibility(visible = ingredientsOpen) {
+                        Column(Modifier.padding(top = 6.dp)) {
+                            recipe.ingredients.forEachIndexed { i, ing ->
+                                val isChecked = checkedVersion.let { i in checked }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { if (!checked.add(i)) checked.remove(i); checkedVersion++ }.padding(vertical = 6.dp),
+                                ) {
+                                    Text(if (isChecked) "☑" else "☐", style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(34.dp))
+                                    Text(
+                                        ing.label,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = if (isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        textDecoration = if (isChecked) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                // Крупный контрастный текст текущего шага — читается с расстояния вытянутой руки.
+                Text(step, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, lineHeight = 40.sp, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(18.dp))
                 val timers = RecipesViewModel.timersIn(step)
                 if (timers.isNotEmpty() && s.timer == null) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         timers.forEach { sec ->
-                            FilterChip(selected = false, onClick = { viewModel.startTimer(sec, RecipesViewModel.timerLabel(sec)) }, label = { Text("⏱ ${RecipesViewModel.timerLabel(sec)}") })
+                            androidx.compose.material3.Button(
+                                onClick = { viewModel.startTimer(sec, RecipesViewModel.timerLabel(sec)) },
+                                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 16.dp),
+                                shape = RoundedCornerShape(DuoTheme.style.cardCorner),
+                            ) { Text("⏱ ${RecipesViewModel.timerLabel(sec)}", style = MaterialTheme.typography.titleMedium) }
                         }
                     }
                 }
@@ -449,19 +502,14 @@ fun CookScreen(s: RecipesUiState, viewModel: RecipesViewModel, contentPadding: P
                         }
                     }
                 }
-                if (s.cookStep == 0 && recipe.ingredients.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    DuoLabel("Понадобится")
-                    Text(recipe.ingredients.joinToString(" · ") { it.label }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-                if (s.cookStep > 0) {
-                    androidx.compose.material3.OutlinedButton(onClick = { viewModel.cookStepTo(s.cookStep - 1) }, modifier = Modifier.weight(1f)) { Text("Назад") }
+                if (stepIndex > 0) {
+                    androidx.compose.material3.OutlinedButton(onClick = { viewModel.cookStepBy(-1) }, contentPadding = PaddingValues(vertical = 16.dp), modifier = Modifier.weight(1f)) { Text("‹ Назад", style = MaterialTheme.typography.titleMedium) }
                 }
                 DuoPrimaryButton(
-                    text = if (s.cookStep >= steps.lastIndex) "Готово!" else "Следующий шаг",
-                    onClick = { if (s.cookStep >= steps.lastIndex) viewModel.markCookFinished() else viewModel.cookStepTo(s.cookStep + 1) },
+                    text = if (stepIndex >= steps.lastIndex) "Готово!" else "Следующий шаг ›",
+                    onClick = { viewModel.cookStepBy(+1) },
                     modifier = Modifier.weight(2f),
                 )
             }

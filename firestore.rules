@@ -6,6 +6,8 @@ service cloud.firestore {
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
     function familyData(familyId) { return get(/databases/$(database)/documents/families/$(familyId)).data; }
     function isFamilyMember(familyId) { return signedIn() && request.auth.uid in familyData(familyId).memberUids; }
+    // Дом «ждёт партнёра»: пока в нём один человек, его карточку можно найти по коду / QR.
+    function familyIsOpen(familyId) { return signedIn() && familyData(familyId).memberCount == 1; }
 
     // Профили: читать может любой вошедший (нужно для карточки «Найдено пространство от {Имя}»),
     // писать — только владелец.
@@ -16,8 +18,10 @@ service cloud.firestore {
     }
 
     match /families/{familyId} {
-      // Список открытых семей (memberCount == 1) виден всем вошедшим — база приватная, аккаунтов два.
-      allow read: if signedIn();
+      // Карточку семьи видят только её участники. Исключение — дом, который ещё ждёт партнёра
+      // (memberCount == 1): он виден вошедшим, чтобы присоединиться по коду или QR.
+      // Запросы снаружи обязаны фильтровать `memberCount == 1` (так делает приложение).
+      allow read: if isFamilyMember(familyId) || (signedIn() && resource.data.memberCount == 1);
       // Создать может только тот, кто записывает себя единственным участником.
       allow create: if signedIn()
         && request.resource.data.createdByUid == request.auth.uid
@@ -32,17 +36,19 @@ service cloud.firestore {
             && request.resource.data.inviteCode == resource.data.inviteCode);
       allow delete: if false;
 
-      // Профили участников внутри семьи: читать/писать могут оба партнёра
-      // (партнёр пишет customNicknameByPartner). Создать свой документ может присоединяющийся.
+      // Профили участников внутри семьи: читать/писать могут оба партнёра (партнёр пишет customNicknameByPartner).
+      // Пока дом открыт, профиль основателя виден вошедшим — для карточки приглашения; создать свой документ
+      // может присоединяющийся (вторым, в той же транзакции, что и memberCount 1 → 2).
       match /members/{memberId} {
-        allow read: if signedIn();
-        allow create: if isOwner(memberId);
+        allow read: if isFamilyMember(familyId) || familyIsOpen(familyId);
+        allow create: if isOwner(memberId) && (isFamilyMember(familyId) || familyIsOpen(familyId));
         allow update: if isFamilyMember(familyId);
         allow delete: if false;
       }
 
-      // Все остальные подколлекции дома — только для двоих участников.
-      match /{collection}/{docId} {
+      // ВСЁ остальное внутри семьи (статусы, задачи, покупки, рецепты, финансы, вики, документы, рисунки…),
+      // на любой глубине — только для двоих участников. Посторонний аккаунт не прочитает чужой дом.
+      match /{document=**} {
         allow read, write: if isFamilyMember(familyId);
       }
     }

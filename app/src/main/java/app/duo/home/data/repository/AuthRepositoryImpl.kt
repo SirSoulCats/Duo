@@ -1,6 +1,7 @@
 package app.duo.home.data.repository
 
 import app.duo.home.core.security.CredentialVault
+import app.duo.home.core.security.FamilyCrypto
 import app.duo.home.domain.repository.AuthRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -20,6 +21,7 @@ import javax.inject.Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val auth: FirebaseAuth,
     private val vault: CredentialVault,
+    private val familyCrypto: FamilyCrypto,
 ) : AuthRepository {
 
     override val currentUid: String? get() = auth.currentUser?.uid
@@ -46,9 +48,10 @@ class AuthRepositoryImpl @Inject constructor(
         Unit
     }.mapError()
 
-    /** Ручной выход: сохранённую пару не трогаем, но автоматически входить обратно не будем. */
+    /** Ручной выход: сохранённую пару не трогаем, но автоматически входить обратно не будем; ключи шифрования семьи забываем. */
     override fun signOut() {
         vault.markManualSignOut()
+        familyCrypto.reset()
         auth.signOut()
     }
 

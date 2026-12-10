@@ -12,14 +12,18 @@
 ```
 app.duo.home
 ├── DuoApp.kt                 — @HiltAndroidApp, WorkManager Configuration.Provider, каналы, первый запуск
-├── MainActivity.kt           — Splash, edge-to-edge, deep link duo://join, синхронизация иконки
+├── MainActivity.kt           — FragmentActivity (BiometricPrompt): Splash, edge-to-edge, deep link duo://join, синхронизация иконки, кнопки громкости → VolumeKeys
 ├── MainViewModel.kt          — «ворота» (AUTH → PROFILE_SETUP → PAIRING → HOME), диалог нового устройства, праздник
 ├── core/
 │   ├── theme/                — AppearanceSettings, CozyPalette, SchemeGenerator (seed → M3 ColorScheme), DuoTheme
-│   ├── designsystem/         — DuoScreenContainer, CozyBackground, DotMatrixText, DuoCard, состояния, аватарки, ColorPicker
+│   ├── designsystem/         — DuoScreenContainer, CozyBackground, DotMatrixText, DuoCard, состояния, аватарки, ColorPicker,
+│   │                           DuoBase64Image + Base64BitmapCache (LruCache 32 МБ, декодирование только на Dispatchers.IO — 0.8.2)
+│   ├── input/VolumeKeys      — перехват клавиш громкости для «Режима готовки без рук» (0.8.2)
 │   ├── icon/AppIconManager   — activity-alias переключение 4 иконок
 │   ├── haptics/DuoHaptics    — tap / success / nothingPulse / heartbeat
-│   ├── security/             — CredentialVault: «запомнить логин и пароль» (AES-GCM, ключ в Android Keystore)
+│   ├── security/             — CredentialVault: «запомнить логин и пароль» (AES-GCM, ключ в Android Keystore);
+│   │                           FamilyCrypto: сквозное шифрование полей семьи (AES-256-GCM, PBKDF2 от familyId + соль семьи, формат ENCv1) — документы и секретные статьи вики;
+│   │                           DuoBiometrics (BiometricPrompt), SecureWindow (FLAG_SECURE), KeepScreenOn (0.8.2)
 │   └── util/                 — ImageCompressor (WebP), InviteCodes, QrCodeGenerator, Dates, SmartClipboard, DevResetGuard, CrashReporter
 ├── data/
 │   ├── model/                — все модели Firestore (см. §3)
@@ -97,6 +101,7 @@ families/{familyId}
   memberUids[], memberCount
   members/{userId}      — зеркало профиля + customNicknameByPartner (пишет партнёр)
   statuses/{userId}     — statusText, emoji, etaMinutes, etaArriveAt, batteryLevel, charging, batteryUpdatedAt, lowBatteryAt, sourceDeviceName, updatedAt
+  statuses/coupleDoodle — ✏️ «живая записка» (0.8.2): imageBase64Webp (WebP 400×250), caption, authorUid, createdAt, nothingStyle
   tasks/{taskId}        — title, notes, assigneeUid ("" = вместе), dueDate (локальная полночь, ms), dueTime "HH:mm", repeatRule none|daily|weekly|monthly,
                           rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, calendarEventId + calendarOwnerUid (событие в календаре телефона владельца), createdByUid, createdAt, updatedAt
   taskTemplates/{id}    — title, notes, defaultAssigneeUid?, repeatRule, rotate, priority, tags[], subtasks[], createdByUid, createdAt, useCount
@@ -117,7 +122,8 @@ families/{familyId}
   wiki/{articleId}      — title, category (О нас/Размеры/Дом/Документы/Питомцы/Здоровье/Разное), content, updatedAt, updatedByUid, createdAt
   maintenance/{itemId}  — title, intervalDays, lastDoneAt, nextDueAt, note, createdByUid
   importantDates/{id}   — title, date (ISO), kind birthday|anniversary|countdown|other, remindDaysBefore, repeatYearly, note, createdByUid
-  documents/{docId}     — title, category (Личные/Квартира/Авто/Медицина/Гарантии и чеки), ownerUid ("" = общий), documentNumber, issueDate, expiryDate (ISO), notes, pagesBase64Webp[] (≤ 6 страниц WebP ≤ 1024 px q80), createdByUid, createdAt, updatedAt
+  documents/{docId}     — title, category (Личные/Квартира/Авто/Медицина/Гарантии и чеки), ownerUid ("" = общий), documentNumber*, issueDate, expiryDate (ISO), notes*, pagesBase64Webp[]* (≤ 6 страниц WebP ≤ 1024 px q80), createdByUid, createdAt, updatedAt
+                          * — в облаке лежит шифртекст `ENCv1:…` (FamilyCrypto); wiki/{id}.content тоже, если `secret == true`
   links/{linkId}        — url, category(рецепт/свидание/покупка/мем), title, previewImageUrl
 ```
 

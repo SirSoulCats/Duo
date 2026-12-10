@@ -42,6 +42,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,12 +95,16 @@ import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.LoadingState
-import app.duo.home.core.designsystem.rememberAvatarBitmap
+import app.duo.home.core.designsystem.DuoBase64Image
+import app.duo.home.core.designsystem.rememberBase64Bitmap
+import app.duo.home.core.security.DuoBiometrics
+import app.duo.home.core.security.SecureWindow
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.DocumentCategories
 import app.duo.home.data.model.FamilyDocument
 import app.duo.home.data.model.Member
+import app.duo.home.sync.NotificationSync
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.io.File
 import java.time.LocalDate
@@ -111,15 +118,56 @@ fun DocumentsSection(
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
     val today = remember { LocalDate.now() }
+
+    // 🔒 Сейф: пока мы внутри раздела — окно FLAG_SECURE (нет превью в «недавних», скриншотов и записи экрана);
+    // при выходе из раздела флаг снимается и замок защёлкивается снова.
+    SecureWindow()
+    DisposableEffect(Unit) { onDispose { viewModel.lock() } }
+    var prompting by remember { mutableStateOf(false) }
+    fun askBiometrics() {
+        if (prompting) return
+        prompting = true
+        DuoBiometrics.authenticate(context, title = "Документы Duo", subtitle = "Подтвердите, что это вы") { ok ->
+            prompting = false
+            if (ok) viewModel.unlock()
+        }
+    }
+    LaunchedEffect(s.loading, s.accessGranted) { if (!s.loading && !s.accessGranted) askBiometrics() }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                header { }
+                header {
+                    if (s.lockAvailable) {
+                        IconButton(onClick = {
+                            // Выключить защиту можно только подтвердив личность; включить — сразу.
+                            if (s.lockEnabled && !s.unlocked) askBiometrics()
+                            else if (s.lockEnabled) DuoBiometrics.authenticate(context, "Выключить защиту Документов?", "Подтвердите, что это вы") { ok -> if (ok) viewModel.setLockEnabled(false) }
+                            else viewModel.setLockEnabled(true)
+                        }) {
+                            Icon(
+                                if (s.lockEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                contentDescription = if (s.lockEnabled) "Вход по отпечатку включён" else "Вход по отпечатку выключен",
+                                tint = if (s.lockEnabled) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 if (s.loading) {
                     LoadingState()
+                    return@Column
+                }
+                if (!s.accessGranted) {
+                    EmptyState(
+                        emoji = "🔒",
+                        title = "Документы под замком",
+                        hint = "Паспорта, номера и сканы открываются по отпечатку, Face Unlock или коду блокировки телефона.",
+                        actionText = "Разблокировать",
+                        onAction = { askBiometrics() },
+                    )
                     return@Column
                 }
                 OutlinedTextField(
@@ -163,7 +211,7 @@ fun DocumentsSection(
                     }
                 }
             }
-            FloatingActionButton(
+            if (s.accessGranted && !s.loading) FloatingActionButton(
                 onClick = { viewModel.edit(null) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
@@ -173,8 +221,8 @@ fun DocumentsSection(
         }
     }
 
-    s.viewing?.let { d -> DocumentViewer(d, page = s.viewingPage, onPage = viewModel::viewPage, onDismiss = { viewModel.view(null) }, onEdit = { viewModel.edit(d) }, onCopied = { viewModel.copied("Номер") }) }
-    s.editing?.let { d -> DocumentEditorSheet(d, s, viewModel) }
+    if (s.accessGranted) s.viewing?.let { d -> DocumentViewer(d, page = s.viewingPage, onPage = viewModel::viewPage, onDismiss = { viewModel.view(null) }, onEdit = { viewModel.edit(d) }, onCopied = { viewModel.copied("Номер") }) }
+    if (s.accessGranted) s.editing?.let { d -> DocumentEditorSheet(d, s, viewModel) }
 }
 
 /** Карточка: превью первой страницы, название, владелец, номер (тап — копировать), срок. */
@@ -184,20 +232,39 @@ private fun DocumentCard(d: FamilyDocument, me: Member?, partner: Member?, today
     val expiry = DocumentsViewModel.expiryLabel(d, today)
     val expired = d.expiresOn?.isBefore(today) == true
     val soon = d.expiresOn?.let { !it.isAfter(today.plusDays(60)) } == true
+    val warrantySoon = d.expiresOn?.let { !it.isAfter(today.plusDays(NotificationSync.WARRANTY_REMIND_DAYS)) } == true
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val thumb = rememberAvatarBitmap(d.pagesBase64Webp.firstOrNull())
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                if (thumb != null) Image(bitmap = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Text(DocumentCategories.emoji(d.category), style = MaterialTheme.typography.headlineSmall)
+                // Превью первой страницы — из LruCache либо декодируется на IO; список при этом не фризит.
+                DuoBase64Image(
+                    base64 = d.pagesBase64Webp.firstOrNull(),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    placeholder = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(DocumentCategories.emoji(d.category), style = MaterialTheme.typography.headlineSmall) } },
+                )
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val owner = ownerLabel(d.ownerUid, me, partner)
-                val sub = listOfNotNull(owner, d.pagesBase64Webp.takeIf { it.isNotEmpty() }?.let { "${it.size} стр." }, expiry).joinToString(" · ")
+                val warranty = d.category == DocumentCategories.WARRANTY && d.expiresOn != null
+                val sub = listOfNotNull(owner, d.pagesBase64Webp.takeIf { it.isNotEmpty() }?.let { "${it.size} стр." }, expiry.takeIf { !warranty }).joinToString(" · ")
                 if (sub.isNotBlank()) {
-                    Text(sub, style = MaterialTheme.typography.bodySmall, color = if (expired || soon) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = if (!warranty && (expired || soon)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (warranty) {
+                    // Бейдж «Гарантия до …»: за 14 дней и меньше — подсветка, истёкшая — приглушённо.
+                    val tone = when { expired -> MaterialTheme.colorScheme.surfaceVariant; warrantySoon -> MaterialTheme.colorScheme.errorContainer; else -> MaterialTheme.colorScheme.secondaryContainer }
+                    val onTone = when { expired -> MaterialTheme.colorScheme.onSurfaceVariant; warrantySoon -> MaterialTheme.colorScheme.onErrorContainer; else -> MaterialTheme.colorScheme.onSecondaryContainer }
+                    Text(
+                        if (expired) "Гарантия истекла ${Dates.human(d.expiryDate)}" else "🛡 Гарантия до ${Dates.human(d.expiryDate)}" + (expiry?.takeIf { warrantySoon }?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = onTone,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).background(tone).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                 }
                 if (d.documentNumber.isNotBlank()) {
                     Row(
@@ -286,7 +353,7 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
 /** Картинка с pinch-zoom: двойной тап сбрасывает масштаб. */
 @Composable
 private fun ZoomableImage(base64: String, key: String, modifier: Modifier = Modifier) {
-    val bitmap = rememberAvatarBitmap(base64)
+    val bitmap = rememberBase64Bitmap(base64)
     var scale by remember(key) { mutableStateOf(1f) }
     var offsetX by remember(key) { mutableStateOf(0f) }
     var offsetY by remember(key) { mutableStateOf(0f) }
@@ -397,9 +464,8 @@ private fun DocumentEditorSheet(doc: FamilyDocument, s: DocumentsUiState, viewMo
             if (doc.pagesBase64Webp.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(doc.pagesBase64Webp, key = { i, p -> "$i:${p.hashCode()}" }, contentType = { _, _ -> "page" }) { i, p ->
-                        val bmp = rememberAvatarBitmap(p)
                         Box(Modifier.size(width = 84.dp, height = 112.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                            if (bmp != null) Image(bitmap = bmp, contentDescription = "Страница ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            DuoBase64Image(base64 = p, contentDescription = "Страница ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             IconButton(onClick = { viewModel.removePage(i) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
                                 Icon(Icons.Filled.Close, contentDescription = "Убрать страницу", tint = Color.White, modifier = Modifier.size(16.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)))
                             }

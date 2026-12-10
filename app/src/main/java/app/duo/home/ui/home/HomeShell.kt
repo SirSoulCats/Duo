@@ -59,6 +59,7 @@ import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
+import app.duo.home.ui.settings.SecuritySection
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.BuildInfo
 import app.duo.home.ui.finance.FinanceScreen
@@ -260,6 +261,8 @@ fun MoreScreen(
                     onClick = onOpenDev,
                 )
             }
+
+            SecuritySection()
 
             SectionTitle("Скоро в Duo")
             DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {

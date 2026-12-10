@@ -93,7 +93,7 @@ class KitchenViewModel @Inject constructor(
     private val notifier: DuoNotifier,
 ) : ViewModel() {
 
-    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private fun <T> perFamily(empty: T, block: (String) -> kotlinx.coroutines.flow.Flow<T>) =
         me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
 

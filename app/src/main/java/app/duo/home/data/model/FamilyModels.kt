@@ -72,6 +72,26 @@ data class Member(
 }
 
 /** `families/{familyId}/statuses/{userId}` — быстрый статус заботы. */
+/**
+ * «Живая записка»: рисунок от руки для экрана партнёра. Один на семью —
+ * `families/{familyId}/statuses/coupleDoodle` (новый перекрывает старый).
+ */
+data class CoupleDoodle(
+    /** WebP 400×250, ~5–10 КБ. */
+    val imageBase64Webp: String = "",
+    val caption: String = "",
+    val authorUid: String = "",
+    val createdAt: Long = 0L,
+    /** Рисунок сделан в стиле Nothing (чёрный фон, точечная кисть) — чтобы партнёр увидел его таким же. */
+    val nothingStyle: Boolean = false,
+) {
+    companion object {
+        const val DOC_ID = "coupleDoodle"
+        const val WIDTH = 400
+        const val HEIGHT = 250
+    }
+}
+
 data class PartnerStatus(
     @DocumentId val uid: String = "",
     val statusText: String = "",
