@@ -194,7 +194,8 @@ data class ShoppingItem(
 
 /** «2 кг», «1 шт», «0,5 л». */
 fun formatQuantity(quantity: Double, unit: String): String {
-    val q = if (quantity % 1.0 == 0.0) quantity.toLong().toString() else quantity.toString().replace('.', ',').trimEnd('0').trimEnd(',')
+    val rounded = Math.round(quantity * 100) / 100.0
+    val q = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString().replace('.', ',').trimEnd('0').trimEnd(',')
     return if (unit.isBlank()) q else "$q $unit"
 }
 
@@ -225,19 +226,58 @@ data class PantryItem(
     val expiresOn: java.time.LocalDate? get() = expiresAt?.let { Dates.epochMillisToLocalDate(it) }
 }
 
-/** `recipes/{recipeId}` */
-data class Ingredient(val name: String = "", val qty: Double = 0.0, val unit: String = "")
+/** Ингредиент рецепта. `qty = 0` — «по вкусу»/без количества. */
+data class Ingredient(
+    val name: String = "",
+    val qty: Double = 0.0,
+    val unit: String = "",
+    /** Необязательный: «по вкусу», «мелко нарезать». */
+    val note: String = "",
+) {
+    @get:Exclude
+    val label: String get() = buildString {
+        append(name)
+        if (qty > 0) append(" — ").append(formatQuantity(qty, unit)) else if (unit.isNotBlank()) append(" — ").append(unit)
+        if (note.isNotBlank()) append(" (").append(note).append(")")
+    }
+}
 
+/** `recipes/{recipeId}` */
 data class Recipe(
     @DocumentId val id: String = "",
     val title: String = "",
+    val description: String = "",
     val photoBase64Webp: String = "",
+    /** Ссылка на картинку из импорта (если фото не сохранено локально). */
+    val photoUrl: String = "",
     val ingredients: List<Ingredient> = emptyList(),
     val steps: List<String> = emptyList(),
     val sourceUrl: String = "",
     val portions: Int = 2,
+    /** Общее время, минут (0 — не указано). */
+    val totalMinutes: Int = 0,
+    val tags: List<String> = emptyList(),
+    val favorite: Boolean = false,
+    val createdByUid: String = "",
     val createdAt: Long = 0L,
-)
+    val updatedAt: Long = 0L,
+    val timesCooked: Int = 0,
+    val lastCookedAt: Long? = null,
+) {
+    @get:Exclude
+    val emoji: String get() = RecipeTags.emojiFor(tags, title)
+}
+
+/** Тип приёма пищи для плана меню. */
+enum class MealType(val id: String, val title: String, val emoji: String) {
+    BREAKFAST("breakfast", "Завтрак", "🍳"),
+    LUNCH("lunch", "Обед", "🍲"),
+    DINNER("dinner", "Ужин", "🍝");
+
+    companion object {
+        fun of(id: String): MealType = entries.firstOrNull { it.id == id } ?: DINNER
+    }
+}
 
 /** `menuPlan/{dateId}` — dateId в формате yyyy-MM-dd_mealType. */
 data class MenuPlanEntry(
@@ -246,7 +286,16 @@ data class MenuPlanEntry(
     val recipeId: String = "",
     /** breakfast / lunch / dinner */
     val mealType: String = "dinner",
-)
+    /** Свободный текст без рецепта: «Заказать суши», «У мамы». */
+    val title: String = "",
+    val note: String = "",
+    val setByUid: String = "",
+    val updatedAt: Long = 0L,
+) {
+    companion object {
+        fun idFor(dateIso: String, meal: MealType): String = "${dateIso}_${meal.id}"
+    }
+}
 
 /** `expenses/{expenseId}` */
 data class Expense(

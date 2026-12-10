@@ -152,7 +152,7 @@ class DashboardViewModel @Inject constructor(
             .filter { it.dueDate != null && Dates.epochMillisToLocalDate(it.dueDate) <= today }
             .sortedWith(compareBy<Task> { it.dueDate }.thenByDescending { it.priority })
         val overdue = todayTasks.count { Dates.epochMillisToLocalDate(it.dueDate!!) < today }
-        val dinner = menuToday.firstOrNull { it.mealType == "dinner" }?.let { entry -> recipeList.firstOrNull { it.id == entry.recipeId }?.title }
+        val dinner = menuToday.firstOrNull { it.mealType == "dinner" }?.let { entry -> entry.title.ifBlank { recipeList.firstOrNull { it.id == entry.recipeId }?.title } }
         val now = Dates.now()
 
         t.copy(
