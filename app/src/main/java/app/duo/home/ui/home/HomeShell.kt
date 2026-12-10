@@ -20,23 +20,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Cottage
-import androidx.compose.material.icons.filled.Kitchen
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Cottage
-import androidx.compose.material.icons.outlined.Kitchen
-import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -63,18 +61,19 @@ import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.BuildInfo
-import app.duo.home.ui.kitchen.KitchenScreen
 import app.duo.home.ui.finance.FinanceScreen
 import app.duo.home.ui.tasks.TasksScreen
 
-/** Вкладки нижней навигации. Разделы будущих фаз пока показывают заглушку «скоро». */
+/**
+ * Вкладки нижней навигации (0.8.1): Главная · Задачи · Дом · Финансы · Ещё.
+ * Кухни как отдельной вкладки больше нет — закупки, продукты, рецепты и меню живут внутри «Дома».
+ */
 enum class HomeTab(val title: String, val filled: ImageVector, val outlined: ImageVector, val background: BackgroundKind, val readyPhase: Int) {
-    TODAY("Сегодня", Icons.Filled.Home, Icons.Outlined.Home, BackgroundKind.HOME, 1),
-    TASKS("Задачи", Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle, BackgroundKind.TASKS, 2),
-    KITCHEN("Кухня", Icons.Filled.Kitchen, Icons.Outlined.Kitchen, BackgroundKind.KITCHEN, 3),
-    HOUSE("Дом", Icons.Filled.Cottage, Icons.Outlined.Cottage, BackgroundKind.HOME, 9),
-    FINANCE("Финансы", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, BackgroundKind.FINANCE, 5),
-    MORE("Ещё", Icons.Filled.Menu, Icons.Outlined.Menu, BackgroundKind.PLAIN, 1),
+    TODAY("Главная", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, BackgroundKind.HOME, 1),
+    TASKS("Задачи", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, BackgroundKind.TASKS, 2),
+    HOUSE("Дом", Icons.Rounded.Home, Icons.Outlined.Home, BackgroundKind.HOME, 9),
+    FINANCE("Финансы", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, BackgroundKind.FINANCE, 5),
+    MORE("Ещё", Icons.Rounded.MoreHoriz, Icons.Outlined.MoreHoriz, BackgroundKind.PLAIN, 1),
 }
 
 /** Главный экран после входа: нижняя навигация + содержимое вкладки. */
@@ -89,12 +88,14 @@ fun HomeShell(
     onPendingTabConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.TODAY) }
-    // Тап по уведомлению («тык» → Сегодня, «подпихнуть» → Задачи, платёж → Финансы).
+    // Раздел «Дома», который нужно открыть по диплинку (виджет «Покупки» → Закупки).
+    var houseSection by rememberSaveable { mutableStateOf<String?>(null) }
+    // Тап по уведомлению («тык» → Главная, «подпихнуть» → Задачи, платёж → Финансы, покупки → Дом/Закупки).
     LaunchedEffect(pendingTab) {
         val target = when (pendingTab) {
             "today" -> HomeTab.TODAY
             "tasks" -> HomeTab.TASKS
-            "kitchen" -> HomeTab.KITCHEN
+            "kitchen" -> { houseSection = "shopping"; HomeTab.HOUSE }
             "house" -> HomeTab.HOUSE
             "finance" -> HomeTab.FINANCE
             "more" -> HomeTab.MORE
@@ -151,10 +152,18 @@ fun HomeShell(
         ) { current ->
             Box(Modifier.fillMaxSize()) {
                 when (current) {
-                    HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = { tab = HomeTab.MORE }, onOpenTab = { tab = it })
+                    HomeTab.TODAY -> DashboardScreen(
+                        contentPadding = padding,
+                        onOpenSettings = { tab = HomeTab.MORE },
+                        onOpenTab = { tab = it },
+                        onOpenHouse = { section -> houseSection = section; tab = HomeTab.HOUSE },
+                    )
                     HomeTab.TASKS -> TasksScreen(contentPadding = padding)
-                    HomeTab.KITCHEN -> KitchenScreen(contentPadding = padding)
-                    HomeTab.HOUSE -> app.duo.home.ui.house.HouseScreen(contentPadding = padding)
+                    HomeTab.HOUSE -> app.duo.home.ui.house.HouseScreen(
+                        contentPadding = padding,
+                        pendingSection = houseSection,
+                        onPendingSectionConsumed = { houseSection = null },
+                    )
                     HomeTab.FINANCE -> FinanceScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
@@ -176,7 +185,6 @@ fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
     val animal = DuoTheme.style.animalTheme
     val emoji = animal?.emoji ?: when (tab) {
         HomeTab.TASKS -> "✅"
-        HomeTab.KITCHEN -> "🍳"
         HomeTab.FINANCE -> "💸"
         else -> "✨"
     }

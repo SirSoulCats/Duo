@@ -185,7 +185,7 @@ private fun QuickTaskDialog(me: Member?, partner: Member?, onDismiss: () -> Unit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SavePromoDialog(initialCode: String, onDismiss: () -> Unit, onSave: (String, String, String, LocalDate?) -> Unit) {
+internal fun SavePromoDialog(initialCode: String, onDismiss: () -> Unit, onSave: (String, String, String, LocalDate?) -> Unit) {
     var shop by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf(initialCode) }
     var discount by rememberSaveable { mutableStateOf("") }

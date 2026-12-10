@@ -191,7 +191,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                     if (day.total > 0) Text(FinanceMath.money(day.total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(day.items, key = { it.id }) { e -> ExpenseRow(e, s, onClick = { viewModel.edit(e) }) }
+            items(day.items, key = { it.id }, contentType = { "expense" }) { e -> ExpenseRow(e, s, onClick = { viewModel.edit(e) }) }
         }
     }
 }
@@ -342,7 +342,7 @@ private fun PaymentsList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 )
             }
         }
-        items(s.recurring, key = { it.payment.id }) { st -> RecurringRow(st, s, viewModel) }
+        items(s.recurring, key = { it.payment.id }, contentType = { "recurring" }) { st -> RecurringRow(st, s, viewModel) }
     }
 }
 
@@ -410,7 +410,7 @@ private fun MetersList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 }
             }
         }
-        items(s.meterTypes, key = { it.id }) { t -> MeterCard(t, s, viewModel) }
+        items(s.meterTypes, key = { it.id }, contentType = { "meter" }) { t -> MeterCard(t, s, viewModel) }
     }
 }
 

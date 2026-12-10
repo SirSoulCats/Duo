@@ -1,0 +1,184 @@
+package app.duo.home.ui.house
+
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.util.ImageCompressor
+import app.duo.home.data.model.DocumentCategories
+import app.duo.home.data.model.FamilyDocument
+import app.duo.home.data.model.Member
+import app.duo.home.domain.repository.DocumentsRepository
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.UserRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import javax.inject.Inject
+
+data class DocumentsUiState(
+    val loading: Boolean = true,
+    val me: Member? = null,
+    val partner: Member? = null,
+    val all: List<FamilyDocument> = emptyList(),
+    val query: String = "",
+    val category: String? = null,
+    /** Отфильтрованные и сгруппированные по категории. */
+    val groups: List<Pair<String, List<FamilyDocument>>> = emptyList(),
+    val counts: Map<String, Int> = emptyMap(),
+    val editing: FamilyDocument? = null,
+    /** Сколько страниц сейчас сжимается (кнопки в редакторе заблокированы). */
+    val compressing: Int = 0,
+    /** Открытый просмотрщик: документ и индекс страницы. */
+    val viewing: FamilyDocument? = null,
+    val viewingPage: Int = 0,
+    val message: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class DocumentsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val documents: DocumentsRepository,
+    private val haptics: DuoHaptics,
+) : ViewModel() {
+
+    private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private fun <T> perFamily(empty: T, block: (String) -> Flow<T>) =
+        me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
+
+    private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
+    private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
+    private val ui = MutableStateFlow(DocumentsUiState())
+
+    val state: StateFlow<DocumentsUiState> = combine(me, members, docs, ui) { m, list, all, u ->
+        val filtered = filter(all, u.query, u.category)
+        u.copy(
+            loading = m == null,
+            me = m,
+            partner = list.firstOrNull { it.uid != m?.uid },
+            all = all,
+            groups = group(filtered),
+            counts = all.groupingBy { it.category.ifBlank { DocumentCategories.PERSONAL } }.eachCount(),
+            viewing = u.viewing?.let { v -> all.firstOrNull { it.id == v.id } ?: v },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentsUiState())
+
+    fun consumeMessage() = ui.update { it.copy(message = null) }
+    fun setQuery(q: String) = ui.update { it.copy(query = q.take(60)) }
+    fun setCategory(c: String?) = ui.update { it.copy(category = if (it.category == c) null else c) }
+
+    fun edit(doc: FamilyDocument?) = ui.update {
+        it.copy(editing = doc ?: FamilyDocument(category = it.category ?: DocumentCategories.PERSONAL, createdByUid = me.value?.uid.orEmpty()), viewing = null)
+    }
+    fun closeEditor() = ui.update { it.copy(editing = null, compressing = 0) }
+    fun updateEditing(transform: (FamilyDocument) -> FamilyDocument) = ui.update { s -> s.copy(editing = s.editing?.let(transform)) }
+
+    fun view(doc: FamilyDocument?, page: Int = 0) = ui.update { it.copy(viewing = doc, viewingPage = page) }
+    fun viewPage(page: Int) = ui.update { s -> s.copy(viewingPage = page.coerceIn(0, (s.viewing?.pagesBase64Webp?.size ?: 1) - 1)) }
+
+    /** Страницы из камеры/галереи/файлов: сжатие в WebP ≤ 1024 px (q80) в фоне, добавляем к редактируемому документу. */
+    fun addPages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        ui.update { it.copy(compressing = it.compressing + uris.size) }
+        viewModelScope.launch {
+            var added = 0
+            uris.forEach { uri ->
+                val encoded = withContext(Dispatchers.Default) {
+                    ImageCompressor.loadBitmap(context, uri, maxSide = 2048)?.let { bmp ->
+                        val b64 = ImageCompressor.toWebpBase64(bmp, PAGE_MAX_SIDE, PAGE_QUALITY)
+                        bmp.recycle()
+                        b64
+                    }
+                }
+                ui.update { s ->
+                    val cur = s.editing
+                    if (encoded == null || cur == null) s.copy(compressing = (s.compressing - 1).coerceAtLeast(0))
+                    else if (cur.pagesBase64Webp.size >= MAX_PAGES) s.copy(compressing = (s.compressing - 1).coerceAtLeast(0), message = "Не больше $MAX_PAGES страниц на документ")
+                    else { added++; s.copy(editing = cur.copy(pagesBase64Webp = cur.pagesBase64Webp + encoded), compressing = (s.compressing - 1).coerceAtLeast(0)) }
+                }
+            }
+            if (added > 0) haptics.tap()
+        }
+    }
+
+    fun removePage(index: Int) = updateEditing { d -> d.copy(pagesBase64Webp = d.pagesBase64Webp.filterIndexed { i, _ -> i != index }) }
+
+    fun save(doc: FamilyDocument) {
+        val m = me.value ?: return
+        if (doc.title.isBlank()) { ui.update { it.copy(message = "Дайте документу название") }; return }
+        viewModelScope.launch {
+            documents.save(m.familyId, doc, m.uid).fold(
+                onSuccess = { haptics.success(); ui.update { it.copy(editing = null, message = "Сохранили «${doc.title.trim()}»") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    fun delete(doc: FamilyDocument) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            documents.delete(m.familyId, doc.id).fold(
+                onSuccess = { ui.update { it.copy(editing = null, viewing = null, message = "Документ удалён") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Номер скопирован — короткая вибрация и подсказка. */
+    fun copied(what: String) {
+        haptics.tap()
+        ui.update { it.copy(message = "$what скопирован") }
+    }
+
+    companion object {
+        const val PAGE_MAX_SIDE = 1024
+        const val PAGE_QUALITY = 80
+        /** Документ Firestore ≤ 1 МиБ; страница WebP 1024 px q80 ≈ 60–150 КБ. */
+        const val MAX_PAGES = 6
+
+        fun filter(all: List<FamilyDocument>, query: String, category: String?): List<FamilyDocument> {
+            val q = query.trim().lowercase()
+            return all.filter { d -> category == null || d.category.ifBlank { DocumentCategories.PERSONAL } == category }
+                .filter { d -> q.isBlank() || d.title.lowercase().contains(q) || d.documentNumber.lowercase().contains(q) || d.notes.lowercase().contains(q) }
+        }
+
+        /** Группы в порядке категорий; внутри — скоро истекающие первыми, затем по названию. */
+        fun group(list: List<FamilyDocument>): List<Pair<String, List<FamilyDocument>>> =
+            list.groupBy { it.category.ifBlank { DocumentCategories.PERSONAL } }.entries
+                .sortedBy { DocumentCategories.all.indexOf(it.key).let { i -> if (i < 0) 99 else i } }
+                .map { (c, docs) -> c to docs.sortedWith(compareBy<FamilyDocument> { it.expiresOn ?: LocalDate.MAX }.thenBy { it.title.lowercase() }) }
+
+        /** «истёк», «истекает через 12 дней», «до 12.03.2027». */
+        fun expiryLabel(doc: FamilyDocument, today: LocalDate): String? {
+            val d = doc.expiresOn ?: return null
+            val days = ChronoUnit.DAYS.between(today, d)
+            return when {
+                days < 0 -> "истёк ${app.duo.home.core.util.Dates.human(doc.expiryDate)}"
+                days == 0L -> "истекает сегодня"
+                days <= 60 -> "истекает через $days ${HouseViewModel.plural(days.toInt(), "день", "дня", "дней")}"
+                else -> "до ${app.duo.home.core.util.Dates.human(doc.expiryDate)}"
+            }
+        }
+
+        /** Номер группами по 4 для читаемости: «1234 567890». Пробелы внутри не трогаем. */
+        fun prettyNumber(n: String): String = if (n.contains(' ') || n.length <= 6) n else n.chunked(4).joinToString(" ")
+    }
+}

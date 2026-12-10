@@ -104,6 +104,8 @@ fun DashboardScreen(
     contentPadding: PaddingValues,
     onOpenSettings: () -> Unit,
     onOpenTab: (HomeTab) -> Unit,
+    /** Открыть раздел «Дома» по id (shopping / food / menu / dates …). */
+    onOpenHouse: (String) -> Unit = { onOpenTab(HomeTab.HOUSE) },
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
@@ -198,13 +200,13 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
-                    ShoppingCard(open = s.shoppingOpen, soon = s.pantrySoon, onClick = { onOpenTab(HomeTab.KITCHEN) })
+                    ShoppingCard(open = s.shoppingOpen, soon = s.pantrySoon, onClick = { onOpenHouse("shopping") })
                 }
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenTab(HomeTab.KITCHEN) })
+                        DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenHouse("menu") })
                         ParcelsCard(count = s.activeParcels.size, nearest = s.activeParcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
                     }
                 }
@@ -220,7 +222,7 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
-                    DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenTab(HomeTab.HOUSE) })
+                    DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenHouse("dates") })
                 }
                 Spacer(Modifier.height(16.dp))
 
@@ -284,12 +286,30 @@ private fun DashboardHeader(me: Member, partner: Member?, nickname: String, onOp
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             DuoLabel(greeting())
-            DuoHeadline(nickname.ifBlank { me.displayName }, style = MaterialTheme.typography.headlineSmall, rows = 8, maxLines = 1)
-            Text(todayLabel(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Я — «Имя (Прозвище)», партнёр — «Прозвище (Имя)»: прозвища даёт друг другу пара в «Профиле».
+            DuoHeadline(headerName(me.displayName, nickname), style = MaterialTheme.typography.headlineSmall, rows = 8, maxLines = 1)
+            Text(
+                buildString {
+                    append(todayLabel())
+                    if (partner != null) append(" · с ").append(partnerHeaderName(partner.displayName, partner.customNicknameByPartner))
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") }
     }
 }
+
+/** Формат имени в шапке для себя: `Имя (Прозвище)`; без прозвища — просто имя. */
+internal fun headerName(name: String, nickname: String): String =
+    if (nickname.isBlank() || nickname.equals(name, ignoreCase = true)) name else "$name ($nickname)"
+
+/** Формат имени партнёра: `Прозвище (Имя)`; без прозвища — просто имя. */
+internal fun partnerHeaderName(name: String, nickname: String): String =
+    if (nickname.isBlank() || nickname.equals(name, ignoreCase = true)) name else "$nickname ($name)"
 
 private fun greeting(): String = when (LocalTime.now().hour) {
     in 5..11 -> "Доброе утро"
@@ -415,7 +435,7 @@ private fun PartnerStatusCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusDot(active = partnerStatus != null && Dates.now() - partnerStatus.updatedAt < 6 * 60 * 60_000L)
                         Spacer(Modifier.width(6.dp))
-                        Text(partner.customNicknameByPartner.ifBlank { partner.displayName }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(partnerHeaderName(partner.displayName, partner.customNicknameByPartner), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     AnimatedContent(targetState = partnerStatus, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { st ->
                         if (st != null) {

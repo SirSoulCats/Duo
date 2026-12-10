@@ -30,3 +30,7 @@ app/src/main/assets/fcm_service_account.json
 *.apk
 *.aab
 .cache/
+
+# Python
+__pycache__/
+*.pyc

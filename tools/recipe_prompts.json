@@ -102,6 +102,54 @@
   "prompt": "zucchini cheese casserole golden baked slice with dill"
  },
  {
+  "id": "c193",
+  "title": "Сырники с изюмом",
+  "section": "Завтраки",
+  "prompt": "golden cottage cheese pancakes syrniki with sour cream and raisins"
+ },
+ {
+  "id": "c194",
+  "title": "Французский тост",
+  "section": "Завтраки",
+  "prompt": "french toast slices with berries and honey on a plate"
+ },
+ {
+  "id": "c195",
+  "title": "Хуэвос ранчерос",
+  "section": "Завтраки",
+  "prompt": "huevos rancheros fried eggs on tortillas with salsa and beans"
+ },
+ {
+  "id": "c196",
+  "title": "Вафли бельгийские",
+  "section": "Завтраки",
+  "prompt": "belgian waffles with berries and maple syrup"
+ },
+ {
+  "id": "c197",
+  "title": "Яичница по-турецки менемен",
+  "section": "Завтраки",
+  "prompt": "turkish menemen scrambled eggs with tomatoes and peppers in a pan"
+ },
+ {
+  "id": "c198",
+  "title": "Бейгл с лососем и сливочным сыром",
+  "section": "Завтраки",
+  "prompt": "bagel with smoked salmon cream cheese capers and red onion"
+ },
+ {
+  "id": "c199",
+  "title": "Чиа-пудинг с манго",
+  "section": "Завтраки",
+  "prompt": "chia pudding with mango cubes and coconut flakes in a glass"
+ },
+ {
+  "id": "c200",
+  "title": "Каша пшённая с тыквой",
+  "section": "Завтраки",
+  "prompt": "millet porridge with pumpkin and butter in a bowl"
+ },
+ {
   "id": "c013",
   "title": "Борщ",
   "section": "Супы",
@@ -202,6 +250,54 @@
   "title": "Борщ зелёный со щавелем",
   "section": "Супы",
   "prompt": "green sorrel borscht with egg halves and sour cream"
+ },
+ {
+  "id": "c201",
+  "title": "Чихиртма",
+  "section": "Супы",
+  "prompt": "georgian chikhirtma creamy chicken egg soup with cilantro"
+ },
+ {
+  "id": "c202",
+  "title": "Фо бо",
+  "section": "Супы",
+  "prompt": "vietnamese pho bo beef noodle soup with herbs and lime"
+ },
+ {
+  "id": "c203",
+  "title": "Минестроне",
+  "section": "Супы",
+  "prompt": "italian minestrone vegetable soup with pasta and parmesan"
+ },
+ {
+  "id": "c204",
+  "title": "Луковый суп",
+  "section": "Супы",
+  "prompt": "french onion soup gratinee with melted gruyere crust"
+ },
+ {
+  "id": "c205",
+  "title": "Шурпа",
+  "section": "Супы",
+  "prompt": "uzbek shurpa lamb soup with whole vegetables in a bowl"
+ },
+ {
+  "id": "c206",
+  "title": "Гаспачо",
+  "section": "Супы",
+  "prompt": "spanish gazpacho cold tomato soup in bowls with diced vegetables"
+ },
+ {
+  "id": "c207",
+  "title": "Гамбо с курицей и колбасками",
+  "section": "Супы",
+  "prompt": "louisiana gumbo with chicken sausage and rice"
+ },
+ {
+  "id": "c208",
+  "title": "Мисо-суп с тофу",
+  "section": "Супы",
+  "prompt": "japanese miso soup with tofu wakame and scallions"
  },
  {
   "id": "c025",
@@ -306,6 +402,54 @@
   "prompt": "fresh shredded cabbage cucumber salad with dill"
  },
  {
+  "id": "c209",
+  "title": "Греческий салат с фетой",
+  "section": "Салаты",
+  "prompt": "greek salad with feta block olives and oregano"
+ },
+ {
+  "id": "c210",
+  "title": "Нисуаз",
+  "section": "Салаты",
+  "prompt": "salade nicoise with tuna eggs green beans and olives"
+ },
+ {
+  "id": "c211",
+  "title": "Салат с хурмой и моцареллой",
+  "section": "Салаты",
+  "prompt": "persimmon mozzarella arugula salad with balsamic glaze"
+ },
+ {
+  "id": "c212",
+  "title": "Фаттуш",
+  "section": "Салаты",
+  "prompt": "fattoush salad with crispy pita and sumac"
+ },
+ {
+  "id": "c213",
+  "title": "Салат из баклажанов по-грузински",
+  "section": "Салаты",
+  "prompt": "georgian eggplant salad with walnut sauce and pomegranate"
+ },
+ {
+  "id": "c214",
+  "title": "Кобб-салат",
+  "section": "Салаты",
+  "prompt": "cobb salad rows of chicken bacon egg avocado and blue cheese"
+ },
+ {
+  "id": "c215",
+  "title": "Салат чука с ореховым соусом",
+  "section": "Салаты",
+  "prompt": "chuka seaweed salad with sesame nut dressing"
+ },
+ {
+  "id": "c216",
+  "title": "Винегрет с квашеной капустой",
+  "section": "Салаты",
+  "prompt": "russian vinaigrette beetroot salad with sauerkraut and peas"
+ },
+ {
   "id": "c037",
   "title": "Котлеты домашние",
   "section": "Мясо",
@@ -406,6 +550,60 @@
   "title": "Люля-кебаб в духовке",
   "section": "Мясо",
   "prompt": "lula kebab minced lamb skewers with onion and herbs"
+ },
+ {
+  "id": "c217",
+  "title": "Болоньезе",
+  "section": "Мясо",
+  "prompt": "rich bolognese ragu sauce over tagliatelle pasta"
+ },
+ {
+  "id": "c218",
+  "title": "Тако с говядиной",
+  "section": "Мясо",
+  "prompt": "beef tacos with lettuce cheese and lime"
+ },
+ {
+  "id": "c219",
+  "title": "Бёф бургиньон",
+  "section": "Мясо",
+  "prompt": "beef bourguignon stew in red wine with mushrooms and pearl onions"
+ },
+ {
+  "id": "c220",
+  "title": "Сациви из курицы",
+  "section": "Мясо",
+  "prompt": "georgian satsivi chicken in walnut sauce"
+ },
+ {
+  "id": "c221",
+  "title": "Бешбармак",
+  "section": "Мясо",
+  "prompt": "beshbarmak boiled meat on flat noodles with onion"
+ },
+ {
+  "id": "c222",
+  "title": "Бургер домашний",
+  "section": "Мясо",
+  "prompt": "homemade cheeseburger with lettuce tomato and pickles"
+ },
+ {
+  "id": "c223",
+  "title": "Кебаб в лаваше с соусом",
+  "section": "Мясо",
+  "prompt": "lamb kebab wrapped in lavash with yogurt sauce and vegetables"
+ },
+ {
+  "id": "c224",
+  "title": "Шницель венский",
+  "section": "Мясо",
+  "prompt": "wiener schnitzel golden breaded cutlet with lemon wedge"
+ },
+ {
+  "id": "c225",
+  "title": "Говядина по-бургундски с картофельным пюре",
+  "section": "Мясо",
+  "prompt": "braised beef in red wine sauce served over mashed potatoes"
  },
  {
   "id": "c049",
@@ -510,6 +708,54 @@
   "prompt": "homemade crispy chicken nuggets with ketchup dip"
  },
  {
+  "id": "c226",
+  "title": "Курица по-тайски с кешью",
+  "section": "Курица",
+  "prompt": "thai cashew chicken stir fry with peppers"
+ },
+ {
+  "id": "c227",
+  "title": "Курица тикка масала",
+  "section": "Курица",
+  "prompt": "chicken tikka masala creamy curry with naan bread"
+ },
+ {
+  "id": "c228",
+  "title": "Чкмерули",
+  "section": "Курица",
+  "prompt": "georgian chkmeruli chicken in garlic cream sauce in a clay pan"
+ },
+ {
+  "id": "c229",
+  "title": "Кок-о-вен",
+  "section": "Курица",
+  "prompt": "coq au vin chicken braised in red wine with mushrooms"
+ },
+ {
+  "id": "c230",
+  "title": "Крылышки баффало",
+  "section": "Курица",
+  "prompt": "buffalo chicken wings glossy hot sauce with celery and blue cheese dip"
+ },
+ {
+  "id": "c231",
+  "title": "Курица в сливочно-грибном соусе",
+  "section": "Курица",
+  "prompt": "chicken breast in creamy mushroom sauce with thyme"
+ },
+ {
+  "id": "c232",
+  "title": "Курица гунбао",
+  "section": "Курица",
+  "prompt": "kung pao chicken stir fry with peanuts and dried chilies"
+ },
+ {
+  "id": "c233",
+  "title": "Куриные ножки в медово-горчичном маринаде",
+  "section": "Курица",
+  "prompt": "honey mustard glazed chicken drumsticks baked golden"
+ },
+ {
   "id": "c061",
   "title": "Рыба, запечённая в фольге",
   "section": "Рыба",
@@ -598,6 +844,48 @@
   "title": "Рыба в фольге с лимоном и травами",
   "section": "Рыба",
   "prompt": "whole sea bream baked in foil with lemon slices and rosemary"
+ },
+ {
+  "id": "c234",
+  "title": "Лосось в сливочном соусе со шпинатом",
+  "section": "Рыба",
+  "prompt": "salmon fillet in creamy spinach sauce with sun dried tomatoes"
+ },
+ {
+  "id": "c235",
+  "title": "Рыбные тако",
+  "section": "Рыба",
+  "prompt": "fish tacos with slaw avocado and lime crema"
+ },
+ {
+  "id": "c236",
+  "title": "Севиче из сибаса",
+  "section": "Рыба",
+  "prompt": "fresh ceviche with lime red onion cilantro and avocado"
+ },
+ {
+  "id": "c237",
+  "title": "Рыба в кляре с картошкой фри",
+  "section": "Рыба",
+  "prompt": "fish and chips crispy battered cod with fries and lemon"
+ },
+ {
+  "id": "c238",
+  "title": "Форель, запечённая с лимоном и травами",
+  "section": "Рыба",
+  "prompt": "whole baked trout with lemon slices and herbs"
+ },
+ {
+  "id": "c239",
+  "title": "Паэлья с морепродуктами",
+  "section": "Рыба",
+  "prompt": "spanish seafood paella with shrimp mussels and lemon in a pan"
+ },
+ {
+  "id": "c240",
+  "title": "Хе из рыбы",
+  "section": "Рыба",
+  "prompt": "korean style hoe raw fish salad with carrot and chili"
  },
  {
   "id": "c071",
@@ -702,6 +990,60 @@
   "prompt": "roasted pumpkin wedges with honey and walnuts on a tray"
  },
  {
+  "id": "c241",
+  "title": "Ризотто с тыквой",
+  "section": "Гарниры и овощи",
+  "prompt": "creamy pumpkin risotto with sage and parmesan"
+ },
+ {
+  "id": "c242",
+  "title": "Пхали из шпината",
+  "section": "Гарниры и овощи",
+  "prompt": "georgian spinach pkhali balls with walnuts and pomegranate seeds"
+ },
+ {
+  "id": "c243",
+  "title": "Рататуй",
+  "section": "Гарниры и овощи",
+  "prompt": "ratatouille vegetables arranged in a spiral baked in a dish"
+ },
+ {
+  "id": "c244",
+  "title": "Цветная капуста, запечённая с пармезаном",
+  "section": "Гарниры и овощи",
+  "prompt": "roasted cauliflower florets with parmesan and parsley"
+ },
+ {
+  "id": "c245",
+  "title": "Баба гануш",
+  "section": "Гарниры и овощи",
+  "prompt": "baba ganoush smoky eggplant dip with pomegranate and olive oil"
+ },
+ {
+  "id": "c246",
+  "title": "Кимчи из пекинской капусты",
+  "section": "Гарниры и овощи",
+  "prompt": "korean kimchi fermented napa cabbage in a jar"
+ },
+ {
+  "id": "c247",
+  "title": "Кускус с овощами и нутом",
+  "section": "Гарниры и овощи",
+  "prompt": "moroccan couscous with roasted vegetables and chickpeas"
+ },
+ {
+  "id": "c248",
+  "title": "Картофельный гратен дофинуа",
+  "section": "Гарниры и овощи",
+  "prompt": "potato gratin dauphinois creamy baked with golden cheese crust"
+ },
+ {
+  "id": "c249",
+  "title": "Гречка по-купечески",
+  "section": "Гарниры и овощи",
+  "prompt": "buckwheat with pork and vegetables merchant style"
+ },
+ {
   "id": "c083",
   "title": "Паста карбонара",
   "section": "Паста и вторые блюда",
@@ -790,6 +1132,66 @@
   "title": "Чили кон карне",
   "section": "Паста и вторые блюда",
   "prompt": "chili con carne beef and red beans in spicy tomato sauce"
+ },
+ {
+  "id": "c250",
+  "title": "Паста качо-э-пепе",
+  "section": "Паста и вторые блюда",
+  "prompt": "cacio e pepe spaghetti with pecorino and black pepper"
+ },
+ {
+  "id": "c251",
+  "title": "Каннеллони с рикоттой и шпинатом",
+  "section": "Паста и вторые блюда",
+  "prompt": "cannelloni stuffed with ricotta spinach in tomato sauce baked"
+ },
+ {
+  "id": "c252",
+  "title": "Пад тай с креветками",
+  "section": "Паста и вторые блюда",
+  "prompt": "pad thai noodles with shrimp peanuts and lime"
+ },
+ {
+  "id": "c253",
+  "title": "Хинкали",
+  "section": "Паста и вторые блюда",
+  "prompt": "georgian khinkali dumplings with black pepper on a plate"
+ },
+ {
+  "id": "c254",
+  "title": "Кесадилья с курицей и сыром",
+  "section": "Паста и вторые блюда",
+  "prompt": "chicken quesadilla cut into wedges with melted cheese"
+ },
+ {
+  "id": "c255",
+  "title": "Ньокки с томатным соусом",
+  "section": "Паста и вторые блюда",
+  "prompt": "potato gnocchi in tomato basil sauce with parmesan"
+ },
+ {
+  "id": "c256",
+  "title": "Рамен с курицей и яйцом",
+  "section": "Паста и вторые блюда",
+  "prompt": "ramen bowl with soft boiled egg chicken and nori"
+ },
+ {
+  "id": "c257",
+  "title": "Манты с тыквой и мясом",
+  "section": "Паста и вторые блюда",
+  "prompt": "uzbek manti steamed dumplings with pumpkin and meat"
+ },
+ {
+  "id": "c258",
+  "title": "Фахитас с курицей",
+  "section": "Паста и вторые блюда",
+  "prompt": "sizzling chicken fajitas with peppers and onions and tortillas"
+ },
+ {
+  "id": "c259",
+  "title": "Блины с мясом",
+  "section": "Паста и вторые блюда",
+  "prompt": "russian blini stuffed with meat golden fried on a plate"
  },
  {
   "id": "c093",
@@ -882,6 +1284,54 @@
   "prompt": "cherry crumble pie with golden streusel topping"
  },
  {
+  "id": "c260",
+  "title": "Хачапури по-имеретински",
+  "section": "Выпечка",
+  "prompt": "imeretian khachapuri round cheese bread cut into wedges"
+ },
+ {
+  "id": "c261",
+  "title": "Пицца Маргарита",
+  "section": "Выпечка",
+  "prompt": "margherita pizza with fresh basil and melted mozzarella"
+ },
+ {
+  "id": "c262",
+  "title": "Киш лорен",
+  "section": "Выпечка",
+  "prompt": "quiche lorraine slice with bacon and cheese custard"
+ },
+ {
+  "id": "c263",
+  "title": "Расстегаи с рыбой",
+  "section": "Выпечка",
+  "prompt": "russian rasstegai open fish pies golden baked"
+ },
+ {
+  "id": "c264",
+  "title": "Самса с мясом",
+  "section": "Выпечка",
+  "prompt": "uzbek samsa triangular meat pastries with sesame seeds"
+ },
+ {
+  "id": "c265",
+  "title": "Маффины черничные",
+  "section": "Выпечка",
+  "prompt": "blueberry muffins in paper cups golden domed"
+ },
+ {
+  "id": "c266",
+  "title": "Фокачча с розмарином",
+  "section": "Выпечка",
+  "prompt": "focaccia bread with rosemary and sea salt dimpled golden"
+ },
+ {
+  "id": "c267",
+  "title": "Тарт татен",
+  "section": "Выпечка",
+  "prompt": "tarte tatin upside down caramelized apple tart"
+ },
+ {
   "id": "c103",
   "title": "Медовик",
   "section": "Десерты",
@@ -970,6 +1420,54 @@
   "title": "Рисовый пудинг",
   "section": "Десерты",
   "prompt": "creamy rice pudding with cinnamon and raisins in a bowl"
+ },
+ {
+  "id": "c268",
+  "title": "Семифредо с ягодами",
+  "section": "Десерты",
+  "prompt": "semifreddo frozen dessert slice with fresh berries"
+ },
+ {
+  "id": "c269",
+  "title": "Профитроли с заварным кремом",
+  "section": "Десерты",
+  "prompt": "profiteroles filled with custard cream drizzled with chocolate"
+ },
+ {
+  "id": "c270",
+  "title": "Чизкейк Нью-Йорк",
+  "section": "Десерты",
+  "prompt": "new york cheesecake slice with smooth creamy top"
+ },
+ {
+  "id": "c271",
+  "title": "Пахлава",
+  "section": "Десерты",
+  "prompt": "baklava diamond pieces with walnuts and honey syrup"
+ },
+ {
+  "id": "c272",
+  "title": "Чуррос с шоколадом",
+  "section": "Десерты",
+  "prompt": "churros dusted with cinnamon sugar with chocolate dipping sauce"
+ },
+ {
+  "id": "c273",
+  "title": "Панна-котта с ягодным соусом",
+  "section": "Десерты",
+  "prompt": "panna cotta with berry sauce on a white plate"
+ },
+ {
+  "id": "c274",
+  "title": "Торт Птичье молоко",
+  "section": "Десерты",
+  "prompt": "ptichye moloko souffle cake slice with chocolate glaze"
+ },
+ {
+  "id": "c275",
+  "title": "Брауни",
+  "section": "Десерты",
+  "prompt": "fudgy chocolate brownies cut into squares with walnuts"
  },
  {
   "id": "c113",
@@ -1062,6 +1560,54 @@
   "prompt": "poached egg on toast with smoked salmon and dill"
  },
  {
+  "id": "c276",
+  "title": "Брускетта с грибами и сыром",
+  "section": "Закуски",
+  "prompt": "mushroom bruschetta with cream cheese and thyme"
+ },
+ {
+  "id": "c277",
+  "title": "Лобио",
+  "section": "Закуски",
+  "prompt": "georgian lobio red bean stew with cilantro and walnuts"
+ },
+ {
+  "id": "c278",
+  "title": "Спринг-роллы с креветками",
+  "section": "Закуски",
+  "prompt": "vietnamese fresh spring rolls with shrimp and herbs"
+ },
+ {
+  "id": "c279",
+  "title": "Начос с сыром и сальсой",
+  "section": "Закуски",
+  "prompt": "loaded nachos with melted cheese salsa and jalapenos"
+ },
+ {
+  "id": "c280",
+  "title": "Тапенада и кростини",
+  "section": "Закуски",
+  "prompt": "olive tapenade spread on crostini toasts"
+ },
+ {
+  "id": "c281",
+  "title": "Фалафель с соусом тахини",
+  "section": "Закуски",
+  "prompt": "falafel balls with tahini sauce and pita bread"
+ },
+ {
+  "id": "c282",
+  "title": "Сырная тарелка с мёдом и орехами",
+  "section": "Закуски",
+  "prompt": "cheese board with brie blue cheese grapes honey and walnuts"
+ },
+ {
+  "id": "c283",
+  "title": "Паштет из куриной печени",
+  "section": "Закуски",
+  "prompt": "smooth chicken liver pate in a jar with toast"
+ },
+ {
   "id": "c123",
   "title": "Компот из сухофруктов",
   "section": "Напитки",
@@ -1150,5 +1696,53 @@
   "title": "Сбитень",
   "section": "Напитки",
   "prompt": "russian sbiten hot honey spiced drink in a clay mug"
+ },
+ {
+  "id": "c284",
+  "title": "Матча латте",
+  "section": "Напитки",
+  "prompt": "matcha latte in a cup with foam art"
+ },
+ {
+  "id": "c285",
+  "title": "Горячий шоколад по-мексикански",
+  "section": "Напитки",
+  "prompt": "mexican spiced hot chocolate with cinnamon stick"
+ },
+ {
+  "id": "c286",
+  "title": "Лимонад с огурцом и мятой",
+  "section": "Напитки",
+  "prompt": "cucumber mint lemonade pitcher with ice"
+ },
+ {
+  "id": "c287",
+  "title": "Кофе по-восточному в турке",
+  "section": "Напитки",
+  "prompt": "turkish coffee in a cezve with thick foam"
+ },
+ {
+  "id": "c288",
+  "title": "Тархун домашний",
+  "section": "Напитки",
+  "prompt": "homemade tarragon tarkhun green lemonade in glasses"
+ },
+ {
+  "id": "c289",
+  "title": "Чай масала",
+  "section": "Напитки",
+  "prompt": "masala chai tea with spices in clay cups"
+ },
+ {
+  "id": "c290",
+  "title": "Сангрия безалкогольная",
+  "section": "Напитки",
+  "prompt": "non alcoholic sangria pitcher with sliced fruit"
+ },
+ {
+  "id": "c291",
+  "title": "Ласси манговый",
+  "section": "Напитки",
+  "prompt": "mango lassi yogurt drink in tall glasses"
  }
 ]

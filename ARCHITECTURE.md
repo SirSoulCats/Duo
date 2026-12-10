@@ -39,10 +39,12 @@ app.duo.home
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
-    ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
-    ├── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2); domain/usecase/TaskCompleter (готово/повтор/ротация/подзадачи) + TaskCalendarSync (событие в календаре: создать/обновить/удалить/«✅»)
-    ├── house/                — HouseScreen / HouseViewModel / HouseSheets: вики · ТО дома · радар дат (Фаза 9); данные — HouseRepository (wiki / maintenance / importantDates)
-    ├── kitchen/              — KitchenScreen (Покупки + «В магазине» + Запасы 🧊🧴💊 по StockKind + Рецепты + Меню), KitchenViewModel, KitchenSheets (Фаза 3, 0.8.0),
+    ├── home/                 — HomeShell (нижняя навигация: Главная · Задачи · Дом · Финансы · Ещё; deep link `kitchen` → Дом/Закупки) + DashboardScreen/ViewModel (Фаза 1)
+    ├── tasks/                — TasksScreen (Список | Календарь-сетка месяца, 0.8.1) / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2); domain/usecase/TaskCompleter (готово/повтор/ротация/подзадачи) + TaskCalendarSync (событие в календаре: создать/обновить/удалить/«✅»)
+    ├── house/                — HouseScreen: Bento-хаб 2×6 (12 плиток `HouseSection`, бейджи из HouseHubViewModel) + экраны разделов с шапкой «← Дом» и чипами (0.8.1);
+                                HouseViewModel / HouseSheets: вики · ТО дома · радар дат (Фаза 9); DocumentsScreen / DocumentsViewModel: документы (камера через FileProvider, галерея, WebP ≤ 1024 px, zoom-просмотрщик, share);
+                                разделы «Питомцы» и «Посылки и Промо» — поверх HouseHubViewModel; данные — HouseRepository (wiki / maintenance / importantDates), DocumentsRepository (documents)
+    ├── kitchen/              — KitchenSection (вызывается из «Дома»: Закупки + «В магазине» + Запасы 🍎🧼💊 по StockKind + Рецепты + Меню), KitchenViewModel (поиск каталога на Default + debounce, степпер, пакетные удаления), KitchenSheets (Фаза 3, 0.8.0, 0.8.1),
                                 RecipesViewModel, RecipesScreen (список/меню/«Готовим»), RecipeSheets (карточка/редактор/импорт/выбор в меню) (Фаза 4),
                                 CatalogAndAutoMenuSheets (каталог рецептов, автоменю; данные — data/model/RecipeCatalog(+Data), логика — domain/usecase/AutoMenuPlanner) (0.5.1)
     └── finance/              — FinanceScreen (Расходы · Платежи · Счётчики; бейдж «кто платил» = аватар + имя), FinanceViewModel, FinanceSheets (трата со сканером чека ФНС, регулярный платёж, показание, тарифы);
@@ -115,6 +117,7 @@ families/{familyId}
   wiki/{articleId}      — title, category (О нас/Размеры/Дом/Документы/Питомцы/Здоровье/Разное), content, updatedAt, updatedByUid, createdAt
   maintenance/{itemId}  — title, intervalDays, lastDoneAt, nextDueAt, note, createdByUid
   importantDates/{id}   — title, date (ISO), kind birthday|anniversary|countdown|other, remindDaysBefore, repeatYearly, note, createdByUid
+  documents/{docId}     — title, category (Личные/Квартира/Авто/Медицина/Гарантии и чеки), ownerUid ("" = общий), documentNumber, issueDate, expiryDate (ISO), notes, pagesBase64Webp[] (≤ 6 страниц WebP ≤ 1024 px q80), createdByUid, createdAt, updatedAt
   links/{linkId}        — url, category(рецепт/свидание/покупка/мем), title, previewImageUrl
 ```
 

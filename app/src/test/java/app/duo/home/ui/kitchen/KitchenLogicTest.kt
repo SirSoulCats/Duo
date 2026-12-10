@@ -5,6 +5,7 @@ import app.duo.home.data.model.PurchaseHistoryItem
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockKind
 import app.duo.home.data.model.formatQuantity
 import app.duo.home.data.repository.ShoppingRepositoryImpl
 import org.junit.Assert.assertEquals
@@ -183,5 +184,32 @@ class KitchenLogicTest {
         assertEquals("позиций", KitchenViewModel.plural(11, "позиция", "позиции", "позиций"))
         assertEquals(ShoppingRepositoryImpl.historyKey("Молоко "), ShoppingRepositoryImpl.historyKey("молоко"))
         assertEquals("масло_сливочное", ShoppingRepositoryImpl.historyKey("Масло сливочное!"))
+    }
+
+    // ---------- 0.8.1: степпер каталога, запасы ----------
+
+    @Test
+    fun `manual quantity parses number with optional unit`() {
+        assertEquals(400.0 to "г", ShoppingInput.parseQuantity("400 г", "шт"))
+        assertEquals(1.5 to "кг", ShoppingInput.parseQuantity("1,5 кг"))
+        assertEquals(3.0 to "уп", ShoppingInput.parseQuantity("3", "уп"))
+        assertNull(ShoppingInput.parseQuantity("0"))
+        assertNull(ShoppingInput.parseQuantity("много"))
+        assertEquals(100.0, ShoppingInput.step("г"), 0.0)
+        assertEquals(100.0, ShoppingInput.step("мл"), 0.0)
+        assertEquals(1.0, ShoppingInput.step("шт"), 0.0)
+    }
+
+    @Test
+    fun `stock kinds are food chemistry medicine with new titles`() {
+        assertEquals(listOf("Продукты дома", "Бытовая химия", "Аптечка"), StockKind.entries.map { it.title })
+        assertEquals(StockKind.CHEMISTRY, ShoppingCatalog.stockFor("Бытовая химия"))
+        assertEquals(StockKind.MEDICINE, ShoppingCatalog.stockFor("Аптека"))
+        assertEquals(StockKind.FOOD, ShoppingCatalog.stockFor("Молочное и яйца"))
+        // 0.8.1: бренды химии и аптечка по названиям ищутся в каталоге
+        assertTrue(ShoppingCatalog.searchIndexed("vanish", 5).isNotEmpty())
+        assertTrue(ShoppingCatalog.searchIndexed("finish", 5).isNotEmpty())
+        assertTrue(ShoppingCatalog.searchIndexed("кеторол", 5).isNotEmpty())
+        assertTrue(ShoppingCatalog.allProducts.size >= 5000)
     }
 }

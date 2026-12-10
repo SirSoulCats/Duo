@@ -80,11 +80,13 @@ fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
+        item(key = "search", contentType = "search") {
+            // Крупный мгновенный поиск: название + теги + ингредиенты (считается в фоне с debounce 150 мс).
             OutlinedTextField(
                 value = s.query,
                 onValueChange = viewModel::setQuery,
-                placeholder = { Text("Название, тег или ингредиент") },
+                placeholder = { Text("Поиск по ${s.recipes.size.coerceAtLeast(1)} рецептам: название, тег, ингредиент") },
+                textStyle = MaterialTheme.typography.titleMedium,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (s.query.isNotEmpty()) {
@@ -94,38 +96,111 @@ fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
                     }
                 },
                 singleLine = true,
+                shape = RoundedCornerShape(18.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = false, onClick = viewModel::openCatalog, label = { Text("📚 Каталог") })
+                FilterChip(
+                    selected = false, onClick = viewModel::surprise, label = { Text("🎲 Удиви меня") },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(containerColor = DuoTheme.style.accent.copy(alpha = 0.14f)),
+                )
                 FilterChip(selected = s.filter == RecipeFilter.Favorites, onClick = { viewModel.setFilter(RecipeFilter.Favorites) }, label = { Text("⭐ Любимые") })
-                FilterChip(selected = s.filter == RecipeFilter.FromPantry, onClick = { viewModel.setFilter(RecipeFilter.FromPantry) }, label = { Text("🧊 Из холодильника") })
+                FilterChip(selected = s.filter == RecipeFilter.FromPantry, onClick = { viewModel.setFilter(RecipeFilter.FromPantry) }, label = { Text("🍎 Из продуктов дома") })
                 s.availableTags.forEach { tag ->
                     FilterChip(selected = s.filter == RecipeFilter.Tag(tag), onClick = { viewModel.setFilter(RecipeFilter.Tag(tag)) }, label = { Text(tag) })
+                }
+            }
+            if (s.availableCuisines.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("🌍", modifier = Modifier.padding(top = 10.dp))
+                    s.availableCuisines.forEach { c ->
+                        FilterChip(selected = s.filter == RecipeFilter.Cuisine(c), onClick = { viewModel.setFilter(RecipeFilter.Cuisine(c)) }, label = { Text(c) })
+                    }
                 }
             }
         }
 
         if (s.recipes.isEmpty()) {
-            item {
+            item(key = "empty", contentType = "empty") {
                 EmptyState(
                     emoji = "👩‍🍳",
                     title = "Рецептов пока нет",
-                    hint = "Выберите блюда из каталога (130+ проверенных домашних рецептов с фото), напишите свой или вставьте ссылку с кулинарного сайта (кнопка-скрепка).",
+                    hint = "Выберите блюда из каталога (300 проверенных рецептов кухонь мира с фото), напишите свой или вставьте ссылку с кулинарного сайта (кнопка-скрепка).",
                     actionText = "Открыть каталог",
                     onAction = viewModel::openCatalog,
                 )
             }
         } else if (s.cards.isEmpty()) {
-            item { EmptyState(emoji = "🔍", title = "Ничего не нашлось", hint = if (s.filter == RecipeFilter.FromPantry) "В холодильнике нет ничего из ваших рецептов. Добавьте продукты — и подскажем, что приготовить." else "Попробуйте другой запрос или снимите фильтр.") }
+            item(key = "nothing", contentType = "empty") { EmptyState(emoji = "🔍", title = "Ничего не нашлось", hint = if (s.filter == RecipeFilter.FromPantry) "В «Продуктах дома» нет ничего из ваших рецептов. Добавьте продукты — и подскажем, что приготовить." else "Попробуйте другой запрос или снимите фильтр.") }
         }
 
-        items(s.cards, key = { it.recipe.id }) { card ->
+        items(s.cards, key = { it.recipe.id }, contentType = { "recipe" }) { card ->
             RecipeRow(card = card, onClick = { viewModel.open(card.recipe) }, onFavorite = { viewModel.toggleFavorite(card.recipe) })
         }
     }
+}
+
+/** «🎲 Удиви меня»: случайный рецепт + «Другой вариант» / «В меню» / «Ингредиенты в Закупки». */
+@Composable
+fun SurpriseDialog(recipe: Recipe, viewModel: RecipesViewModel) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = viewModel::closeSurprise,
+        title = { Text("🎲 Как насчёт…") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(onClick = viewModel::openSurprise)) {
+                    RecipeThumb(recipe, size = 72.dp, corner = 16.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(recipe.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        val meta = buildList {
+                            RecipesViewModel.timeLabel(recipe.totalMinutes).takeIf { it.isNotBlank() }?.let { add("⏱ $it") }
+                            add("${recipe.portions} ${KitchenViewModel.plural(recipe.portions, "порция", "порции", "порций")}")
+                            add("${recipe.ingredients.size} ингр.")
+                        }
+                        Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(recipe.tags.take(4).joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedButton(onClick = viewModel::surprise, modifier = Modifier.fillMaxWidth()) { Text("🔄 Другой вариант") }
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedButton(onClick = viewModel::surpriseToMenu, modifier = Modifier.fillMaxWidth()) { Text("📅 В меню") }
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedButton(onClick = viewModel::surpriseToShopping, modifier = Modifier.fillMaxWidth()) { Text("🛒 Ингредиенты в Закупки") }
+            }
+        },
+        confirmButton = { TextButton(onClick = viewModel::openSurprise) { Text("Открыть рецепт") } },
+        dismissButton = { TextButton(onClick = viewModel::closeSurprise) { Text("Закрыть") } },
+    )
+}
+
+/** «🗑 Очистить меню»: сегодняшний день или вся неделя — одним WriteBatch. */
+@Composable
+fun ClearMenuDialog(s: RecipesUiState, viewModel: RecipesViewModel) {
+    val today = LocalDate.now()
+    val dayInWeek = s.week.any { it.date == today }
+    val dayCount = s.week.firstOrNull { it.date == today }?.entries?.size ?: 0
+    val weekCount = s.week.sumOf { it.entries.size }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = viewModel::dismissClearMenu,
+        title = { Text("Очистить меню?") },
+        text = {
+            Column {
+                Text("Убрать запланированные блюда: только сегодняшний день или всю показанную неделю ($weekCount ${KitchenViewModel.plural(weekCount, "ячейка", "ячейки", "ячеек")}).")
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedButton(onClick = { viewModel.clearMenuRange(today) }, enabled = dayInWeek && dayCount > 0, modifier = Modifier.fillMaxWidth()) { Text("Только сегодня ($dayCount)") }
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedButton(onClick = { viewModel.clearMenuRange(null) }, enabled = weekCount > 0, modifier = Modifier.fillMaxWidth()) { Text("Вся неделя ($weekCount)", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = viewModel::dismissClearMenu) { Text("Отмена") } },
+    )
 }
 
 @Composable
@@ -191,7 +266,7 @@ fun MenuWeek(s: RecipesUiState, viewModel: RecipesViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
+        item(key = "menu_header", contentType = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { viewModel.shiftWeek(-1) }) { Text("‹ Пред.") }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -228,8 +303,13 @@ fun MenuWeek(s: RecipesUiState, viewModel: RecipesViewModel) {
                     TextButton(onClick = viewModel::shoppingForWeek, enabled = s.weekMissing > 0) { Text("В список") }
                 }
             }
+            if (s.week.any { it.entries.isNotEmpty() }) {
+                TextButton(onClick = viewModel::askClearMenu, modifier = Modifier.padding(top = 2.dp)) {
+                    Text("🗑 Очистить меню", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
-        items(s.week, key = { it.date.toString() }) { day ->
+        items(s.week, key = { it.date.toString() }, contentType = { "day" }) { day ->
             val isToday = day.date == today
             val past = day.date.isBefore(today)
             DuoCard(
@@ -325,7 +405,7 @@ fun CookScreen(s: RecipesUiState, viewModel: RecipesViewModel, contentPadding: P
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { removeUsed = !removeUsed }) {
                     androidx.compose.material3.Checkbox(checked = removeUsed, onCheckedChange = { removeUsed = it })
-                    Text("Убрать использованные продукты из холодильника", style = MaterialTheme.typography.bodyMedium)
+                    Text("Убрать использованные продукты из «Продуктов дома»", style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(16.dp))
                 DuoPrimaryButton(text = "Приятного аппетита", onClick = { viewModel.finishCooking(removeUsed) }, modifier = Modifier.fillMaxWidth())

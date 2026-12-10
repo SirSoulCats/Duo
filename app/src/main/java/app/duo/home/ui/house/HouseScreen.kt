@@ -1,6 +1,27 @@
 package app.duo.home.ui.house
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import app.duo.home.data.model.ShoppingCatalog
+import app.duo.home.ui.kitchen.KitchenSection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +51,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,13 +80,159 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.WikiArticle
 import java.time.LocalDate
 
-/** Вкладка «Дом» (Фаза 9): семейная вики, ТО дома и радар важных дат. */
+/**
+ * Вкладка «Дом» (0.8.1): Bento-сетка 2×6 из 12 плиток с живыми бейджами. Каждая плитка открывает отдельный
+ * экран с шапкой «← Дом» и горизонтальной лентой чипов для перехода между разделами.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HouseScreen(contentPadding: PaddingValues, viewModel: HouseViewModel = hiltViewModel()) {
+fun HouseScreen(
+    contentPadding: PaddingValues,
+    pendingSection: String? = null,
+    onPendingSectionConsumed: () -> Unit = {},
+    hub: HouseHubViewModel = hiltViewModel(),
+    viewModel: HouseViewModel = hiltViewModel(),
+) {
+    var section by rememberSaveable { mutableStateOf<HouseSection?>(null) }
+    LaunchedEffect(pendingSection) {
+        HouseSection.of(pendingSection)?.let { section = it; onPendingSectionConsumed() }
+    }
+    val current = section
+    if (current == null) {
+        HouseHubGrid(contentPadding = contentPadding, hub = hub, onOpen = { section = it })
+        return
+    }
+    BackHandler { section = null }
+    val header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit = { actions ->
+        HouseSectionHeader(section = current, onBack = { section = null }, onJump = { section = it }, actions = actions)
+    }
+    when (current) {
+        HouseSection.SHOPPING, HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE, HouseSection.RECIPES, HouseSection.MENU ->
+            KitchenSection(section = current, contentPadding = contentPadding, header = header)
+        HouseSection.WIKI, HouseSection.MAINTENANCE, HouseSection.DATES ->
+            HouseTabSection(section = current, contentPadding = contentPadding, header = header, viewModel = viewModel)
+        HouseSection.DOCUMENTS -> DocumentsSection(contentPadding = contentPadding, header = header)
+        HouseSection.PETS -> PetsSection(contentPadding = contentPadding, header = header, hub = hub, viewModel = viewModel)
+        HouseSection.PARCELS -> ParcelsSection(contentPadding = contentPadding, header = header, hub = hub)
+    }
+}
+
+/** Шапка раздела: «← Дом» + название + действия, под ней — лента чипов для прыжка между 12 разделами. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (HouseSection) -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    Column {
+        TopAppBar(
+            title = { Text("${section.emoji} ${section.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = {
+                TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад к «Дому»")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Дом")
+                }
+            },
+            actions = actions,
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        )
+        val listState = rememberLazyListState()
+        LaunchedEffect(section) { listState.animateScrollToItem(section.ordinal.coerceAtLeast(0)) }
+        LazyRow(state = listState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(HouseSection.entries, key = { it.id }, contentType = { "chip" }) { sec ->
+                FilterChip(selected = sec == section, onClick = { onJump(sec) }, label = { Text("${sec.emoji} ${sec.title}", maxLines = 1) })
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Хаб: Bento-сетка
+
+@Composable
+private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, onOpen: (HouseSection) -> Unit) {
+    val s by hub.state.collectAsStateWithLifecycle()
+    DuoScreenContainer(kind = BackgroundKind.HOME) {
+        if (s.loading) {
+            LoadingState()
+            return@DuoScreenContainer
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "title", span = { GridItemSpan(2) }, contentType = "title") {
+                Column {
+                    DuoHeadline("Дом", style = MaterialTheme.typography.headlineMedium)
+                    Text("Всё хозяйство в 12 плитках — закупки, запасы, рецепты, документы, даты", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            items(HouseSection.entries, key = { it.id }, contentType = { "tile" }) { sec ->
+                val (badge, alert) = tileBadge(sec, s)
+                HouseTile(section = sec, badge = badge, alert = alert, onClick = { onOpen(sec) })
+            }
+        }
+    }
+}
+
+/** Подпись плитки по живым данным. Второй элемент — подсветить ли бейдж (просрочки, скоро истекает). */
+internal fun tileBadge(sec: HouseSection, s: HouseHubState): Pair<String, Boolean> = when (sec) {
+    HouseSection.SHOPPING -> (if (s.shoppingOpen > 0) "Купить: ${s.shoppingOpen} поз. • Каталог" else "Список пуст • Каталог") to false
+    HouseSection.FOOD -> "Запасов: ${s.foodCount} • Скоро истекут: ${s.foodSoon}" to (s.foodSoon > 0)
+    HouseSection.RECIPES -> "${s.recipesCount} ${HouseViewModel.plural(s.recipesCount, "рецепт", "рецепта", "рецептов")} • 🎲 Удиви меня" to false
+    HouseSection.MENU -> (s.todayDish?.let { "Сегодня: $it" } ?: "План питания") to false
+    HouseSection.CHEMISTRY -> "В наличии: ${s.chemistryCount} ср-в" to false
+    HouseSection.MEDICINE -> "Лекарств: ${s.medsCount} • Проверить срок: ${s.medsSoon}" to (s.medsSoon > 0)
+    HouseSection.DOCUMENTS -> "Хранилище сканов и номеров (${s.docsCount})" + (if (s.docsExpiring > 0) " • истекает: ${s.docsExpiring}" else "") to (s.docsExpiring > 0)
+    HouseSection.WIKI -> (if (s.wikiCount > 0) "Размеры, техпаспорт, Wi-Fi QR (${s.wikiCount})" else "Размеры, техпаспорт, Wi-Fi QR") to false
+    HouseSection.MAINTENANCE -> "Обслуживание и расходники (${s.maintenanceCount})" + (if (s.maintenanceOverdue > 0) " • пора: ${s.maintenanceOverdue}" else "") to (s.maintenanceOverdue > 0)
+    HouseSection.PETS -> (if (s.petsArticles.isEmpty() && s.petSupplies.isEmpty()) "Уход, ветпаспорт, корм" else "Записей: ${s.petsArticles.size} • Запасов: ${s.petSupplies.size}") to false
+    HouseSection.DATES -> (s.nearestDate?.let { (t, d) -> "$t • ${HouseViewModel.daysLabel(d)}" } ?: "Дни рождения, годовщины, сроки") to (s.nearestDate?.second?.let { it <= 7 } == true)
+    HouseSection.PARCELS -> "Посылок: ${s.parcelsActive} • Промо: ${s.promoActive}" to false
+}
+
+@Composable
+private fun HouseTile(section: HouseSection, badge: String, alert: Boolean, onClick: () -> Unit) {
+    val accent = DuoTheme.style.accent
+    DuoCard(
+        modifier = Modifier.fillMaxWidth().aspectRatio(1.35f),
+        onClick = onClick,
+        contentPadding = PaddingValues(14.dp),
+        containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.surfaceContainerLow else accent.copy(alpha = 0.08f),
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(section.emoji, style = MaterialTheme.typography.headlineSmall)
+            Column {
+                Text(section.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Вики / ТО дома / Даты (HouseViewModel)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HouseTabSection(
+    section: HouseSection,
+    contentPadding: PaddingValues,
+    header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit,
+    viewModel: HouseViewModel,
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    val tab = when (section) { HouseSection.MAINTENANCE -> HouseTab.MAINTENANCE; HouseSection.DATES -> HouseTab.DATES; else -> HouseTab.WIKI }
+    LaunchedEffect(tab) { viewModel.setTab(tab) }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading) {
@@ -76,25 +241,11 @@ fun HouseScreen(contentPadding: PaddingValues, viewModel: HouseViewModel = hiltV
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    DuoHeadline("Дом", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                header {
+                    val badge = when (tab) { HouseTab.WIKI -> 0; HouseTab.MAINTENANCE -> s.overdueCount; HouseTab.DATES -> s.soonDatesCount }
+                    if (badge > 0) Text("$badge", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 12.dp))
                 }
-                ScrollableTabRow(selectedTabIndex = s.tab.ordinal, edgePadding = 8.dp, containerColor = Color.Transparent, contentColor = DuoTheme.style.accent) {
-                    HouseTab.entries.forEach { t ->
-                        val badge = when (t) {
-                            HouseTab.WIKI -> 0
-                            HouseTab.MAINTENANCE -> s.overdueCount
-                            HouseTab.DATES -> s.soonDatesCount
-                        }
-                        Tab(
-                            selected = s.tab == t,
-                            onClick = { viewModel.setTab(t) },
-                            text = { Text(if (badge > 0) "${t.title} · $badge" else t.title, maxLines = 1) },
-                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                when (s.tab) {
+                when (tab) {
                     HouseTab.WIKI -> WikiList(s, viewModel)
                     HouseTab.MAINTENANCE -> MaintenanceList(s, viewModel)
                     HouseTab.DATES -> DatesList(s, viewModel)
@@ -102,7 +253,7 @@ fun HouseScreen(contentPadding: PaddingValues, viewModel: HouseViewModel = hiltV
             }
             FloatingActionButton(
                 onClick = {
-                    when (s.tab) {
+                    when (tab) {
                         HouseTab.WIKI -> viewModel.editWiki(null)
                         HouseTab.MAINTENANCE -> viewModel.editMaintenance(null)
                         HouseTab.DATES -> viewModel.editDate(null)
@@ -116,10 +267,173 @@ fun HouseScreen(contentPadding: PaddingValues, viewModel: HouseViewModel = hiltV
         }
     }
 
+    HouseSheets(s, viewModel)
+}
+
+/** Листы вики / ТО / дат — общие для разделов «Дома» и «Питомцев». */
+@Composable
+private fun HouseSheets(s: HouseUiState, viewModel: HouseViewModel) {
     s.openWiki?.let { a -> WikiArticleSheet(article = a, me = s.me, partner = s.partner, onDismiss = { viewModel.openWiki(null) }, onEdit = { viewModel.editWiki(a) }) }
     s.editingWiki?.let { a -> WikiEditorSheet(initial = a, onDismiss = viewModel::closeWikiEditor, onSave = viewModel::saveWiki, onDelete = viewModel::deleteWiki) }
     s.editingMaintenance?.let { m -> MaintenanceEditorSheet(initial = m, onDismiss = viewModel::closeMaintenanceEditor, onSave = viewModel::saveMaintenance, onDelete = viewModel::deleteMaintenance) }
     s.editingDate?.let { d -> DateEditorSheet(initial = d, onDismiss = viewModel::closeDateEditor, onSave = viewModel::saveDate, onDelete = viewModel::deleteDate) }
+}
+
+// ---------------------------------------------------------------- Питомцы
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PetsSection(
+    contentPadding: PaddingValues,
+    header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit,
+    hub: HouseHubViewModel,
+    viewModel: HouseViewModel,
+) {
+    val h by hub.state.collectAsStateWithLifecycle()
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
+    LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+
+    DuoScreenContainer(kind = BackgroundKind.HOME) {
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                header { }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item(key = "quick", contentType = "header") {
+                        DuoLabel("🛒 Быстро в Закупки", color = DuoTheme.style.accent)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            HouseHubViewModel.PET_QUICK.forEach { name -> SuggestionChip(onClick = { hub.addPetSupply(name) }, label = { Text(name, maxLines = 1) }) }
+                        }
+                    }
+                    item(key = "supplies_h", contentType = "header") {
+                        DuoLabel("🧺 Корм и расходники · ${h.petSupplies.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent)
+                    }
+                    if (h.petSupplies.isEmpty()) {
+                        item(key = "supplies_empty", contentType = "empty") {
+                            Text("Запасы питомца появятся здесь сами после «Купили ✓» (отдел «Для питомцев»).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(h.petSupplies, key = { it.id }, contentType = { "supply" }) { item ->
+                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(ShoppingCatalog.emojiFor(item.name, item.category), style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(app.duo.home.data.model.formatQuantity(item.quantity, item.unit) + if (item.note.isNotBlank()) " · ${item.note}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { hub.petSupplyOut(item) }) { Text("Кончилось") }
+                            }
+                        }
+                    }
+                    item(key = "wiki_h", contentType = "header") {
+                        DuoLabel("🐾 Уход, ветпаспорт, прививки · ${h.petsArticles.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent)
+                    }
+                    if (h.petsArticles.isEmpty()) {
+                        item(key = "wiki_empty", contentType = "empty") {
+                            Column {
+                                Text("Заведите карточку питомца: кличка и порода, номер чипа и ветпаспорта, график прививок, корм и дозировка, контакты ветклиники.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(6.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf("Карточка питомца", "Ветпаспорт и прививки", "Корм и дозировка", "Ветклиника и контакты").forEach { t ->
+                                        SuggestionChip(onClick = { viewModel.newWikiFromStarter(t, WikiCategories.PETS) }, label = { Text(t, maxLines = 1) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(h.petsArticles, key = { it.id }, contentType = { "article" }) { a -> WikiRow(a, onClick = { viewModel.openWiki(a) }) }
+                }
+            }
+            FloatingActionButton(
+                onClick = { viewModel.newWikiFromStarter("", WikiCategories.PETS) },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
+                contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
+            ) { Icon(Icons.Filled.Add, contentDescription = "Запись о питомце") }
+            SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+        }
+    }
+    HouseSheets(s, viewModel)
+}
+
+// ---------------------------------------------------------------- Посылки и промокоды
+
+@Composable
+private fun ParcelsSection(
+    contentPadding: PaddingValues,
+    header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit,
+    hub: HouseHubViewModel,
+) {
+    val h by hub.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
+    var addPromo by remember { mutableStateOf(false) }
+
+    DuoScreenContainer(kind = BackgroundKind.HOME) {
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                header { TextButton(onClick = { addPromo = true }) { Text("+ Промокод") } }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${h.parcelsActive}", color = DuoTheme.style.accent) }
+                    if (h.parcels.isEmpty()) {
+                        item(key = "parcels_empty", contentType = "empty") {
+                            Text("Посылки появляются из уведомлений ПВЗ и QR-кодов (авто-парсер — Фаза 8). Пока здесь пусто.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
+                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val sub = listOfNotNull(
+                                p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
+                                p.pickupAddress.takeIf { it.isNotBlank() },
+                                p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
+                                p.comment.takeIf { it.isNotBlank() },
+                            ).joinToString(" · ")
+                            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    if (h.promocodes.isEmpty()) {
+                        item(key = "promo_empty", contentType = "empty") {
+                            Text("Сохраняйте промокоды из рассылок — скопированный код Duo подхватит сам на «Главной». Или добавьте вручную кнопкой «+ Промокод».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(h.promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
+                        val clipboard = LocalClipboardManager.current
+                        DuoCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { clipboard.setText(AnnotatedString(promo.code)) },
+                            contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            containerColor = if (promo.used) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${promo.shop} · ${promo.code}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (promo.used) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                    val sub = listOfNotNull(promo.discount.takeIf { it.isNotBlank() }, promo.expiresAt?.let { "до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" }, "тап — скопировать").joinToString(" · ")
+                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(onClick = { hub.setPromoUsed(promo, !promo.used) }) { Text(if (promo.used) "Вернуть" else "Использован") }
+                            }
+                        }
+                    }
+                }
+            }
+            SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+        }
+    }
+    if (addPromo) {
+        app.duo.home.ui.home.SavePromoDialog(initialCode = "", onDismiss = { addPromo = false }, onSave = { shop, code, discount, exp -> hub.savePromo(shop, code, discount, exp); addPromo = false })
+    }
 }
 
 // ---------------------------------------------------------------- Вики
@@ -178,7 +492,7 @@ private fun WikiList(s: HouseUiState, viewModel: HouseViewModel) {
             item(key = "cat_$cat") {
                 DuoLabel("${WikiCategories.emoji(cat)} $cat · ${list.size}", modifier = Modifier.padding(top = 8.dp, bottom = 2.dp), color = DuoTheme.style.accent)
             }
-            items(list, key = { it.id }) { a -> WikiRow(a, onClick = { viewModel.openWiki(a) }) }
+            items(list, key = { it.id }, contentType = { "article" }) { a -> WikiRow(a, onClick = { viewModel.openWiki(a) }) }
         }
     }
 }
@@ -235,7 +549,7 @@ private fun MaintenanceList(s: HouseUiState, viewModel: HouseViewModel) {
                         color = if (title == "Пора") MaterialTheme.colorScheme.error else DuoTheme.style.accent,
                     )
                 }
-                items(list, key = { it.item.id }) { row ->
+                items(list, key = { it.item.id }, contentType = { "maintenance" }) { row ->
                     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editMaintenance(row.item) }, contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -311,7 +625,7 @@ private fun DatesList(s: HouseUiState, viewModel: HouseViewModel) {
             }
         } else {
             item(key = "mine_h") { DuoLabel("Наши даты · ${s.dates.size}", modifier = Modifier.padding(top = 4.dp, bottom = 2.dp), color = DuoTheme.style.accent) }
-            items(s.dates, key = { it.date.id }) { row ->
+            items(s.dates, key = { it.date.id }, contentType = { "date" }) { row ->
                 val soon = (row.daysLeft ?: Long.MAX_VALUE) <= 7
                 DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editDate(row.date) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

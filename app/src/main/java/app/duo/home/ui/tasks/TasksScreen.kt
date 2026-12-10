@@ -1,6 +1,17 @@
 package app.duo.home.ui.tasks
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -86,7 +97,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item {
+                item(key = "header", contentType = "header") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DuoHeadline("Задачи", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                         val open = s.counts[TaskFilter.ALL] ?: 0
@@ -98,15 +109,28 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TaskFilter.entries.forEach { f ->
-                            if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
-                            val n = s.counts[f] ?: 0
-                            FilterChip(
-                                selected = s.filter == f,
-                                onClick = { viewModel.setFilter(f) },
-                                label = { Text(if (n > 0 && f != TaskFilter.ALL) "${f.title} · $n" else f.title, maxLines = 1) },
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        TasksMode.entries.forEachIndexed { i, m ->
+                            SegmentedButton(
+                                selected = s.mode == m,
+                                onClick = { viewModel.setMode(m) },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = TasksMode.entries.size),
+                                label = { Text(m.title, maxLines = 1) },
                             )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (s.mode == TasksMode.LIST) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TaskFilter.entries.forEach { f ->
+                                if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
+                                val n = s.counts[f] ?: 0
+                                FilterChip(
+                                    selected = s.filter == f,
+                                    onClick = { viewModel.setFilter(f) },
+                                    label = { Text(if (n > 0 && f != TaskFilter.ALL) "${f.title} · $n" else f.title, maxLines = 1) },
+                                )
+                            }
                         }
                     }
                     if (s.allTags.isNotEmpty()) {
@@ -120,30 +144,24 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                     Spacer(Modifier.height(4.dp))
                 }
 
-                if (s.sections.isEmpty()) {
-                    item {
-                        val animal = DuoTheme.style.animalTheme
-                        EmptyState(
-                            emoji = animal?.emoji ?: "🧺",
-                            title = if (s.filter == TaskFilter.DONE) "Пока ничего не сделано" else "Здесь пусто",
-                            hint = when (s.filter) {
-                                TaskFilter.DONE -> "Закрытые задачи хранятся здесь две недели."
-                                TaskFilter.OVERDUE -> "Просроченных нет — красота!"
-                                else -> "Нажмите «+», чтобы добавить первую задачу. Можно назначить, задать срок, повтор и «чья очередь»."
-                            },
-                        )
+                if (s.mode == TasksMode.CALENDAR) {
+                    item(key = "calendar", contentType = "calendar") {
+                        TasksMonthCalendar(s, viewModel)
                     }
-                }
-
-                s.sections.forEach { section ->
-                    item(key = "h_" + section.title) {
-                        DuoLabel(
-                            "${section.title} · ${section.tasks.size}",
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                            color = if (section.title == "Просрочено") MaterialTheme.colorScheme.error else DuoTheme.style.accent,
-                        )
+                    item(key = "day_h", contentType = "header") {
+                        val today = LocalDate.now()
+                        val label = when (s.selectedDay) { today -> "Сегодня"; today.plusDays(1) -> "Завтра"; today.minusDays(1) -> "Вчера"; else -> Dates.human(Dates.toIso(s.selectedDay)) }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                            DuoLabel("$label · ${s.dayTasks.size}", color = DuoTheme.style.accent, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { viewModel.openEditorOn(s.selectedDay) }) { Text("+ На этот день") }
+                        }
                     }
-                    items(section.tasks, key = { it.id }) { task ->
+                    if (s.dayTasks.isEmpty()) {
+                        item(key = "day_empty", contentType = "empty") {
+                            Text("На этот день задач нет. Нажмите «+», чтобы добавить — дата подставится сама.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    items(s.dayTasks, key = { it.id }, contentType = { "task" }) { task ->
                         TaskRow(
                             task = task,
                             me = s.me,
@@ -153,11 +171,46 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                             onSubtask = { i -> viewModel.toggleSubtask(task, i) },
                         )
                     }
+                } else {
+                    if (s.sections.isEmpty()) {
+                        item(key = "empty", contentType = "empty") {
+                            val animal = DuoTheme.style.animalTheme
+                            EmptyState(
+                                emoji = animal?.emoji ?: "🧺",
+                                title = if (s.filter == TaskFilter.DONE) "Пока ничего не сделано" else "Здесь пусто",
+                                hint = when (s.filter) {
+                                    TaskFilter.DONE -> "Закрытые задачи хранятся здесь две недели."
+                                    TaskFilter.OVERDUE -> "Просроченных нет — красота!"
+                                    else -> "Нажмите «+», чтобы добавить первую задачу. Можно назначить, задать срок, повтор и «чья очередь»."
+                                },
+                            )
+                        }
+                    }
+
+                    s.sections.forEach { section ->
+                        item(key = "h_" + section.title, contentType = "header") {
+                            DuoLabel(
+                                "${section.title} · ${section.tasks.size}",
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                color = if (section.title == "Просрочено") MaterialTheme.colorScheme.error else DuoTheme.style.accent,
+                            )
+                        }
+                        items(section.tasks, key = { it.id }, contentType = { "task" }) { task ->
+                            TaskRow(
+                                task = task,
+                                me = s.me,
+                                partner = s.partner,
+                                onToggle = { viewModel.toggleDone(task) },
+                                onClick = { viewModel.openEditor(task) },
+                                onSubtask = { i -> viewModel.toggleSubtask(task, i) },
+                            )
+                        }
+                    }
                 }
             }
 
             FloatingActionButton(
-                onClick = { viewModel.openEditor(null) },
+                onClick = { if (s.mode == TasksMode.CALENDAR) viewModel.openEditorOn(s.selectedDay) else viewModel.openEditor(null) },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -195,6 +248,92 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
         )
     }
 }
+
+
+/** Сетка месяца: пн–вс, точки = задачи дня (цвет — приоритет/просрочка), тап — список дня ниже. */
+@Composable
+private fun TasksMonthCalendar(s: TasksUiState, viewModel: TasksViewModel) {
+    val today = LocalDate.now()
+    val cells = remember(s.month) { TasksViewModel.monthGrid(s.month) }
+    val accent = DuoTheme.style.accent
+    DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { viewModel.shiftMonth(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий месяц") }
+            Text(
+                monthTitle(s.month),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+            )
+            if (s.month != today.withDayOfMonth(1) || s.selectedDay != today) {
+                TextButton(onClick = viewModel::goToday, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Сегодня") }
+            }
+            IconButton(onClick = { viewModel.shiftMonth(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующий месяц") }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс").forEachIndexed { i, d ->
+                Text(d, style = MaterialTheme.typography.labelSmall, color = if (i >= 5) MaterialTheme.colorScheme.error.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { day ->
+                    Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                        if (day != null) {
+                            val tasks = s.tasksByDay[day].orEmpty()
+                            val selected = day == s.selectedDay
+                            val isToday = day == today
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        when {
+                                            selected -> accent
+                                            isToday -> accent.copy(alpha = 0.15f)
+                                            else -> Color.Transparent
+                                        },
+                                    )
+                                    .clickable { viewModel.selectDay(day) },
+                            ) {
+                                Text(
+                                    "${day.dayOfMonth}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isToday || selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = when {
+                                        selected -> Color.White
+                                        day.dayOfWeek.value >= 6 -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.height(6.dp)) {
+                                    tasks.take(3).forEach { t ->
+                                        val c = when {
+                                            selected -> Color.White
+                                            t.done -> MaterialTheme.colorScheme.outlineVariant
+                                            day.isBefore(today) -> MaterialTheme.colorScheme.error
+                                            t.priority >= 3 -> MaterialTheme.colorScheme.error
+                                            t.priority == 2 -> Color(0xFFE8A33D)
+                                            else -> accent
+                                        }
+                                        Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(c))
+                                    }
+                                    if (tasks.size > 3) Text("+", style = MaterialTheme.typography.labelSmall, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 1.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val MONTHS = listOf("Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь")
+private fun monthTitle(month: LocalDate): String = "${MONTHS[month.monthValue - 1]} ${month.year}"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
