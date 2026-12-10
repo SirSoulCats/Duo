@@ -9,6 +9,10 @@ import java.io.ByteArrayOutputStream
  */
 object IpPackets {
 
+    /** Номера протоколов IPv4. */
+    const val PROTO_TCP = 6
+    const val PROTO_UDP = 17
+
     data class UdpDatagram(
         val srcIp: String,
         val dstIp: String,

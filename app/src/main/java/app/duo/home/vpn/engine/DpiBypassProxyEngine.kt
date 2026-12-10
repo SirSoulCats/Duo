@@ -330,5 +330,24 @@ class DpiBypassProxyEngine(
         const val DEFAULT_PORT = 10809
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val TAG = "DpiBypass"
+
+        /**
+         * Первый TLS Record клиента → фрагменты по [strategy] (для [app.duo.home.vpn.tun.TunTcpForwarder]):
+         * один валидный Record разрезается на два с разрезом посередине SNI; не-TLS и не-ClientHello
+         * payload возвращается как есть. Список байтов пишется во внешний сокет последовательно.
+         */
+        fun splitTlsClientHelloBySni(payload: ByteArray, strategy: BypassStrategy): List<ByteArray> {
+            if (payload.isEmpty() || payload[0] != 0x16.toByte()) return listOf(payload)
+            if (payload.size < 5) return listOf(payload)
+            val recordLen = 5 + TlsClientHello.u16(payload, 3)
+            if (recordLen < 5 || recordLen > payload.size) return listOf(payload)
+            val record = payload.copyOfRange(0, recordLen)
+            val rest = payload.copyOfRange(recordLen, payload.size)
+            val fragments = BypassStrategies.plan(strategy, record)
+                .map { it.bytes }
+                .filter { it.isNotEmpty() }
+                .ifEmpty { listOf(record) }
+            return if (rest.isEmpty()) fragments else fragments + rest
+        }
     }
 }

@@ -20,22 +20,17 @@ import androidx.core.content.ContextCompat
 import app.duo.home.MainActivity
 import app.duo.home.R
 import app.duo.home.notifications.DuoNotificationChannels
+import app.duo.home.vpn.engine.BypassStrategy
 import app.duo.home.vpn.engine.DpiBypassProxyEngine
-import app.duo.home.vpn.engine.IpPackets
 import app.duo.home.vpn.engine.TgWsProxyEngine
+import app.duo.home.vpn.tun.TunTcpForwarder
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
 import java.net.Socket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
  * Системный сервис раздела «VPN» (`android.net.VpnService` + foreground service specialUse).
@@ -55,11 +50,11 @@ class DuoVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var tunInput: FileInputStream? = null
     private var tunOutput: FileOutputStream? = null
-    private var tunJob: Job? = null
+    private var tunForwarder: TunTcpForwarder? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var tgEngine: TgWsProxyEngine? = null
     private var dpiEngine: DpiBypassProxyEngine? = null
-    private val writeLock = Any()
+    private var currentStrategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT
 
     override fun onBind(intent: Intent?): IBinder? = super.onBind(intent)
 
@@ -72,7 +67,8 @@ class DuoVpnService : VpnService() {
         }
 
         val mode = VpnMode.byId(intent?.getStringExtra(EXTRA_MODE))
-        val strategy = app.duo.home.vpn.engine.BypassStrategy.byId(intent?.getStringExtra(EXTRA_STRATEGY))
+        val strategy = BypassStrategy.byId(intent?.getStringExtra(EXTRA_STRATEGY))
+        currentStrategy = strategy
         // Повторный запуск с новыми параметрами — начинаем с чистого листа
         if (tun != null || dpiEngine != null) shutdown()
 
@@ -152,56 +148,24 @@ class DuoVpnService : VpnService() {
         return true
     }
 
-    /** Цикл чтения пакетов из tun0: QUIC — в мусор, DNS — на 1.1.1.1, остальное — тишина. */
+    /**
+     * Запуск [TunTcpForwarder]: весь IP-трафик из tun0 разбирается здесь —
+     * QUIC дропается, DNS форвардится на 1.1.1.1, TCP уходит наружу через защищённые
+     * сокеты (первый TLS ClientHello — через стратегию обхода DPI).
+     */
     private fun startTunLoop(newScope: CoroutineScope) {
         val input = tunInput ?: return
         val output = tunOutput ?: return
-        tunJob = newScope.launch {
-            val buffer = ByteArray(32_767)
-            while (isActive) {
-                val len = try {
-                    input.read(buffer)
-                } catch (_: Exception) {
-                    break
-                }
-                if (len <= 0) break
-                val packet = buffer.copyOf(len)
-                when (IpPackets.decide(packet)) {
-                    IpPackets.Decision.DROP_QUIC -> VpnRuntime.onQuicDropped()
-                    IpPackets.Decision.FORWARD_DNS -> {
-                        val datagram = IpPackets.parseUdpIpv4(packet) ?: continue
-                        VpnRuntime.onDnsForwarded()
-                        launch { forwardDns(datagram, output) }
-                    }
-                    IpPackets.Decision.DROP -> Unit // TCP и чужой UDP молча отбрасываем
-                }
-            }
-        }
-    }
-
-    /** DNS-запрос → `1.1.1.1:53` через protect()-сокет; ответ возвращается в tun с теми же адресами. */
-    private fun forwardDns(query: IpPackets.UdpDatagram, tunOut: FileOutputStream) {
-        val reply = runCatching {
-            DatagramSocket().use { sock ->
-                protect(sock)
-                sock.soTimeout = DNS_TIMEOUT_MS
-                val payload = query.payload
-                sock.send(DatagramPacket(payload, payload.size, InetAddress.getByName(DOH_DNS), 53))
-                val buffer = ByteArray(2048)
-                val response = DatagramPacket(buffer, buffer.size)
-                sock.receive(response)
-                IpPackets.buildUdpIpv4(
-                    srcIp = query.dstIp,
-                    dstIp = query.srcIp,
-                    srcPort = query.dstPort,
-                    dstPort = query.srcPort,
-                    payload = buffer.copyOf(response.length),
-                )
-            }
-        }.getOrNull() ?: return
-        synchronized(writeLock) {
-            runCatching { tunOut.write(reply) }
-        }
+        val forwarder = TunTcpForwarder(
+            tunInput = input,
+            tunOutput = output,
+            protectSocket = { s -> protect(s) },
+            protectDatagram = { ds -> protect(ds) },
+            strategy = { currentStrategy },
+            dpiEngine = { dpiEngine },
+        )
+        tunForwarder = forwarder
+        forwarder.start(newScope)
     }
 
     // ------------------------------------------------------------ сеть и уведомление
@@ -275,8 +239,8 @@ class DuoVpnService : VpnService() {
      * Идемпотентна — повторные вызовы безопасны.
      */
     private fun shutdown() {
-        tunJob?.cancel()
-        tunJob = null
+        tunForwarder?.stop()
+        tunForwarder = null
         runCatching { tunInput?.close() }
         runCatching { tunOutput?.close() }
         runCatching { tun?.close() }
@@ -312,8 +276,6 @@ class DuoVpnService : VpnService() {
         private const val MTU = 1280
         private const val ADDRESS = "10.111.222.1"
         private const val PREFIX = 24
-        private const val DNS_TIMEOUT_MS = 3_000
-        private const val DOH_DNS = "1.1.1.1"
         private const val TAG = "DuoVpn"
 
         /** Пакеты, которые НЕ должны идти через VPN (диктует семья: банки и «родные» сервисы РФ). */
@@ -336,7 +298,7 @@ class DuoVpnService : VpnService() {
             "app.duo.home.debug",
         )
 
-        fun start(context: Context, mode: VpnMode, strategy: app.duo.home.vpn.engine.BypassStrategy) {
+        fun start(context: Context, mode: VpnMode, strategy: BypassStrategy) {
             val intent = Intent(context, DuoVpnService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_MODE, mode.id)
