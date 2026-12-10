@@ -29,6 +29,17 @@ enum class DuoIcon(val aliasName: String, val title: String, val bgArgb: Long, v
     HEDGEHOGS("DuoIconHedgehogs", "Ёжики", 0xFFEDE8DA, "hedgehogs"),
     COFFEE("DuoIconCoffee", "Кофе на двоих", 0xFFF3E5D7, "coffee"),
     MOON("DuoIconMoon", "Лунная ночь", 0xFF1B1A24, "moon"),
+    // пак 2 (0.6.2)
+    FROGS("DuoIconFrogs", "Лягушата", 0xFFE3F2DC, "frogs"),
+    PANDAS("DuoIconPandas", "Панды", 0xFFEEF0F2, "pandas"),
+    KOALAS("DuoIconKoalas", "Коалы", 0xFFE8ECEF, "koalas"),
+    MICE("DuoIconMice", "Мышки", 0xFFF2EAF0, "mice"),
+    SHEEP("DuoIconSheep", "Овечки", 0xFFEAF1E6, "sheep"),
+    OWLS("DuoIconOwls", "Совы", 0xFFF1E7DA, "owls"),
+    SNOWMEN("DuoIconSnowmen", "Снеговики", 0xFFDCEBF7, "snowmen"),
+    HEARTS("DuoIconHearts", "Два сердца", 0xFFFBE4E6, "hearts"),
+    CACTI("DuoIconCacti", "Кактусы", 0xFFEEF3E4, "cacti"),
+    DONUTS("DuoIconDonuts", "Пончики", 0xFFFBEBD9, "donuts"),
     ;
 
     val isAnimal: Boolean get() = figureKey != null
@@ -65,14 +76,14 @@ enum class AnimalTheme(
  * [seed] — исходный цвет, из которого генерируется гармоничная Material 3 схема.
  */
 enum class CozyPalette(val title: String, val seed: Color, val description: String) {
-    WARM_LATTE("Тёплый латте", Color(0xFFC58B5B), "карамель, молоко и корица"),
+    WARM_LATTE("Тёплый латте", Color(0xFFC58B5B), "карамель и корица"),
     SAGE_FOREST("Шалфей и лес", Color(0xFF6B8F71), "спокойная зелень и хвоя"),
     LAVENDER_EVENING("Лавандовый вечер", Color(0xFF8B7BB8), "мягкие сумерки"),
     SEA_BREEZE("Морской бриз", Color(0xFF4A90A4), "прохлада и свежесть"),
     PEACH_SUNSET("Персиковый закат", Color(0xFFE58F6B), "тёплый вечерний свет"),
     CRANBERRY_PLAID("Клюквенный плед", Color(0xFFA64B5C), "уютно, как под пледом"),
     MINT_TEA("Мятный чай", Color(0xFF5FA68A), "бодрость и лёгкость"),
-    NOTHING_RED_MONO("Nothing Red/Mono", Color(0xFFFF0000), "строгое моно с красным акцентом"),
+    NOTHING_RED_MONO("Nothing Red/Mono", Color(0xFFD71921), "моно и красный акцент"),
     CUSTOM("Свой цвет", Color(0xFF7D5BA6), "любой цвет на ваш вкус"),
 }
 

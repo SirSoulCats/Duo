@@ -52,7 +52,7 @@ fun InviteCard(family: Family) {
     val density = LocalDensity.current
     val style = DuoTheme.style
     val fg = if (style.nothingMode) Color.White else MaterialTheme.colorScheme.onSurface
-    val bg = if (style.nothingMode) Color.Black else MaterialTheme.colorScheme.surfaceContainerLowest
+    val bg = MaterialTheme.colorScheme.surfaceContainerLowest
     val payload = remember(family.id, family.inviteCode) { InviteCodes.buildQrPayload(family.id, family.inviteCode) }
     val sizePx = with(density) { 220.dp.roundToPx() }
     val qr = remember(payload, fg, bg) {

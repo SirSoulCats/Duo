@@ -13,4 +13,14 @@
     <color name="ic_hedgehogs_bg">#EDE8DA</color>
     <color name="ic_coffee_bg">#F3E5D7</color>
     <color name="ic_moon_bg">#1B1A24</color>
+    <color name="ic_frogs_bg">#E3F2DC</color>
+    <color name="ic_pandas_bg">#EEF0F2</color>
+    <color name="ic_koalas_bg">#E8ECEF</color>
+    <color name="ic_mice_bg">#F2EAF0</color>
+    <color name="ic_sheep_bg">#EAF1E6</color>
+    <color name="ic_owls_bg">#F1E7DA</color>
+    <color name="ic_snowmen_bg">#DCEBF7</color>
+    <color name="ic_hearts_bg">#FBE4E6</color>
+    <color name="ic_cacti_bg">#EEF3E4</color>
+    <color name="ic_donuts_bg">#FBEBD9</color>
 </resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DuoIconHearts: Два сердца (сгенерировано tools/gen_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E0585B" android:pathData="M46,65.8 C43.6,63.4 34,57.4 34,51.4 C34,46.6 37.36,44.2 40,44.2 C43.12,44.2 46,46.6 46,49.72 C46,46.6 48.88,44.2 52,44.2 C54.64,44.2 58,46.6 58,51.4 C58,57.4 48.4,63.4 46,65.8 Z" />
+    <path android:fillColor="#F2A0A6" android:pathData="M63,69 C61,67 53,62 53,57 C53,53 55.8,51 58,51 C60.6,51 63,53 63,55.6 C63,53 65.4,51 68,51 C70.2,51 73,53 73,57 C73,62 65,67 63,69 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M63,64.95 C61.9,63.85 57.5,61.1 57.5,58.35 C57.5,56.15 59.04,55.05 60.25,55.05 C61.68,55.05 63,56.15 63,57.58 C63,56.15 64.32,55.05 65.75,55.05 C66.96,55.05 68.5,56.15 68.5,58.35 C68.5,61.1 64.1,63.85 63,64.95 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M42.2,48 C42.2,49.22 41.22,50.2 40,50.2 C38.78,50.2 37.8,49.22 37.8,48 C37.8,46.78 38.78,45.8 40,45.8 C41.22,45.8 42.2,46.78 42.2,48 Z" />
+    <path android:fillColor="#FFD66B" android:pathData="M76,38.8 L76.82,40.87 L79.04,41.01 L77.33,42.43 L77.88,44.59 L76,43.4 L74.12,44.59 L74.67,42.43 L72.96,41.01 L75.18,40.87 Z" />
+    <path android:fillColor="#FFD66B" android:pathData="M31,67.6 L31.59,69.19 L33.28,69.26 L31.95,70.31 L32.41,71.94 L31,71 L29.59,71.94 L30.05,70.31 L28.72,69.26 L30.41,69.19 Z" />
+</vector>

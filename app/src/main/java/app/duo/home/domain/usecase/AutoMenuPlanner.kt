@@ -82,7 +82,11 @@ object AutoMenuPlanner {
         if (recipes.isEmpty() || options.days <= 0 || options.meals.isEmpty()) return emptyList()
         val dates = (0 until options.days.coerceIn(1, 31)).map { options.start.plusDays(it.toLong()) }
         val existingBy = existing.associateBy { it.id }
+        // Уже использованные блюда (в т. ч. оставленные в ячейках) и блюда по дням — чтобы не повторяться.
         val used = linkedSetOf<String>()
+        val byDate = mutableMapOf<String, MutableSet<String>>()
+        if (!options.overwrite) existing.filter { it.recipeId.isNotBlank() }.forEach { e -> used += e.recipeId; byDate.getOrPut(e.date) { mutableSetOf() } += e.recipeId }
+        val mains = recipes.filter { r -> r.tags.none { it in notMain } }.ifEmpty { recipes }
         val out = mutableListOf<MenuPlanEntry>()
 
         MealType.entries.filter { it in options.meals }.forEach { meal ->
@@ -101,9 +105,10 @@ object AutoMenuPlanner {
                     if (!options.overwrite && existingBy[nextId] != null) break
                     span++
                 }
-                val fresh = pool.filter { it.id !in used }.ifEmpty { pool }
-                val recipe = pickWeighted(fresh, { weight(it, meal, span, options.start) }, random)
+                val sameDays = (0 until span).flatMap { byDate[Dates.toIso(dates[i + it])].orEmpty() }.toSet()
+                val recipe = pickFrom(pool, mains, recipes, used, sameDays, { weight(it, meal, span, options.start) }, random)
                 used += recipe.id
+                for (d in 0 until span) byDate.getOrPut(Dates.toIso(dates[i + d])) { mutableSetOf() } += recipe.id
                 val portions = portionsFor(options.people, span)
                 val cookIso = Dates.toIso(date)
                 for (d in 0 until span) {
@@ -125,6 +130,26 @@ object AutoMenuPlanner {
             }
         }
         return out.sortedWith(compareBy<MenuPlanEntry> { it.date }.thenBy { MealType.of(it.mealType).ordinal })
+    }
+
+    /**
+     * Выбор без повторов: сначала подходящие и ещё не использованные, потом любые основные блюда без повторов,
+     * потом подходящие с повтором — но никогда то же блюдо, что уже стоит в этот день (обед ≠ ужин).
+     */
+    fun pickFrom(
+        pool: List<Recipe>, mains: List<Recipe>, all: List<Recipe>,
+        used: Set<String>, sameDays: Set<String>,
+        weight: (Recipe) -> Double, random: Random,
+    ): Recipe {
+        val tiers = listOf(
+            pool.filter { it.id !in used && it.id !in sameDays },
+            mains.filter { it.id !in used && it.id !in sameDays },
+            pool.filter { it.id !in sameDays },
+            all.filter { it.id !in sameDays },
+            pool,
+        )
+        val tier = tiers.first { it.isNotEmpty() }
+        return pickWeighted(tier, weight, random)
     }
 
     private fun <T> pickWeighted(items: List<T>, weight: (T) -> Double, random: Random): T {

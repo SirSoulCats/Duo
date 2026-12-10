@@ -17,6 +17,7 @@ object DuoNotificationChannels {
     const val POKE = "duo_poke"
     const val POKE_LOVE = "duo_poke_love"
     const val SHOPPING_LIVE = "duo_shopping_live"
+    const val PAYMENTS = "duo_payments"
 
     data class Spec(val id: String, val name: String, val description: String, val importance: Int, val vibration: LongArray?)
 
@@ -28,6 +29,7 @@ object DuoNotificationChannels {
         Spec(TIMERS, "Кулинарные таймеры", "Таймеры из шагов рецепта", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 100, 100, 100)),
         Spec(POKE, "«Тык» от партнёра", "Короткое сообщение, чтобы привлечь внимание: «возьми телефон», «иди кушать»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 50, 50, 50)),
         Spec(SHOPPING_LIVE, "Режим «В магазине»", "Тихий прогресс списка покупок, пока вы в магазине", NotificationManager.IMPORTANCE_LOW, null),
+        Spec(PAYMENTS, "Регулярные платежи", "Напоминания за 5, 3, 2 дня и за день до срока: ЖКХ, аренда, подписки", NotificationManager.IMPORTANCE_DEFAULT, longArrayOf(0, 40, 60, 40)),
         Spec(POKE_LOVE, "«Тык» — нежности", "«Скучаю», «обними меня», «спокойной ночи»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 35, 120, 35, 120, 90)),
     )
 
@@ -48,7 +50,7 @@ object DuoNotificationChannels {
                     vibrationPattern = it
                 }
                 enableLights(true)
-                lightColor = 0xFFFF0000.toInt()
+                lightColor = 0xFFD71921.toInt()
             }
             nm.createNotificationChannel(channel)
         }

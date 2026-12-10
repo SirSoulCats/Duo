@@ -316,6 +316,26 @@ class RecipesLogicTest {
     }
 
     @Test
+    fun `lunch and dinner never get the same dish even with a tiny library`() {
+        val tiny = listOf(r("a", "Курица", "Ужин", "Курица"), r("b", "Гречка", "Гарнир"))
+        repeat(20) { seed ->
+            val plan = AutoMenuPlanner.plan(tiny, AutoMenuOptions(start = LocalDate.of(2026, 12, 14), days = 2, meals = setOf(MealType.LUNCH, MealType.DINNER), batchDays = 1), random = Random(seed))
+            assertEquals(4, plan.size)
+            plan.groupBy { it.date }.values.forEach { day -> assertEquals(2, day.map { it.recipeId }.distinct().size) }
+        }
+        // Блюда, уже стоящие в ячейках, тоже считаются занятыми в этот день
+        val existing = listOf(MenuPlanEntry(id = "2026-12-14_lunch", date = "2026-12-14", mealType = "lunch", recipeId = "a", title = "Курица"))
+        repeat(10) { seed ->
+            val plan = AutoMenuPlanner.plan(tiny, AutoMenuOptions(start = LocalDate.of(2026, 12, 14), days = 1, meals = setOf(MealType.LUNCH, MealType.DINNER), batchDays = 1), existing, random = Random(seed))
+            assertEquals(listOf("b"), plan.map { it.recipeId })
+        }
+        // Пачка на 3 дня: обед и ужин — разные блюда на всех трёх днях
+        val plan3 = AutoMenuPlanner.plan(tiny, AutoMenuOptions(start = LocalDate.of(2026, 12, 14), days = 3, meals = setOf(MealType.LUNCH, MealType.DINNER), batchDays = 3), random = Random(2))
+        assertEquals(2, plan3.map { it.recipeId }.distinct().size)
+        plan3.groupBy { it.date }.values.forEach { day -> assertEquals(2, day.map { it.recipeId }.distinct().size) }
+    }
+
+    @Test
     fun `favorites are weighted higher and candidates fall back by kind`() {
         val fav = r("f", "Любимое", "Ужин", fav = true)
         assertTrue(AutoMenuPlanner.weight(fav, MealType.DINNER, 1, LocalDate.now()) > AutoMenuPlanner.weight(r("n", "Обычное", "Ужин"), MealType.DINNER, 1, LocalDate.now()))

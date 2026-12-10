@@ -11,6 +11,10 @@ import app.duo.home.core.theme.ThemeMode
 import app.duo.home.data.preferences.AppearancePreferences
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.sync.DeviceHeartbeatWorker
+import app.duo.home.sync.NotificationPollWorker
+import app.duo.home.sync.NudgeWatcher
+import app.duo.home.sync.PaymentReminderWatcher
+import app.duo.home.sync.PokeWatcher
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +27,9 @@ class DuoApp : Application(), WorkConfiguration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var appearance: AppearancePreferences
+    @Inject lateinit var pokeWatcher: PokeWatcher
+    @Inject lateinit var nudgeWatcher: NudgeWatcher
+    @Inject lateinit var paymentReminderWatcher: PaymentReminderWatcher
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -37,6 +44,12 @@ class DuoApp : Application(), WorkConfiguration.Provider {
         DuoNotificationChannels.ensureCreated(this)
         appScope.launch { initAppearanceOnFirstLaunch() }
         DeviceHeartbeatWorker.schedule(this)
+        // Уведомления «тык» / «подпихнуть» / платежи: слушатели живут столько, сколько процесс
+        // (раньше — столько, сколько MainViewModel, и после закрытия экрана больше не перезапускались).
+        pokeWatcher.start(appScope)
+        nudgeWatcher.start(appScope)
+        paymentReminderWatcher.start(appScope)
+        NotificationPollWorker.schedule(this)
     }
 
     /**

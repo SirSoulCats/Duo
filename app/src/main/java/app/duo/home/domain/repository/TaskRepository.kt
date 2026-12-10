@@ -9,6 +9,9 @@ interface TaskRepository {
     /** Все открытые задачи + выполненные за последние [doneWithinDays] дней. */
     fun observeTasks(familyId: String, doneWithinDays: Int = 14): Flow<List<Task>>
 
+    /** Разовая выборка открытых задач с сервера (фоновая проверка «подпихов»). */
+    suspend fun fetchOpen(familyId: String): Result<List<Task>>
+
     suspend fun add(familyId: String, task: Task): Result<Task>
     suspend fun update(familyId: String, task: Task): Result<Unit>
     suspend fun delete(familyId: String, taskId: String): Result<Unit>

@@ -28,17 +28,19 @@ app.duo.home
 │   ├── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl, DashboardRepositoryImpl
 │   └── dev/                  — DevFakePartner + Dev-декораторы репозиториев (тестовая половинка без сервера)
 ├── domain/repository/        — интерфейсы репозиториев
-├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь)
+├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь), AutoMenuPlanner, FinanceMath (сводка месяца «кто сколько платил», статусы платежей и напоминания 5/3/2/1/0 дней, расход по счётчикам)
 ├── notifications/            — каналы, DuoNotifier (Cozy / Nothing стиль), DuoMessagingService (FCM)
-├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч), NudgeWatcher / PokeWatcher («Подпихнуть» и «Тык» → уведомление, пока приложение живо)
+├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч); NotificationSync (единые правила показа + дедупликация по ключам, отметка только после успешного показа); PokeWatcher / NudgeWatcher / PaymentReminderWatcher (snapshot-слушатели в scope процесса, стартуют из DuoApp); NotificationPollWorker (каждые 15 мин читает с сервера «тыки», «подпихи», платежи — страховка, пока нет серверных push-ей)
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
     ├── home/                 — HomeShell (нижняя навигация) + DashboardScreen/ViewModel (Фаза 1)
     ├── tasks/                — TasksScreen / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2)
-    └── kitchen/              — KitchenScreen (Покупки + «В магазине» + Холодильник + Рецепты + Меню), KitchenViewModel, KitchenSheets (Фаза 3),
+    ├── kitchen/              — KitchenScreen (Покупки + «В магазине» + Холодильник + Рецепты + Меню), KitchenViewModel, KitchenSheets (Фаза 3),
                                 RecipesViewModel, RecipesScreen (список/меню/«Готовим»), RecipeSheets (карточка/редактор/импорт/выбор в меню) (Фаза 4),
                                 CatalogAndAutoMenuSheets (каталог рецептов, автоменю; данные — data/model/RecipeCatalog(+Data), логика — domain/usecase/AutoMenuPlanner) (0.5.1)
+    └── finance/              — FinanceScreen (Расходы · Платежи · Счётчики; бейдж «кто платил» = аватар + имя), FinanceViewModel, FinanceSheets (трата со сканером чека ФНС, регулярный платёж, показание, тарифы);
+                                модели — data/model/FinanceModels (ExpenseCategories, MeterType, FnsReceipt), чистая математика — domain/usecase/FinanceMath (Фаза 5)
 ```
 
 ### Поток «ворот»
@@ -96,9 +98,10 @@ families/{familyId}
   pantry/{itemId}       — name, quantity, unit, category, expiresAt (локальная полночь), note, addedByUid
   recipes/{recipeId}    — title, description, photoBase64Webp | photoUrl (http… или file:///android_asset/recipes/<id>.webp для каталога), ingredients[{name, qty, unit, note}], steps[], sourceUrl (duo://catalog/<id> для встроенного каталога), portions, totalMinutes, tags[], favorite, timesCooked, lastCookedAt
   menuPlan/{dateId}     — dateId = yyyy-MM-dd_mealType; date, mealType, recipeId | title (свободный текст), note, portions (0 = как в рецепте), leftoverOf (дата готовки, если это разогрев), setByUid
-  expenses/{expenseId}  — title, amount, paidByUid, splitRatio, category, date, receiptFnQrRaw
-  recurringPayments/{id}— title, amount, dayOfMonth, category, active
-  meterReadings/{id}    — type(вода_гор/вода_хол/электро), value, date
+  expenses/{expenseId}  — title, amount, paidByUid, category, date, receiptFnQrRaw, note, recurringId + period (если из регулярного платежа), createdByUid; историческое: splitRatio и kind=settle (деление/переводы убраны в 0.6.2, записи-переводы скрыты)
+  recurringPayments/{id}— title, amount (0 = разная), dayOfMonth, category, active, lastPaidPeriod (yyyy-MM), lastPaidAt, lastPaidByUid, note (splitRatio — историческое)
+  meterReadings/{id}    — type (cold/hot/electric/electric_night/gas/heat — MeterType.id), value, date, enteredByUid
+  financeSettings/main  — tariffs{typeId: ₽ за единицу}, meters[typeId] (какие счётчики есть), monthlyBudget
   promocodes/{hashId}   — shop, code, discount, expiresAt, used, sourcePackage   (id = sha1(shop+code))
   parcels/{parcelId}    — shop, qrImageBase64Webp, barcodeValue, pickupCodeDigits, pickupAddress, comment, storageDeadline, status
   wiki/{articleId}      — title, category, content, updatedAt

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DuoIconHearts: monochrome (сгенерировано tools/gen_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M46,65.8 C43.6,63.4 34,57.4 34,51.4 C34,46.6 37.36,44.2 40,44.2 C43.12,44.2 46,46.6 46,49.72 C46,46.6 48.88,44.2 52,44.2 C54.64,44.2 58,46.6 58,51.4 C58,57.4 48.4,63.4 46,65.8 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M63,69 C61,67 53,62 53,57 C53,53 55.8,51 58,51 C60.6,51 63,53 63,55.6 C63,53 65.4,51 68,51 C70.2,51 73,53 73,57 C73,62 65,67 63,69 Z" />
+</vector>

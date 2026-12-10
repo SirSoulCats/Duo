@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -231,24 +230,26 @@ private fun PaletteGrid(settings: AppearanceSettings, onSelect: (CozyPalette) ->
     val selected = if (settings.nothingMode || settings.dynamicColor || settings.animalTheme != null) null else settings.palette
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         presets.chunked(2).forEach { rowItems ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Все ячейки сетки одной высоты — иначе карточки «пляшут» от длины названий.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowItems.forEach { palette ->
                     PaletteChip(palette = palette, selected = selected == palette, onClick = { onSelect(palette) }, modifier = Modifier.weight(1f))
                 }
+                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PaletteChip(
-                palette = CozyPalette.CUSTOM,
-                selected = selected == CozyPalette.CUSTOM,
-                seedOverride = Color(settings.customSeedArgb),
-                onClick = onCustom,
-                modifier = Modifier.weight(1f),
-            )
-            FilledTonalIconButton(onClick = onCustom) { Icon(Icons.Filled.Palette, contentDescription = "Открыть палитру") }
-        }
+        PaletteChip(
+            palette = CozyPalette.CUSTOM,
+            selected = selected == CozyPalette.CUSTOM,
+            seedOverride = Color(settings.customSeedArgb),
+            onClick = onCustom,
+            modifier = Modifier.fillMaxWidth(),
+            trailing = { Icon(Icons.Filled.Palette, contentDescription = "Открыть палитру", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        )
     }
 }
+
+private val PaletteChipHeight = 84.dp
 
 @Composable
 private fun PaletteChip(
@@ -257,6 +258,7 @@ private fun PaletteChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     seedOverride: Color? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val seed = seedOverride ?: palette.seed
     val mono = palette == CozyPalette.NOTHING_RED_MONO
@@ -265,6 +267,7 @@ private fun PaletteChip(
     val shape = RoundedCornerShape(DuoTheme.style.smallCorner + 2.dp)
     Row(
         modifier = modifier
+            .height(PaletteChipHeight)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(
@@ -273,7 +276,7 @@ private fun PaletteChip(
                 shape = shape,
             )
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(36.dp)) {
@@ -282,7 +285,7 @@ private fun PaletteChip(
             Box(Modifier.size(12.dp).align(Alignment.BottomEnd).clip(CircleShape).background(dark.primary).border(1.dp, dark.surface, CircleShape))
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
                 palette.title,
                 style = MaterialTheme.typography.titleSmall,
@@ -294,9 +297,13 @@ private fun PaletteChip(
                 palette.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
         }
     }
 }
@@ -320,6 +327,16 @@ fun DuoIcon.foregroundRes(): Int = when (this) {
     DuoIcon.HEDGEHOGS -> R.drawable.ic_fg_hedgehogs
     DuoIcon.COFFEE -> R.drawable.ic_fg_coffee
     DuoIcon.MOON -> R.drawable.ic_fg_moon
+    DuoIcon.FROGS -> R.drawable.ic_fg_frogs
+    DuoIcon.PANDAS -> R.drawable.ic_fg_pandas
+    DuoIcon.KOALAS -> R.drawable.ic_fg_koalas
+    DuoIcon.MICE -> R.drawable.ic_fg_mice
+    DuoIcon.SHEEP -> R.drawable.ic_fg_sheep
+    DuoIcon.OWLS -> R.drawable.ic_fg_owls
+    DuoIcon.SNOWMEN -> R.drawable.ic_fg_snowmen
+    DuoIcon.HEARTS -> R.drawable.ic_fg_hearts
+    DuoIcon.CACTI -> R.drawable.ic_fg_cacti
+    DuoIcon.DONUTS -> R.drawable.ic_fg_donuts
 }
 
 /** Превью adaptive-иконки: фон + foreground, видимая область ≈ 66/108. */

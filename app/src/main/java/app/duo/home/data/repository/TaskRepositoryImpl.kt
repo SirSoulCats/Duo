@@ -10,6 +10,7 @@ import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,10 @@ class TaskRepositoryImpl @Inject constructor(
         val since = Dates.now() - doneWithinDays * 24L * 60 * 60 * 1000
         val recentlyDone = col(familyId).whereGreaterThan("doneAt", since).observe()
         return combine(open, recentlyDone) { a, b -> (a + b.filter { it.done }).distinctBy { it.id } }
+    }
+
+    override suspend fun fetchOpen(familyId: String): Result<List<Task>> = runCatching {
+        col(familyId).whereEqualTo("done", false).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<Task>() }
     }
 
     override suspend fun add(familyId: String, task: Task): Result<Task> = runCatching {

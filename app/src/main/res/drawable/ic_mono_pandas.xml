@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DuoIconPandas: monochrome (сгенерировано tools/gen_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M36.4,50 C36.4,52.43 34.43,54.4 32,54.4 C29.57,54.4 27.6,52.43 27.6,50 C27.6,47.57 29.57,45.6 32,45.6 C34.43,45.6 36.4,47.57 36.4,50 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54.4,50 C54.4,52.43 52.43,54.4 50,54.4 C47.57,54.4 45.6,52.43 45.6,50 C45.6,47.57 47.57,45.6 50,45.6 C52.43,45.6 54.4,47.57 54.4,50 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M53,59 C53,65.63 47.63,71 41,71 C34.37,71 29,65.63 29,59 C29,52.37 34.37,47 41,47 C47.63,47 53,52.37 53,59 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M62.4,50 C62.4,52.43 60.43,54.4 58,54.4 C55.57,54.4 53.6,52.43 53.6,50 C53.6,47.57 55.57,45.6 58,45.6 C60.43,45.6 62.4,47.57 62.4,50 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M80.4,50 C80.4,52.43 78.43,54.4 76,54.4 C73.57,54.4 71.6,52.43 71.6,50 C71.6,47.57 73.57,45.6 76,45.6 C78.43,45.6 80.4,47.57 80.4,50 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M79,59 C79,65.63 73.63,71 67,71 C60.37,71 55,65.63 55,59 C55,52.37 60.37,47 67,47 C73.63,47 79,52.37 79,59 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,41.95 C52.9,40.85 48.5,38.1 48.5,35.35 C48.5,33.15 50.04,32.05 51.25,32.05 C52.68,32.05 54,33.15 54,34.58 C54,33.15 55.32,32.05 56.75,32.05 C57.96,32.05 59.5,33.15 59.5,35.35 C59.5,38.1 55.1,40.85 54,41.95 Z" />
+</vector>

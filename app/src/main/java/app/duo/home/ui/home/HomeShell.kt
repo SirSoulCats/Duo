@@ -42,6 +42,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,10 +58,10 @@ import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
-import app.duo.home.core.theme.DuoStyle
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.BuildInfo
 import app.duo.home.ui.kitchen.KitchenScreen
+import app.duo.home.ui.finance.FinanceScreen
 import app.duo.home.ui.tasks.TasksScreen
 
 /** Вкладки нижней навигации. Разделы будущих фаз пока показывают заглушку «скоро». */
@@ -79,8 +80,25 @@ fun HomeShell(
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenDev: () -> Unit,
+    pendingTab: String? = null,
+    onPendingTabConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.TODAY) }
+    // Тап по уведомлению («тык» → Сегодня, «подпихнуть» → Задачи, платёж → Финансы).
+    LaunchedEffect(pendingTab) {
+        val target = when (pendingTab) {
+            "today" -> HomeTab.TODAY
+            "tasks" -> HomeTab.TASKS
+            "kitchen" -> HomeTab.KITCHEN
+            "finance" -> HomeTab.FINANCE
+            "more" -> HomeTab.MORE
+            else -> null
+        }
+        if (target != null) {
+            tab = target
+            onPendingTabConsumed()
+        }
+    }
     val style = DuoTheme.style
 
     Scaffold(
@@ -101,7 +119,7 @@ fun HomeShell(
                         alwaysShowLabel = true,
                         colors = if (style.nothingMode) {
                             NavigationBarItemDefaults.colors(
-                                selectedIconColor = DuoStyle.NothingRed,
+                                selectedIconColor = MaterialTheme.colorScheme.onBackground,
                                 selectedTextColor = MaterialTheme.colorScheme.onBackground,
                                 indicatorColor = Color.Transparent,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -130,6 +148,7 @@ fun HomeShell(
                     HomeTab.TODAY -> DashboardScreen(contentPadding = padding, onOpenSettings = { tab = HomeTab.MORE }, onOpenTab = { tab = it })
                     HomeTab.TASKS -> TasksScreen(contentPadding = padding)
                     HomeTab.KITCHEN -> KitchenScreen(contentPadding = padding)
+                    HomeTab.FINANCE -> FinanceScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
                         onOpenProfile = onOpenProfile,
@@ -137,14 +156,13 @@ fun HomeShell(
                         onOpenPermissions = onOpenPermissions,
                         onOpenDev = onOpenDev,
                     )
-                    else -> ComingSoonScreen(tab = current, contentPadding = padding)
                 }
             }
         }
     }
 }
 
-/** Заглушка раздела, который появится в следующей фазе. */
+/** Заглушка раздела, который появится в следующей фазе (с Фазы 5 все вкладки готовы; оставлено для будущих разделов). */
 @Composable
 fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
     val animal = DuoTheme.style.animalTheme

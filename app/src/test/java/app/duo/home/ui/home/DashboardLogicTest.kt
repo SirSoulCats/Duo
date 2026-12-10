@@ -1,6 +1,5 @@
 package app.duo.home.ui.home
 
-import app.duo.home.data.model.Expense
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.Member
@@ -31,16 +30,6 @@ class DashboardLogicTest {
         assertEquals(listOf("Ваш день рождения", "Годовщина: 2 года вместе", "Новый год"), events.map { it.title })
         assertEquals(11L, events[0].daysLeft)
         assertTrue(events.none { it.title.startsWith("День рождения: Зая") })
-    }
-
-    @Test
-    fun `balance sign follows who paid`() {
-        val expenses = listOf(
-            Expense(amount = 1000.0, paidByUid = "me", splitRatio = 0.5),
-            Expense(amount = 400.0, paidByUid = "partner", splitRatio = 0.5),
-        )
-        assertEquals(300.0, DashboardViewModel.balance(expenses, "me", "partner"), 0.001)
-        assertEquals(-300.0, DashboardViewModel.balance(expenses, "partner", "me"), 0.001)
     }
 
     @Test

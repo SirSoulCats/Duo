@@ -1,0 +1,168 @@
+package app.duo.home.ui.finance
+
+import app.duo.home.data.model.Expense
+import app.duo.home.data.model.ExpenseCategories
+import app.duo.home.data.model.FnsReceipt
+import app.duo.home.data.model.MeterReading
+import app.duo.home.data.model.MeterType
+import app.duo.home.data.model.RecurringPayment
+import app.duo.home.domain.usecase.FinanceMath
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+
+class FinanceLogicTest {
+
+    private fun millis(d: LocalDate) = FinanceMath.startOfDayMillis(d) + 12 * 60 * 60 * 1000
+
+    @Test
+    fun `fns receipt parses sum date and fiscal fields`() {
+        val r = FnsReceipt.parse("t=20261209T1230&s=1234.56&fn=9960440300123456&i=12345&fp=1234567890&n=1")
+        assertNotNull(r)
+        assertEquals(1234.56, r!!.sum, 0.001)
+        assertEquals(LocalDateTime.of(2026, 12, 9, 12, 30), r.dateTime)
+        assertEquals("9960440300123456", r.fn)
+        assertEquals("12345", r.fd)
+        assertEquals("1234567890", r.fp)
+        assertEquals(1, r.n)
+    }
+
+    @Test
+    fun `fns receipt accepts seconds comma and url form`() {
+        val r = FnsReceipt.parse("https://check.example/?t=20260101T090000&s=99,90&fn=1&i=2&fp=3&n=2")
+        assertNotNull(r)
+        assertEquals(99.9, r!!.sum, 0.001)
+        assertEquals(LocalDateTime.of(2026, 1, 1, 9, 0), r.dateTime)
+        assertEquals(2, r.n)
+    }
+
+    @Test
+    fun `fns receipt rejects garbage`() {
+        assertNull(FnsReceipt.parse(""))
+        assertNull(FnsReceipt.parse("duo://invite/abc"))
+        assertNull(FnsReceipt.parse("s=0&fn=1"))
+        assertNull(FnsReceipt.parse("hello=world"))
+    }
+
+    @Test
+    fun `month summary counts who paid without debts and groups categories`() {
+        val month = YearMonth.of(2026, 12)
+        val expenses = listOf(
+            Expense(amount = 1000.0, paidByUid = "me", category = "Продукты", date = millis(LocalDate.of(2026, 12, 1))),
+            Expense(amount = 500.0, paidByUid = "partner", category = "Продукты", date = millis(LocalDate.of(2026, 12, 5))),
+            Expense(amount = 250.0, paidByUid = "me", category = "Кафе", date = millis(LocalDate.of(2026, 12, 7))),
+            Expense(amount = 999.0, paidByUid = "me", category = "Продукты", date = millis(LocalDate.of(2026, 11, 30))), // прошлый месяц
+            Expense(amount = 300.0, paidByUid = "partner", kind = Expense.KIND_SETTLE, date = millis(LocalDate.of(2026, 12, 8))), // устаревший перевод — не трата
+        )
+        val s = FinanceMath.summary(expenses, month, "me", "partner")
+        assertEquals(1750.0, s.total, 0.001)
+        assertEquals(3, s.count)
+        assertEquals(1250.0, s.paidByMe, 0.001)
+        assertEquals(500.0, s.paidByPartner, 0.001)
+        assertEquals(0.0, FinanceMath.summary(expenses, month, "me", null).paidByPartner, 0.001)
+        assertEquals(listOf("Продукты", "Кафе"), s.byCategory.map { it.category })
+        assertEquals(1500.0 / 1750.0, s.byCategory.first().share, 0.001)
+    }
+
+    @Test
+    fun `recurring statuses mark overdue soon and paid`() {
+        val month = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 9)
+        val list = listOf(
+            RecurringPayment(id = "rent", title = "Аренда", dayOfMonth = 5),
+            RecurringPayment(id = "net", title = "Интернет", dayOfMonth = 11),
+            RecurringPayment(id = "gym", title = "Зал", dayOfMonth = 25),
+            RecurringPayment(id = "paid", title = "Квартплата", dayOfMonth = 1, lastPaidPeriod = "2026-12"),
+            RecurringPayment(id = "old", title = "Старая", dayOfMonth = 1, lastPaidPeriod = "2026-11"),
+            RecurringPayment(id = "off", title = "Выключен", dayOfMonth = 1, active = false),
+            RecurringPayment(id = "31", title = "31-е", dayOfMonth = 31),
+        )
+        val statuses = FinanceMath.recurringStatuses(list, month, today)
+        val byId = statuses.associateBy { it.payment.id }
+        assertNull(byId["off"])
+        assertTrue(byId.getValue("rent").overdue)
+        assertEquals(-4, byId.getValue("rent").daysLeft)
+        assertTrue(byId.getValue("net").soon)
+        assertFalse(byId.getValue("gym").soon)
+        assertTrue(byId.getValue("paid").paid)
+        assertFalse(byId.getValue("old").paid)
+        assertTrue(byId.getValue("old").overdue)
+        assertEquals(LocalDate.of(2026, 12, 31), byId.getValue("31").dueDate)
+        // Неоплаченные раньше оплаченных, внутри — по сроку.
+        assertEquals("paid", statuses.last().payment.id)
+        assertEquals(setOf("rent", "old"), statuses.take(2).map { it.payment.id }.toSet())
+        // Февраль: 31-е число превращается в последний день месяца.
+        val feb = FinanceMath.recurringStatuses(list, YearMonth.of(2027, 2), LocalDate.of(2027, 2, 1)).first { it.payment.id == "31" }
+        assertEquals(LocalDate.of(2027, 2, 28), feb.dueDate)
+    }
+
+    @Test
+    fun `payment reminders fire 5 3 2 1 and 0 days before due`() {
+        val list = listOf(
+            RecurringPayment(id = "rent", title = "Аренда", dayOfMonth = 10),
+            RecurringPayment(id = "paid", title = "Квартплата", dayOfMonth = 10, lastPaidPeriod = "2026-12"),
+            RecurringPayment(id = "off", title = "Выключен", dayOfMonth = 10, active = false),
+            RecurringPayment(id = "jan", title = "Январский", dayOfMonth = 2, lastPaidPeriod = "2026-12"),
+        )
+        fun on(day: LocalDate) = FinanceMath.remindersFor(list, day).associateBy { it.payment.id }
+        assertEquals(5, on(LocalDate.of(2026, 12, 5)).getValue("rent").daysLeft)
+        assertNull(on(LocalDate.of(2026, 12, 6))["rent"]) // за 4 дня не напоминаем
+        assertEquals(3, on(LocalDate.of(2026, 12, 7)).getValue("rent").daysLeft)
+        assertEquals(2, on(LocalDate.of(2026, 12, 8)).getValue("rent").daysLeft)
+        assertEquals(1, on(LocalDate.of(2026, 12, 9)).getValue("rent").daysLeft)
+        assertEquals(0, on(LocalDate.of(2026, 12, 10)).getValue("rent").daysLeft)
+        assertNull(on(LocalDate.of(2026, 12, 11))["rent"]) // просрочка — это уже не напоминание «до срока»
+        assertNull(on(LocalDate.of(2026, 12, 8))["paid"])
+        assertNull(on(LocalDate.of(2026, 12, 8))["off"])
+        // Оплаченный за декабрь платёж 2-го числа напоминает о январе.
+        val jan = on(LocalDate.of(2026, 12, 30)).getValue("jan")
+        assertEquals("2027-01", jan.period)
+        assertEquals(3, jan.daysLeft)
+        assertEquals("jan:2027-01:3", jan.key)
+    }
+
+    @Test
+    fun `meter rows compute delta and cost newest first`() {
+        val readings = listOf(
+            MeterReading(id = "a", type = "cold", value = 100.0, date = millis(LocalDate.of(2026, 10, 1))),
+            MeterReading(id = "b", type = "cold", value = 104.5, date = millis(LocalDate.of(2026, 11, 1))),
+            MeterReading(id = "c", type = "cold", value = 110.0, date = millis(LocalDate.of(2026, 12, 1))),
+            MeterReading(id = "x", type = "hot", value = 50.0, date = millis(LocalDate.of(2026, 12, 1))),
+        )
+        val rows = FinanceMath.meterRows(readings, MeterType.COLD, tariff = 50.0)
+        assertEquals(listOf("c", "b", "a"), rows.map { it.reading.id })
+        assertEquals(5.5, rows[0].delta!!, 0.001)
+        assertEquals(275.0, rows[0].cost!!, 0.001)
+        assertEquals(4.5, rows[1].delta!!, 0.001)
+        assertNull(rows[2].delta)
+        assertEquals("c", FinanceMath.lastReading(readings, MeterType.COLD)?.id)
+        val text = FinanceMath.readingsText(readings, listOf(MeterType.COLD, MeterType.HOT, MeterType.GAS), YearMonth.of(2026, 12))
+        assertTrue(text.contains("Холодная вода: 110 м³"))
+        assertTrue(text.contains("Горячая вода: 50 м³"))
+        assertFalse(text.contains("Газ"))
+    }
+
+    @Test
+    fun `category guess and money formatting`() {
+        assertEquals("Продукты", ExpenseCategories.guess("Пятёрочка"))
+        assertEquals("Кафе", ExpenseCategories.guess("Кофе с собой"))
+        assertEquals("ЖКХ", ExpenseCategories.guess("Квартплата декабрь"))
+        assertEquals("Другое", ExpenseCategories.guess("что-то"))
+        assertEquals("Другое", ExpenseCategories.guess(""))
+        assertEquals("1 234 ₽", FinanceMath.money(1234.4))
+        assertEquals("−500 ₽", FinanceMath.money(-500.0))
+        assertEquals("1 234,50 ₽", FinanceMath.moneyExact(1234.5))
+        assertEquals("1 234 ₽", FinanceMath.moneyExact(1234.0))
+        assertEquals(1234.5, FinanceMath.parseAmount("1 234,50")!!, 0.001)
+        assertNull(FinanceMath.parseAmount("abc"))
+        assertNull(FinanceMath.parseAmount("0"))
+        assertEquals("104.5", FinanceMath.formatReading(104.5))
+        assertEquals("110", FinanceMath.formatReading(110.0))
+    }
+}
