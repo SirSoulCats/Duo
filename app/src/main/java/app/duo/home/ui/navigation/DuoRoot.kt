@@ -40,6 +40,7 @@ import kotlinx.serialization.Serializable
 @Serializable object AppearanceRoute
 @Serializable object ProfileRoute
 @Serializable object PermissionsRoute
+@Serializable object CareRoute
 @Serializable object DevRoute
 @Serializable object PairingRoute
 @Serializable object QrScannerRoute
@@ -146,12 +147,14 @@ private fun HomeNavHost(pendingTab: String?, onPendingTabConsumed: () -> Unit) {
                 onOpenProfile = { navController.navigate(ProfileRoute) },
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
                 onOpenPermissions = { navController.navigate(PermissionsRoute) },
+                onOpenCare = { navController.navigate(CareRoute) },
                 onOpenDev = { navController.navigate(DevRoute) },
             )
         }
         composable<AppearanceRoute> { AppearanceScreen(onBack = { navController.popBackStack() }) }
         composable<ProfileRoute> { ProfileScreen(onBack = { navController.popBackStack() }) }
         composable<PermissionsRoute> { PermissionsScreen(onBack = { navController.popBackStack() }) }
+        composable<CareRoute> { app.duo.home.ui.settings.CareSettingsScreen(onBack = { navController.popBackStack() }) }
         composable<DevRoute> { DevScreen(onBack = { navController.popBackStack() }) }
     }
 }

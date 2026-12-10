@@ -73,16 +73,46 @@ class DashboardRepositoryImpl @Inject constructor(
     override fun observeExpensesSince(familyId: String, sinceMillis: Long): Flow<List<Expense>> =
         col(familyId, FirestorePaths.EXPENSES).whereGreaterThanOrEqualTo("date", sinceMillis).observe()
 
-    override suspend fun setMyStatus(familyId: String, uid: String, emoji: String, text: String, sourceDeviceName: String): Result<Unit> = runCatching {
-        col(familyId, FirestorePaths.STATUSES).document(uid).set(
-            mapOf(
-                "statusText" to text.trim(),
-                "emoji" to emoji,
-                "sourceDeviceName" to sourceDeviceName,
-                "updatedAt" to Dates.now(),
-            ),
-            SetOptions.merge(),
-        ).await()
+    override suspend fun fetchStatuses(familyId: String): Result<List<PartnerStatus>> = runCatching {
+        col(familyId, FirestorePaths.STATUSES).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<PartnerStatus>() }
+    }
+
+    override suspend fun setMyStatus(
+        familyId: String,
+        uid: String,
+        emoji: String,
+        text: String,
+        sourceDeviceName: String,
+        etaMinutes: Int?,
+        batteryLevel: Int?,
+        charging: Boolean?,
+    ): Result<Unit> = runCatching {
+        val now = Dates.now()
+        val data = mutableMapOf<String, Any?>(
+            "statusText" to text.trim(),
+            "emoji" to emoji,
+            "sourceDeviceName" to sourceDeviceName,
+            "updatedAt" to now,
+            // Любой новый статус снимает прежний ETA; «Еду домой» задаёт новый.
+            "etaMinutes" to etaMinutes,
+            "etaArriveAt" to etaMinutes?.let { now + it * 60_000L },
+        )
+        if (batteryLevel != null) {
+            data["batteryLevel"] = batteryLevel
+            data["charging"] = charging
+            data["batteryUpdatedAt"] = now
+        }
+        col(familyId, FirestorePaths.STATUSES).document(uid).set(data, SetOptions.merge()).await()
+    }
+
+    override suspend fun updateMyBattery(familyId: String, uid: String, level: Int, charging: Boolean, lowBatteryAt: Long?): Result<Unit> = runCatching {
+        val data = mutableMapOf<String, Any>(
+            "batteryLevel" to level,
+            "charging" to charging,
+            "batteryUpdatedAt" to Dates.now(),
+        )
+        lowBatteryAt?.let { data["lowBatteryAt"] = it }
+        col(familyId, FirestorePaths.STATUSES).document(uid).set(data, SetOptions.merge()).await()
     }
 
     override suspend fun addTask(familyId: String, task: Task): Result<Unit> = runCatching {

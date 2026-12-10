@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -79,6 +80,7 @@ fun HomeShell(
     onOpenProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenCare: () -> Unit,
     onOpenDev: () -> Unit,
     pendingTab: String? = null,
     onPendingTabConsumed: () -> Unit = {},
@@ -154,6 +156,7 @@ fun HomeShell(
                         onOpenProfile = onOpenProfile,
                         onOpenAppearance = onOpenAppearance,
                         onOpenPermissions = onOpenPermissions,
+                        onOpenCare = onOpenCare,
                         onOpenDev = onOpenDev,
                     )
                 }
@@ -191,6 +194,7 @@ fun MoreScreen(
     onOpenProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenCare: () -> Unit,
     onOpenDev: () -> Unit,
 ) {
     val accent = DuoTheme.style.accent
@@ -222,6 +226,13 @@ fun MoreScreen(
                     onClick = onOpenAppearance,
                 )
                 SettingRow(
+                    title = "Уведомления и забота",
+                    subtitle = "Тихие часы, заряд партнёру, «еду домой», плитки, виджет, кнопка",
+                    leading = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenCare,
+                )
+                SettingRow(
                     title = "Разрешения и фон",
                     subtitle = "Уведомления, батарея, настройки с ограниченным доступом",
                     leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
@@ -244,7 +255,6 @@ fun MoreScreen(
                     "📦  Посылки и ПВЗ" to "Фаза 8",
                     "📚  Домашняя вики, аптечка, ТО дома, радар дат" to "Фаза 9",
                     "🔗  Сортировщик ссылок и голосовой ввод" to "Фаза 10",
-                    "💡  Статусы заботы и Glyph на Nothing Phone" to "Фаза 6",
                 ).forEach { (title, phase) ->
                     SettingRow(title = title, subtitle = phase)
                 }

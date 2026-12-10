@@ -24,13 +24,18 @@ app.duo.home
 ├── data/
 │   ├── model/                — все модели Firestore (см. §3)
 │   ├── firestore/            — имена коллекций
-│   ├── preferences/          — DataStore: AppearancePreferences, LocalStatePreferences (deviceId, флаги)
+│   ├── preferences/          — DataStore: AppearancePreferences, LocalStatePreferences (deviceId, флаги), NotificationPreferences (тихие часы, батарея, статусы, аппаратная кнопка)
 │   ├── repository/           — AuthRepositoryImpl, UserRepositoryImpl, FamilyRepositoryImpl, DashboardRepositoryImpl
 │   └── dev/                  — DevFakePartner + Dev-декораторы репозиториев (тестовая половинка без сервера)
 ├── domain/repository/        — интерфейсы репозиториев
-├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь), AutoMenuPlanner, FinanceMath (сводка месяца «кто сколько платил», статусы платежей и напоминания 5/3/2/1/0 дней, расход по счётчикам)
-├── notifications/            — каналы, DuoNotifier (Cozy / Nothing стиль), DuoMessagingService (FCM)
-├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч); NotificationSync (единые правила показа + дедупликация по ключам, отметка только после успешного показа); PokeWatcher / NudgeWatcher / PaymentReminderWatcher (snapshot-слушатели в scope процесса, стартуют из DuoApp); NotificationPollWorker (каждые 15 мин читает с сервера «тыки», «подпихи», платежи — страховка, пока нет серверных push-ей)
+├── domain/usecase/           — TaskCompleter (закрытие задачи: повтор + ротация + хаптика + календарь), StatusUpdater (статус + батарея + ETA-push), AutoMenuPlanner, FinanceMath (сводка месяца «кто сколько платил», статусы платежей и напоминания 5/3/2/1/0 дней, расход по счётчикам)
+├── notifications/            — каналы (+ `duo_quiet` для тихих часов), DuoNotifier (Cozy / Nothing стиль, переадресация в тихий канал), DuoMessagingService (FCM-приёмник → NotificationSync.showOnce),
+│                               FcmDirectSender (FCM HTTP v1 прямо с телефона: JWT RS256 по ключу сервисного аккаунта из assets, кэш токена), PartnerPush (push партнёру по токенам его устройств с общим ключом дедупликации)
+├── sync/                     — DeviceHeartbeatWorker (HiltWorker, каждые 6 ч); NotificationSync (единые правила показа + дедупликация по ключам, отметка только после успешного показа; ключи/тексты общие для Firestore-слушателей и FCM);
+│                               PokeWatcher / NudgeWatcher / PaymentReminderWatcher / StatusWatcher (snapshot-слушатели в scope процесса, стартуют из DuoApp); BatterySync (заряд партнёру при Δ≥3 %, «телефон садится» раз в день);
+│                               NotificationPollWorker (каждые 15 мин: «тыки», «подпихи», платежи, статусы, батарея, обновление виджета — страховка, когда прямой push недоступен)
+├── quick/                    — QuickAction (status / add / capture), QuickActionActivity (окно поверх любого приложения), DuoTiles (3 плитки шторки), DuoHardwareKeyService (AccessibilityService: физическая клавиша → быстрое действие, режим обучения)
+├── widget/                   — DuoWidget (Glance, 4 вкладки Партнёр · Задачи · Покупки · Дом, скины cozy/Nothing по теме, keyguard), DuoWidgetData (снимок через Hilt EntryPoint), DuoWidgetReceiver
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
@@ -88,7 +93,7 @@ families/{familyId}
   familyName, relationshipStartDate (yyyy-MM-dd), inviteCode (4 цифры), createdAt, createdByUid,
   memberUids[], memberCount
   members/{userId}      — зеркало профиля + customNicknameByPartner (пишет партнёр)
-  statuses/{userId}     — statusText, emoji, etaMinutes, batteryLevel, sourceDeviceName, updatedAt
+  statuses/{userId}     — statusText, emoji, etaMinutes, etaArriveAt, batteryLevel, charging, batteryUpdatedAt, lowBatteryAt, sourceDeviceName, updatedAt
   tasks/{taskId}        — title, notes, assigneeUid ("" = вместе), dueDate (локальная полночь, ms), dueTime "HH:mm", repeatRule none|daily|weekly|monthly,
                           rotate («чья очередь»), priority 0..3, tags[], subtasks[{title, done}], done, doneByUid, doneAt, nudgedAt, nudgedByUid, createdByUid, createdAt, updatedAt
   taskTemplates/{id}    — title, notes, defaultAssigneeUid?, repeatRule, rotate, priority, tags[], subtasks[], createdByUid, createdAt, useCount
@@ -140,4 +145,9 @@ families/{familyId}
 
 - Каналы созданы в `DuoApp.onCreate`: `duo_general`, `duo_eta_home`, `duo_nudge_urgent`, `duo_parcel_ready`, `duo_timers` — в Nothing OS к каждому привязывается свой Glyph-паттерн.
 - `DuoNotifier`: в Nothing-режиме — `DecoratedCustomViewStyle` с моноширинным заголовком капсом, красной точкой и коротким вибро `0-30-40-30`; в Cozy — `BigTextStyle`.
-- FCM: `DuoMessagingService` показывает data-сообщения (`title`, `body`, `channel`, `deepLink`) и обновляет токен устройства.
+- FCM: `DuoMessagingService` показывает data-сообщения (`key`, `channel`, `title`, `body`, `notificationId`, `deepLink`) через `NotificationSync.showOnce` и обновляет токен устройства.
+- **Push без сервера (0 ₽).** `FcmDirectSender` отправляет FCM HTTP v1 прямо с телефона: ключ сервисного аккаунта лежит в `assets/fcm_service_account.json` (в git не попадает, CI пишет из секрета `FCM_SERVICE_ACCOUNT_JSON`), access-token получается по JWT RS256 и кэшируется. `PartnerPush` шлёт на все `devices[].fcmToken` партнёра. Источник правды — Firestore; push только будит телефон. Если ключа нет — всё доходит фоновой проверкой (≤ 15 мин).
+- **Дедупликация.** Одно событие = один ключ (`poke:{id}`, `nudge:{taskId}:{nudgedAt}`, `eta:{uid}:{updatedAt}`, `lowbat:{uid}:{lowBatteryAt}`, `status:{uid}:{updatedAt}`, `payment:{id}:{period}:{days}`); его вычисляют одинаково отправитель (для push) и получатель (из Firestore), а `NotificationSync.showOnce` показывает первый пришедший и игнорирует остальные.
+- **Тихие часы** (`NotificationPreferences`, по умолчанию 23:00–08:00): `DuoNotifier` переводит обычные уведомления в канал `duo_quiet` (IMPORTANCE_LOW); `duo_nudge_urgent` пробивается, если включено «Срочное пробивается»; `duo_shopping_live` и `duo_timers` не приглушаются.
+- **Статусы заботы.** `StatusUpdater` пишет статус + заряд (если «Делиться зарядом»), для «Еду домой» сохраняет `etaArriveAt`; получатель считает `etaLeftMinutes` локально (нет лишних записей). `BatterySync` делится зарядом при изменении ≥ 3 % и один раз в день шлёт «телефон садится» (≤ 15 %, не на зарядке).
+- **Вне приложения.** `QuickActionActivity` (тема `Theme.Duo.Quick`, прозрачная) — одно окно для плиток, виджета и аппаратной кнопки; `DuoHardwareKeyService` — AccessibilityService только с `flagRequestFilterKeyEvents` (без чтения экрана), режим обучения сохраняет `keyCode` в DataStore. Виджет — Glance с `PreferencesGlanceStateDefinition` (вкладка на экземпляр), данные через `@EntryPoint`, обновление при уходе из приложения и из `NotificationPollWorker`.

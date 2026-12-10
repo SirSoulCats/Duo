@@ -106,6 +106,9 @@ class DashboardViewModel @Inject constructor(
     private val completer: TaskCompleter,
     private val pokes: PokeRepository,
     private val shopping: ShoppingRepository,
+    private val partnerPush: app.duo.home.notifications.PartnerPush,
+    private val batterySync: app.duo.home.sync.BatterySync,
+    private val statusUpdater: app.duo.home.domain.usecase.StatusUpdater,
 ) : ViewModel() {
 
     private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -182,14 +185,25 @@ class DashboardViewModel @Inject constructor(
 
     // ---------------- Статус ----------------
 
-    fun setMyStatus(emoji: String, text: String) {
+    /**
+     * Мой статус. Для «Еду домой» передаётся [etaMinutes] — партнёр получит уведомление с обратным отсчётом
+     * (канал «Еду домой») и push, если он настроен. К любому статусу прикладывается текущий заряд.
+     */
+    fun setMyStatus(emoji: String, text: String, etaMinutes: Int? = null) {
         val m = me.value ?: return
         if (m.familyId.isBlank()) return
+        val partner = state.value.partner
         viewModelScope.launch {
-            dashboard.setMyStatus(m.familyId, m.uid, emoji, text, deviceName())
+            statusUpdater.set(m, partner, emoji, text, etaMinutes)
                 .onSuccess { haptics.tap() }
                 .onFailure { e -> transient.update { it.copy(message = "Не удалось обновить статус: ${e.message}") } }
         }
+    }
+
+    /** При возврате в приложение — поделиться зарядом (если включено). */
+    fun syncBattery() {
+        val m = me.value ?: return
+        viewModelScope.launch { runCatching { batterySync.sync(m, state.value.partner) } }
     }
 
     /**
@@ -210,8 +224,19 @@ class DashboardViewModel @Inject constructor(
         )
         viewModelScope.launch {
             pokes.send(m.familyId, poke).fold(
-                onSuccess = {
+                onSuccess = { saved ->
                     haptics.nothingPulse()
+                    if (!fake) {
+                        val myName = m.customNicknameByPartner.ifBlank { m.displayName }
+                        partnerPush.send(
+                            partner = partner,
+                            key = app.duo.home.sync.NotificationSync.pokeKey(saved.id),
+                            channelId = app.duo.home.notifications.DuoNotificationChannels.forPoke(kind),
+                            title = app.duo.home.sync.NotificationSync.pokeTitle(myName, emoji),
+                            body = text,
+                            deepLink = "today",
+                        )
+                    }
                     val name = partner.customNicknameByPartner.ifBlank { partner.displayName }
                     transient.update { it.copy(message = if (fake) "Тык отправлен вам от имени $name — ждите уведомление" else "Тык отправлен: $emoji $text → $name") }
                 },
@@ -219,8 +244,6 @@ class DashboardViewModel @Inject constructor(
             )
         }
     }
-
-    private fun deviceName(): String = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
 
     // ---------------- Задачи ----------------
 

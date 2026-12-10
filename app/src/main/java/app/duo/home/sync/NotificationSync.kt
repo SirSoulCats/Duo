@@ -2,6 +2,7 @@ package app.duo.home.sync
 
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
+import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.Poke
 import app.duo.home.data.model.RecurringPayment
 import app.duo.home.data.model.Task
@@ -30,6 +31,53 @@ class NotificationSync @Inject constructor(
     private val localState: LocalStatePreferences,
     private val notifier: DuoNotifier,
 ) {
+    /**
+     * Показать уведомление ровно один раз на ключ — общая точка для watcher-ов, фоновой проверки и FCM-приёмника.
+     * Возвращает true, если уведомление показано сейчас (false — уже показывали или нет разрешения).
+     */
+    suspend fun showOnce(key: String, channelId: String, title: String, text: String, deepLink: String?, id: Int = key.notificationId()): Boolean {
+        if (localState.isNotificationSeen(key)) return false
+        val shown = notifier.show(id = id, channelId = channelId, title = title, text = text, deepLink = deepLink)
+        if (shown) localState.markNotificationSeen(key)
+        return shown
+    }
+
+    /**
+     * Статусы партнёра: «Еду домой» (ETA) и «батарея села» — всегда; смена любого статуса — если включено в настройках.
+     */
+    suspend fun handleStatuses(me: Member, statuses: List<PartnerStatus>, members: List<Member>, statusChangeAlerts: Boolean) {
+        val now = Dates.now()
+        statuses.filter { it.uid != me.uid && it.uid.isNotBlank() }.forEach { st ->
+            val name = members.displayNameOf(st.uid) ?: "Партнёр"
+            if (st.etaArriveAt != null && st.etaMinutes != null && now - st.updatedAt < STATUS_TTL_MS) {
+                showOnce(
+                    key = etaKey(st.uid, st.updatedAt),
+                    channelId = DuoNotificationChannels.ETA_HOME,
+                    title = etaTitle(name),
+                    text = etaText(st),
+                    deepLink = "today",
+                )
+            } else if (statusChangeAlerts && st.statusText.isNotBlank() && now - st.updatedAt < STATUS_TTL_MS) {
+                showOnce(
+                    key = "status:${st.uid}:${st.updatedAt}",
+                    channelId = DuoNotificationChannels.GENERAL,
+                    title = "$name: ${st.emoji} ${st.statusText}".trim(),
+                    text = st.sourceDeviceName.ifBlank { "Статус обновлён" },
+                    deepLink = "today",
+                )
+            }
+            if (st.lowBatteryAt > 0 && now - st.lowBatteryAt < STATUS_TTL_MS) {
+                showOnce(
+                    key = "lowbat:${st.uid}:${st.lowBatteryAt}",
+                    channelId = DuoNotificationChannels.GENERAL,
+                    title = "🔋 У $name садится телефон",
+                    text = "Осталось ${st.batteryLevel ?: "мало"}% — если что-то важное, лучше написать сейчас.",
+                    deepLink = "today",
+                )
+            }
+        }
+    }
+
     /** «Тык» адресован мне, не старше [POKE_TTL_MS]. */
     suspend fun handlePokes(me: Member, pokes: List<Poke>, members: List<Member>) {
         val now = Dates.now()
@@ -37,17 +85,15 @@ class NotificationSync @Inject constructor(
             .filter { it.toUid == me.uid && it.fromUid != me.uid && it.id.isNotBlank() && now - it.createdAt < POKE_TTL_MS }
             .sortedBy { it.createdAt }
             .forEach { poke ->
-                val key = "poke:${poke.id}"
-                if (localState.isNotificationSeen(key)) return@forEach
                 val senderName = members.displayNameOf(poke.fromUid) ?: "Партнёр"
-                val shown = notifier.show(
+                showOnce(
+                    key = pokeKey(poke.id),
                     id = poke.id.notificationId(),
                     channelId = DuoNotificationChannels.forPoke(poke.kind),
-                    title = "$senderName ${poke.emoji}",
+                    title = pokeTitle(senderName, poke.emoji),
                     text = poke.text,
                     deepLink = "today",
                 )
-                if (shown) localState.markNotificationSeen(key)
             }
     }
 
@@ -60,17 +106,15 @@ class NotificationSync @Inject constructor(
             .filter { now - (it.nudgedAt ?: 0L) < NUDGE_TTL_MS }
             .sortedBy { it.nudgedAt }
             .forEach { task ->
-                val key = "nudge:${task.id}:${task.nudgedAt}"
-                if (localState.isNotificationSeen(key)) return@forEach
                 val senderName = members.displayNameOf(task.nudgedByUid)
-                val shown = notifier.show(
+                showOnce(
+                    key = nudgeKey(task.id, task.nudgedAt ?: 0L),
                     id = task.id.notificationId(),
                     channelId = DuoNotificationChannels.NUDGE_URGENT,
-                    title = if (senderName != null) "$senderName подпихивает 👉" else "Подпихнули 👉",
-                    text = task.title + if (task.assigneeUid.isBlank()) " — это общая задача" else "",
+                    title = nudgeTitle(senderName),
+                    text = nudgeText(task.title, task.assigneeUid.isBlank()),
                     deepLink = "tasks",
                 )
-                if (shown) localState.markNotificationSeen(key)
             }
     }
 
@@ -87,7 +131,6 @@ class NotificationSync @Inject constructor(
         if (now < QUIET_UNTIL || now >= QUIET_FROM) return
         FinanceMath.remindersFor(payments, today).forEach { rem ->
             val key = "payment:${rem.key}"
-            if (localState.isNotificationSeen(key)) return@forEach
             val r = rem.payment
             val whenText = when (rem.daysLeft) {
                 0 -> "Сегодня"
@@ -100,14 +143,14 @@ class NotificationSync @Inject constructor(
                 if (r.amount > 0) FinanceMath.money(r.amount) else null,
                 members.displayNameOf(r.lastPaidByUid)?.let { "в прошлый раз платил(а) $it" },
             )
-            val shown = notifier.show(
+            showOnce(
+                key = key,
                 id = ("payment:" + r.id + ":" + rem.period).notificationId(),
                 channelId = DuoNotificationChannels.PAYMENTS,
                 title = "$whenText: ${r.title}",
                 text = details.joinToString(" · "),
                 deepLink = "finance",
             )
-            if (shown) localState.markNotificationSeen(key)
         }
     }
 
@@ -119,6 +162,24 @@ class NotificationSync @Inject constructor(
     companion object {
         const val POKE_TTL_MS = 6 * 60 * 60_000L
         const val NUDGE_TTL_MS = 12 * 60 * 60_000L
+        const val STATUS_TTL_MS = 3 * 60 * 60_000L
+
+        // Ключи и тексты общие для получателя (Firestore) и отправителя (FCM push), чтобы совпадали 1:1.
+        fun pokeKey(pokeId: String) = "poke:$pokeId"
+        fun nudgeKey(taskId: String, nudgedAt: Long) = "nudge:$taskId:$nudgedAt"
+        fun etaKey(uid: String, updatedAt: Long) = "eta:$uid:$updatedAt"
+        fun etaTitle(name: String) = "$name едет домой 🚗"
+        fun pokeTitle(senderName: String, emoji: String) = "$senderName $emoji"
+        fun nudgeTitle(senderName: String?) = if (senderName != null) "$senderName подпихивает 👉" else "Подпихнули 👉"
+        fun nudgeText(taskTitle: String, shared: Boolean) = taskTitle + if (shared) " — это общая задача" else ""
+        fun etaText(st: PartnerStatus): String {
+            val left = st.etaLeftMinutes ?: st.etaMinutes ?: 0
+            return when {
+                left <= 0 -> "Уже должен(на) быть дома"
+                left == 1 -> "Будет через минуту"
+                else -> "Будет через $left мин"
+            }
+        }
         val QUIET_UNTIL: LocalTime = LocalTime.of(9, 0)
         val QUIET_FROM: LocalTime = LocalTime.of(22, 0)
         private val dueFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))

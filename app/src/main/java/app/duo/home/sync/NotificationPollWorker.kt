@@ -10,7 +10,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.duo.home.core.util.Dates
+import app.duo.home.data.preferences.NotificationPreferences
 import app.duo.home.domain.repository.AuthRepository
+import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.FinanceRepository
 import app.duo.home.domain.repository.PokeRepository
@@ -24,10 +26,10 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Фоновая проверка уведомлений, когда процесс приложения убит и snapshot-слушатели не работают:
- * раз в ~15 минут (минимум WorkManager) читаем с сервера свежие «тыки», «подпихи» и регулярные платежи
+ * раз в ~15 минут (минимум WorkManager) читаем с сервера свежие «тыки», «подпихи», статусы («еду домой», «батарея села») и регулярные платежи, а также отправляем партнёру свой заряд
  * и показываем то, что ещё не показывали ([NotificationSync] дедуплицирует по ключам).
  *
- * Это клиентская страховка до серверных push-ей (Cloud Functions, Фаза 6): задержка до 15 минут,
+ * Это клиентская страховка на случай, когда прямой FCM push недоступен (нет ключа в сборке, нет сети у отправителя): задержка до 15 минут,
  * в Doze — дольше. Пока процесс жив, уведомления приходят мгновенно через watcher-ы.
  */
 @HiltWorker
@@ -40,6 +42,9 @@ class NotificationPollWorker @AssistedInject constructor(
     private val pokes: PokeRepository,
     private val tasks: TaskRepository,
     private val finance: FinanceRepository,
+    private val dashboard: DashboardRepository,
+    private val prefs: NotificationPreferences,
+    private val battery: BatterySync,
     private val sync: NotificationSync,
 ) : CoroutineWorker(context, params) {
 
@@ -60,6 +65,11 @@ class NotificationPollWorker @AssistedInject constructor(
         finance.fetchRecurring(fid)
             .onSuccess { sync.handlePaymentReminders(it, members) }
             .onFailure { failed = true }
+        dashboard.fetchStatuses(fid)
+            .onSuccess { sync.handleStatuses(me, it, members, prefs.current().statusChangeAlerts) }
+            .onFailure { failed = true }
+        runCatching { battery.sync(me, members.firstOrNull { it.uid != me.uid }) }
+        app.duo.home.widget.DuoWidget.refresh(applicationContext)
         return if (failed && runAttemptCount < 2) Result.retry() else Result.success()
     }
 

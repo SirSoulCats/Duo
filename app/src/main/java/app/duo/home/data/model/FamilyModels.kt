@@ -76,8 +76,20 @@ data class PartnerStatus(
     @DocumentId val uid: String = "",
     val statusText: String = "",
     val emoji: String = "",
+    /** «Еду домой»: сколько минут до дома на момент установки статуса. */
     val etaMinutes: Int? = null,
+    /** «Еду домой»: ожидаемое время прибытия (epoch millis) — для обратного отсчёта у партнёра. */
+    val etaArriveAt: Long? = null,
     val batteryLevel: Int? = null,
+    val charging: Boolean? = null,
+    /** Когда заряд последний раз опускался ниже порога (партнёру — уведомление «позвони, пока не села»). */
+    val lowBatteryAt: Long = 0L,
+    val batteryUpdatedAt: Long = 0L,
     val sourceDeviceName: String = "",
     val updatedAt: Long = 0L,
-)
+) {
+    /** Минут до дома с учётом прошедшего времени; null — если статус не «в пути». */
+    @get:Exclude
+    val etaLeftMinutes: Int?
+        get() = etaArriveAt?.let { ((it - System.currentTimeMillis()) / 60_000L).toInt() }
+}

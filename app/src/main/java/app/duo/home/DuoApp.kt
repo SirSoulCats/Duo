@@ -15,6 +15,7 @@ import app.duo.home.sync.NotificationPollWorker
 import app.duo.home.sync.NudgeWatcher
 import app.duo.home.sync.PaymentReminderWatcher
 import app.duo.home.sync.PokeWatcher
+import app.duo.home.sync.StatusWatcher
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ class DuoApp : Application(), WorkConfiguration.Provider {
     @Inject lateinit var pokeWatcher: PokeWatcher
     @Inject lateinit var nudgeWatcher: NudgeWatcher
     @Inject lateinit var paymentReminderWatcher: PaymentReminderWatcher
+    @Inject lateinit var statusWatcher: StatusWatcher
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -49,6 +51,7 @@ class DuoApp : Application(), WorkConfiguration.Provider {
         pokeWatcher.start(appScope)
         nudgeWatcher.start(appScope)
         paymentReminderWatcher.start(appScope)
+        statusWatcher.start(appScope)
         NotificationPollWorker.schedule(this)
     }
 

@@ -413,6 +413,79 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- ===== Фаза 6: быстрые действия вне приложения ===== -->
+        <activity
+            android:name=".quick.QuickActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:showWhenLocked="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Duo.Quick"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".quick.StatusTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_status"
+            android:label="@string/tile_status"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <service
+            android:name=".quick.QuickAddTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_add"
+            android:label="@string/tile_quick_add"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <service
+            android:name=".quick.CaptureTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_capture"
+            android:label="@string/tile_capture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <!-- Аппаратная кнопка (Essential Key / громкость) → быстрое действие. Включается пользователем вручную. -->
+        <service
+            android:name=".quick.DuoHardwareKeyService"
+            android:exported="true"
+            android:label="Duo · аппаратная кнопка"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/hardware_key_service" />
+        </service>
+
+        <!-- Виджет (Glance): 4 вкладки, 2 скина, можно на экран блокировки -->
+        <receiver
+            android:name=".widget.DuoWidgetReceiver"
+            android:exported="true"
+            android:label="Duo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/duo_widget_info" />
+        </receiver>
+
         <!-- FCM: пробуждение устройства партнёра -->
         <service
             android:name=".notifications.DuoMessagingService"

@@ -56,6 +56,21 @@ jobs:
             echo "::warning::Нет ни секрета GOOGLE_SERVICES_JSON_BASE64, ни app/google-services.json — собран APK с заглушкой Firebase (вход не заработает)"
           fi
 
+      - name: Prepare FCM service account (прямые push-уведомления, необязательно)
+        env:
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -n "$FCM_SERVICE_ACCOUNT_JSON" ]; then
+            case "$FCM_SERVICE_ACCOUNT_JSON" in
+              \{*) printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" > app/src/main/assets/fcm_service_account.json ;;
+              *)   echo "$FCM_SERVICE_ACCOUNT_JSON" | base64 -d > app/src/main/assets/fcm_service_account.json ;;
+            esac
+            python3 -c "import json; d=json.load(open('app/src/main/assets/fcm_service_account.json')); print('FCM push: ключ сервисного аккаунта для проекта', d['project_id'])"
+          else
+            echo "::notice::Секрет FCM_SERVICE_ACCOUNT_JSON не задан — прямые push-уведомления выключены, события доходят фоновой проверкой (до 15 минут). См. docs/SETUP.md → Cloud Messaging"
+          fi
+
       - name: Unit tests
         run: |
           set -o pipefail

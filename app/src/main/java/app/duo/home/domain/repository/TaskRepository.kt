@@ -24,8 +24,8 @@ interface TaskRepository {
 
     suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean): Result<Unit>
 
-    /** «Подпихнуть» исполнителя. */
-    suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Unit>
+    /** «Подпихнуть» исполнителя. Возвращает записанную метку `nudgedAt` (нужна как ключ push-уведомления). */
+    suspend fun nudge(familyId: String, taskId: String, byUid: String): Result<Long>
 
     // --- Шаблоны ---
     fun observeTemplates(familyId: String): Flow<List<TaskTemplate>>
