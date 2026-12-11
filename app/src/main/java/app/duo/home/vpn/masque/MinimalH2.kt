@@ -666,7 +666,7 @@ internal class MinimalH2(
                     0x5 -> { // SETTINGS_MAX_FRAME_SIZE — не валидируем: Cloudflare шлёт
                         // нестандартные значения, а наш кадр (капсула ≈1.3 КБ) и так
                         // меньше любого допустимого лимита (≥16 КБ по RFC)
-                        if (value in 16384..16777215) maxFrameSize = value
+                        if (value in 16384..16777215) maxFrameSize = value.toInt()
                     }
                     else -> Unit // остальные — не влияют на нашу отправку
                 }
