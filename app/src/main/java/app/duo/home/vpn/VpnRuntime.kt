@@ -16,9 +16,9 @@ data class VpnRuntimeState(
     val mode: VpnMode = VpnMode.SMART,
     val strategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT,
     val startedAt: Long = 0L,
-    /** Сколько MTProto-сессий открыто: WebSocket-мост или прямой релей с desync-сплитом. */
+    /** Сколько MTProto-сессий открыто (легаси-счётчик; нативный движок пока не обновляет). */
     val tgBridges: Int = 0,
-    /** Сколько соединений прошло через DpiBypassProxyEngine. */
+    /** Сколько соединений прошло через DPI-обход (легаси-счётчик). */
     val dpiConnections: Int = 0,
     val quicDropped: Long = 0L,
     val dnsForwarded: Long = 0L,
@@ -53,7 +53,7 @@ object VpnRuntime {
     private val _rxPackets = AtomicLong()
     private val _txPackets = AtomicLong()
 
-    /** Живой размер таблицы TCP-сессий tun-стека (TunTcpForwarder) — для диагностики. */
+    /** Живой размер таблицы TCP-сессий (легаси-счётчик туннельного стека) — для диагностики. */
     @Volatile
     var tcpSessions: Int = 0
 

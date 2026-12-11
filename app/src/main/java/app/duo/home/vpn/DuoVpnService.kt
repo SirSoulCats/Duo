@@ -19,59 +19,49 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.duo.home.MainActivity
 import app.duo.home.R
+import app.duo.home.data.vpn.DuoVpnNative
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.vpn.engine.BypassStrategy
-import app.duo.home.vpn.engine.DpiBypassProxyEngine
-import app.duo.home.vpn.engine.TgWsProxyEngine
-import app.duo.home.vpn.tun.TunTcpForwarder
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.net.DatagramSocket
-import java.net.Socket
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 
 /**
- * Системный сервис раздела «VPN» (`android.net.VpnService` + foreground service specialUse).
+ * Системный сервис раздела «VPN» (`android.net.VpnService` + foreground service specialUse) —
+ * обёртка над нативным C-движком [DuoVpnNative] (`libduovpn.so`, POSIX sockets + pthreads).
+ *
+ * Lifecycle: `Builder.establish()` → `detachFd()` → fd передаётся в JNI (`startTunnel`);
+ * владение fd переходит нативному коду, `stopTunnel()` закрывает его на стороне C.
  *
  * В `VpnService.Builder`: сессия «Duo VPN», MTU 1280, адрес `10.111.222.1/24`, DNS `1.1.1.1` / `1.0.0.1`,
- * системный HTTP-прокси `127.0.0.1:10809` (TCP/HTTPS уходит в DpiBypassProxyEngine) и
+ * системный HTTP-прокси `127.0.0.1:10808` (нативный движок понимает и HTTP CONNECT, и SOCKS5) и
  * `addDisallowedApplication` для российских банков, маркетплейсов, Яндекса, Госуслуг и самого Duo —
  * они ходят в сеть напрямую.
  *
- * В цикле `tun0`: все пакеты `UDP 443 (QUIC)` отбрасываются (клиенты уходят на TCP/TLS),
- * `UDP 53` форвардится на `1.1.1.1` через защищённый (`protect()`) сокет, остальное молча
- * отбрасывается — TCP перехватывается системным прокси, а не туннелем.
+ * Нативный TUN reader дропает `UDP 443 (QUIC)` (клиенты уходят на TCP/TLS), остальные пакеты
+ * читаются и отбрасываются — TCP приложений уходит через системный прокси/локальный SOCKS5,
+ * DNS Duo — вне tun0 (Duo в DISALLOWED_PACKAGES).
+ *
+ * Стратегии обхода DPI (`BypassStrategy` → код нативного движка): OOB_URGENT_DESYNC → 0,
+ * TLS_RECORD_SPLIT → 1, TCP_MULTI_SPLIT / CHUNKED_8B → 2 (2-байтовый сплит).
  */
 class DuoVpnService : VpnService() {
 
-    private var scope: CoroutineScope? = null
-    private var tun: ParcelFileDescriptor? = null
-    private var tunInput: FileInputStream? = null
-    private var tunOutput: FileOutputStream? = null
-    private var tunForwarder: TunTcpForwarder? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    private var tgEngine: TgWsProxyEngine? = null
-    private var dpiEngine: DpiBypassProxyEngine? = null
-    private var currentStrategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT
+    private var vpnInterface: ParcelFileDescriptor? = null
 
     override fun onBind(intent: Intent?): IBinder? = super.onBind(intent)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Два экшена: ACTION_START (и любой повторный запуск) / ACTION_STOP
         if (intent?.action == ACTION_STOP) {
-            shutdown() // закрывает fd, отменяет scope, гасит движки, stopForeground + VpnRuntime.onStopped
+            shutdown() // гасит нативный движок, снимает foreground + VpnRuntime.onStopped
             stopSelf()
             return START_NOT_STICKY
         }
 
         val mode = VpnMode.byId(intent?.getStringExtra(EXTRA_MODE))
         val strategy = BypassStrategy.byId(intent?.getStringExtra(EXTRA_STRATEGY))
-        currentStrategy = strategy
         // Повторный запуск с новыми параметрами — начинаем с чистого листа
-        if (tun != null || dpiEngine != null) shutdown()
+        if (VpnRuntime.state.value.enabled || DuoVpnNative.isTunnelRunning()) shutdown()
 
         // Если система не даёт поднять foreground service из фона (API 31+) — гасимся без краша
         val foreground = runCatching { startForegroundCompat(buildNotification(mode)) }
@@ -85,29 +75,18 @@ class DuoVpnService : VpnService() {
         // его DatagramSocket'ы исключаются из маршрута tun0
         datagramProtector = { ds -> protect(ds) }
 
-        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        scope = newScope
-
-        // Движки проксирования работают во всех режимах; protect() исключает их сокеты из tun0.
-        // Порядок важен: апстрим WS Telegram-моста (10808) идёт через DPI-движок (10809).
-        val protectSocket: (Socket) -> Unit = { s -> protect(s) }
-        dpiEngine = DpiBypassProxyEngine(strategy = strategy, socketProtector = protectSocket).also { it.start() }
-        tgEngine = TgWsProxyEngine(
-            socketProtector = protectSocket,
-            dpiProxyPort = DpiBypassProxyEngine.DEFAULT_PORT,
-        ).also { it.start() }
-
-        // «Турбо без смены IP» — только локальные прокси, туннель не поднимаем
-        if (mode != VpnMode.TURBO) {
-            if (!establishVpn()) {
+        val strategyCode = nativeStrategyCode(strategy)
+        if (mode == VpnMode.TURBO) {
+            // «Турбо без смены IP» — только нативный прокси 10808, туннель не поднимаем
+            val rc = DuoVpnNative.startTunnel(this, -1, strategyCode)
+            VpnRuntime.log("Турбо-режим: нативный прокси без туннеля (rc=$rc)")
+        } else {
+            if (!establishVpn(strategyCode)) {
                 VpnRuntime.log("Согласие на VPN отозвано — останавливаемся")
                 shutdown()
                 stopSelf()
                 return START_NOT_STICKY
             }
-            startTunLoop(newScope)
-        } else {
-            VpnRuntime.log("Турбо-режим: туннель не поднимается, IP не меняется")
         }
 
         registerNetworkCallback()
@@ -129,21 +108,23 @@ class DuoVpnService : VpnService() {
 
     // ------------------------------------------------------------ VPN-интерфейс
 
-    private fun establishVpn(): Boolean {
+    /** Поднимает tun0, передаёт его fd нативному движку. false — consent отозван. */
+    private fun establishVpn(strategyCode: Int): Boolean {
         val builder = Builder()
             .setSession(SESSION)
             .setMtu(MTU)
             .addAddress(ADDRESS, PREFIX)
-            // Весь IP-трафик уходит в tun0 — там его разбирает TunTcpForwarder
-            // (QUIC дропается, DNS форвардится, TCP уходит наружу через движки обхода)
+            // Весь IP-трафик уходит в tun0 — там его читает нативный TUN reader
+            // (QUIC дропается; TCP приложений уходит через системный прокси 10808)
             .addRoute("0.0.0.0", 0)
             .addDnsServer("1.1.1.1")
             .addDnsServer("1.0.0.1")
 
-        // Системный HTTP-прокси приложений → локальный DPI-диспетчер. setHttpProxy появился
-        // в API 29, minSdk=26 — ниже Q оставляем обычный путь через tun0.
+        // Системный HTTP-прокси приложений → нативный движок (он понимает HTTP CONNECT
+        // и SOCKS5 на одном порту 10808). setHttpProxy появился в API 29, minSdk=26 —
+        // ниже Q оставляем обычный путь через tun0.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", DpiBypassProxyEngine.DEFAULT_PORT))
+            builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", NATIVE_PROXY_PORT))
         }
 
         // Банки, маркетплейсы, Яндекс, Госуслуги и Duo ходят в сеть напрямую (wildcards в манифесте
@@ -153,31 +134,26 @@ class DuoVpnService : VpnService() {
                 .onFailure { Log.d(TAG, "пакет $pkg не установлен — ок") }
         }
 
-        val fd = runCatching { builder.establish() }.getOrNull() ?: return false
-        tun = fd
-        tunInput = FileInputStream(fd.fileDescriptor)
-        tunOutput = FileOutputStream(fd.fileDescriptor)
+        val pfd = runCatching { builder.establish() }.getOrNull() ?: return false
+        vpnInterface = pfd
+        // Владение fd переходит нативному коду: stopTunnel() закроет его на стороне C
+        val fd = pfd.detachFd()
+        val rc = DuoVpnNative.startTunnel(this, fd, strategyCode)
+        if (rc != 1) {
+            Log.w(TAG, "startTunnel вернул $rc (движок уже запущен?)")
+            runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+        }
+        Log.d(TAG, "Native VPN Tunnel established on fd $fd (strategy=$strategyCode)")
         return true
     }
 
-    /**
-     * Запуск [TunTcpForwarder]: весь IP-трафик из tun0 разбирается здесь —
-     * QUIC дропается, DNS форвардится на 1.1.1.1, TCP уходит наружу через защищённые
-     * сокеты (первый TLS ClientHello — через стратегию обхода DPI).
-     */
-    private fun startTunLoop(newScope: CoroutineScope) {
-        val input = tunInput ?: return
-        val output = tunOutput ?: return
-        val forwarder = TunTcpForwarder(
-            tunInput = input,
-            tunOutput = output,
-            protectSocket = { s -> protect(s) },
-            protectDatagram = { ds -> protect(ds) },
-            strategy = { currentStrategy },
-            dpiEngine = { dpiEngine },
-        )
-        tunForwarder = forwarder
-        forwarder.start(newScope)
+    /** Код стратегии для native `g_strategy` (см. duo_vpn_core.c). */
+    private fun nativeStrategyCode(strategy: BypassStrategy): Int = when (strategy) {
+        BypassStrategy.OOB_URGENT_DESYNC -> 0
+        BypassStrategy.TLS_RECORD_SPLIT -> 1
+        BypassStrategy.DOH_RECORD_SPLIT -> 1 // «разрез записи» — тот же TLS-сплит
+        BypassStrategy.TCP_MULTI_SPLIT -> 2 // нативный TCP_SPLIT
+        BypassStrategy.CHUNKED_8B -> 2 // в C — 2-байтовый сплит первого блока
     }
 
     // ------------------------------------------------------------ сеть и уведомление
@@ -247,23 +223,13 @@ class DuoVpnService : VpnService() {
 
     /**
      * Единая логика остановки для ACTION_STOP, onDestroy() и onRevoke():
-     * закрыть tun-fd, отменить scope, погасить движки, снять foreground, обновить VpnRuntime.
+     * погасить нативный движок (закрывает свои fd), снять foreground, обновить VpnRuntime.
      * Идемпотентна — повторные вызовы безопасны.
      */
     private fun shutdown() {
-        tunForwarder?.stop()
-        tunForwarder = null
-        runCatching { tunInput?.close() }
-        runCatching { tunOutput?.close() }
-        runCatching { tun?.close() }
-        tunInput = null
-        tunOutput = null
-        tun = null
-
-        tgEngine?.stop()
-        tgEngine = null
-        dpiEngine?.stop()
-        dpiEngine = null
+        runCatching { DuoVpnNative.stopTunnel() }
+        runCatching { vpnInterface?.close() } // после detachFd — no-op, страховка
+        vpnInterface = null
 
         networkCallback?.let { cb ->
             runCatching {
@@ -273,8 +239,6 @@ class DuoVpnService : VpnService() {
         networkCallback = null
 
         datagramProtector = null
-        scope?.cancel()
-        scope = null
         runCatching { stopForeground(Service.STOP_FOREGROUND_REMOVE) }
         VpnRuntime.onStopped()
     }
@@ -309,7 +273,7 @@ class DuoVpnService : VpnService() {
                 return VpnRuntime.state.value.quicDropped
             }
 
-        /** Живой размер таблицы TCP-сессий tun-стека (TunTcpForwarder) — для диагностики. */
+        /** Живой размер таблицы TCP-сессий (легаси-счётчик туннельного стека). */
         val activeTcpSessions: Int get() = VpnRuntime.tcpSessions
 
         private const val EXTRA_MODE = "mode"
@@ -320,6 +284,9 @@ class DuoVpnService : VpnService() {
         private const val ADDRESS = "10.111.222.1"
         private const val PREFIX = 24
         private const val TAG = "DuoVpn"
+
+        /** Порт нативного прокси (SOCKS5 + HTTP CONNECT) — system proxy и Telegram. */
+        const val NATIVE_PROXY_PORT = 10808
 
         /** Пакеты, которые НЕ должны идти через VPN (диктует семья: банки и «родные» сервисы РФ). */
         val DISALLOWED_PACKAGES = listOf(
@@ -350,7 +317,7 @@ class DuoVpnService : VpnService() {
         }
 
         /**
-         * Остановка через Intent ACTION_STOP (onStartCommand закрывает fd, гасит движки,
+         * Остановка через Intent ACTION_STOP (onStartCommand гасит нативный движок,
          * снимает foreground и вызывает stopSelf). Если сервис уже мёртв или система
          * не пускает фоновый startService — откатываемся на гарантированный stopService.
          */

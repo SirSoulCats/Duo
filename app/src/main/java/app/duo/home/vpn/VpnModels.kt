@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 
 /** 3 режима раздела «VPN». */
 enum class VpnMode(val id: String, val title: String, val emoji: String, val subtitle: String) {
-    /** По умолчанию: tun + системный HTTP-прокси + обе локальные движки. */
+    /** По умолчанию: tun + системный HTTP-прокси + нативный C-движок (libduovpn). */
     SMART(
         id = "smart",
         title = "Всё сразу (Умный режим)",

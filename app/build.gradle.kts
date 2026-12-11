@@ -31,7 +31,7 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreF
 // сервисный компонент): major·100000 + minor·1000 + patch·10 + hotfix. 0.8.2 → 8020 (было 802), 0.8.2.1 → 8021,
 // 0.8.3 → 8030, 1.0.0 → 100000. Старая шкала (≤ 802) меньше новой — обновление поверх принимается.
 // ---------------------------------------------------------------------------
-val duoVersionName = "0.8.3.5"
+val duoVersionName = "0.8.4"
 val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { parts ->
     val (major, minor, patch) = parts
     val hotfix = parts.getOrElse(3) { 0 }
@@ -61,6 +61,15 @@ android {
         vectorDrawables { useSupportLibrary = true }
         resValue("string", "app_name", "Duo")
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+
+        externalNativeBuild {
+            cmake {
+                cFlags += "-O3 -Wall"
+            }
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     signingConfigs {
@@ -98,6 +107,13 @@ android {
                 "proguard-rules.pro",
             )
             signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 

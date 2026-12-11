@@ -9,6 +9,20 @@
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-11
+
+Нативный C/JNI-движок вместо экспериментального Kotlin TCP/IP-стека.
+
+### Добавлено
+- **Нативное ядро VPN (`libduovpn.so` через CMake)** — замена экспериментального Kotlin TCP/IP-стека: POSIX-сокеты и pthreads, обработка на скорости ядра без GC-пауз и пакетных потерь по MTU.
+- **Нативный прокси на 127.0.0.1:10808**: SOCKS5 (RFC 1928) и HTTP CONNECT на одном порту — системный HTTP-прокси Android и Telegram-конфиг ходят в один и тот же движок; аутентификация `protect(fd)` через JNI-колбэк `VpnService.protect`.
+- **Нативные рутины DPI-desync**: OOB Urgent-разрыв, TLS Record-сегментация, 2-байтовый сплит MTProto/TLS.
+- **Автоматический дропер QUIC (UDP 443)** в TUN reader — YouTube, Discord и Telegram уходят на стабильные TCP-потоки.
+- **Одноклик-диагностика**: самопроверка нативного порта, SOCKS5-handshake и DNS-резолва с копированием отчёта в буфер обмена.
+
+### Удалено
+- Экспериментальные Kotlin packet-форвардеры (`TunTcpForwarder.kt`, `DpiBypassProxyEngine.kt`, `TgWsProxyEngine.kt`), а также их юнит-тесты (`TgWsProxyEngineTest`, `VpnDiagnosticsTest`).
+
 ## [0.8.3.5] - 2026-12-10
 
 Прямой релей MTProto к DC с десинхронизацией заголовка и живой счётчик TCP-сессий tun-стека (спека v0.8.3.5).

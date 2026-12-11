@@ -20,22 +20,22 @@ data class PingResult(
 )
 
 /**
- * Честная диагностика раздела «VPN» — только через запущенные движки, без фейковых
- * прямых пингов мимо VPN:
+ * Честная диагностика раздела «VPN» — только через запущенный нативный движок
+ * (`libduovpn.so`, 127.0.0.1:10808), без фейковых прямых пингов мимо VPN:
  *
- *  - [pingViaEngine] — реальный TCP+TLS путь через `127.0.0.1:10809` (DpiBypassProxyEngine):
- *    HTTP CONNECT → «200 Connection Established» → настоящий TLS ClientHello
- *    (движок применяет `TLS_RECORD_SPLIT`) → первый байт ответа сервера, замер `System.nanoTime()`;
- *  - [pingTelegramWs] — реальный SOCKS5-handshake через локальный прокси `127.0.0.1:10808`
- *    (TgWsProxyEngine) до `kws1.web.telegram.org:443` — ровно тот путь, что падал симптомом
+ *  - [pingViaEngine] — реальный TCP+TLS путь через `127.0.0.1:10808` (нативный HTTP CONNECT):
+ *    CONNECT → «200 Connection Established» → настоящий TLS ClientHello
+ *    (движок применяет активную стратегию desync) → первый байт ответа сервера, замер `System.nanoTime()`;
+ *  - [pingTelegramWs] — реальный SOCKS5-handshake через тот же нативный прокси `127.0.0.1:10808`
+ *    до `kws1.web.telegram.org:443` — ровно тот путь, что падал симптомом
  *    «Прокси недоступен», замер от приветствия до ответа на CONNECT;
  *  - VPN выключен → [inactiveTargets] (серые строки в UI), а не красные ошибки.
  */
 object VpnPingTester {
 
     private const val ENGINE_HOST = "127.0.0.1"
-    private const val DPI_PORT = 10809
-    private const val TG_PORT = 10808
+    private const val DPI_PORT = 10808 // нативный прокси (HTTP CONNECT)
+    private const val TG_PORT = 10808 // нативный прокси (SOCKS5)
     private const val TIMEOUT_MS = 4_000
     private const val TG_HOST = "kws1.web.telegram.org"
 
@@ -57,8 +57,9 @@ object VpnPingTester {
     }
 
     /**
-     * Путь через 127.0.0.1:10809: CONNECT → 200 → TLS ClientHello (движок режет по SNI,
-     * `TLS_RECORD_SPLIT`) → первый байт ответа `www.host:443`. `null` — движок молчит.
+     * Путь через 127.0.0.1:10808 (нативный движок): CONNECT → 200 → TLS ClientHello
+     * (движок применяет активную стратегию desync) → первый байт ответа `www.host:443`.
+     * `null` — движок молчит.
      */
     private fun engineTlsPing(host: String): Long? = runCatching {
         val started = System.nanoTime()
