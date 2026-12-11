@@ -683,7 +683,7 @@ internal class MinimalH2(
             while (connSendWindow < capsule.size || streamSendWindow < capsule.size) {
                 val left = deadline - System.currentTimeMillis()
                 if (left <= 0) {
-                    throw IOException("H2: окно не растёт ($windowState, cap=${capsule.size})")
+                    throw IOException("H2: окно не растёт (${windowState()}, cap=${capsule.size})")
                 }
                 writeCond.await(left, TimeUnit.MILLISECONDS)
             }
