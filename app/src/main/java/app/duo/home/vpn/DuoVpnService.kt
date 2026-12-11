@@ -281,6 +281,26 @@ class DuoVpnService : VpnService() {
          */
         @Volatile
         var datagramProtector: ((DatagramSocket) -> Unit)? = null
+
+        // ------------------------------------------------------------ одноклик-диагностика (VpnDiagnostics)
+
+        /** Живое состояние сервиса — читается без инстанса (кнопка самодиагностики). */
+        val isRunning: Boolean get() = VpnRuntime.state.value.enabled
+
+        /** Имя активной стратегии обхода (напрямую из снимка [VpnRuntime]). */
+        val activeStrategyName: String get() = VpnRuntime.state.value.strategy.name
+
+        /** Пакеты tun0: прочитано / записано (сбрасываются при старте сессии). */
+        val rxPackets: Long get() = VpnRuntime.rxPackets
+        val txPackets: Long get() = VpnRuntime.txPackets
+
+        /** Сброшенный QUIC: принудительно выгружаем буфер счётчиков перед чтением. */
+        val droppedQuic: Long
+            get() {
+                VpnRuntime.flushStats(true)
+                return VpnRuntime.state.value.quicDropped
+            }
+
         private const val EXTRA_MODE = "mode"
         private const val EXTRA_STRATEGY = "strategy"
         private const val NOTIFICATION_ID = 8330

@@ -49,6 +49,10 @@ object VpnRuntime {
     private val pendingDns = AtomicLong()
     @Volatile private var lastFlushAt = 0L
 
+    // Пакеты tun0 — для VpnDiagnostics; без StateFlow, чтобы не дёргать рекомпозицию
+    private val _rxPackets = AtomicLong()
+    private val _txPackets = AtomicLong()
+
     // ------------------------------------------------------------ запрос запуска из плитки
 
     fun requestStart() {
@@ -62,6 +66,8 @@ object VpnRuntime {
     // ------------------------------------------------------------ жизнь сервиса
 
     fun onStarted(mode: VpnMode, strategy: BypassStrategy) {
+        _rxPackets.set(0)
+        _txPackets.set(0)
         _state.value = VpnRuntimeState(
             enabled = true,
             mode = mode,
@@ -107,6 +113,25 @@ object VpnRuntime {
     fun onDnsForwarded() {
         pendingDns.incrementAndGet()
         flushStats(false)
+    }
+
+    // ------------------------------------------------------------ счётчики пакетов (VpnDiagnostics)
+
+    /** Пакетов прочитано из tun0. */
+    val rxPackets: Long get() = _rxPackets.get()
+
+    /** Пакетов записано в tun0. */
+    val txPackets: Long get() = _txPackets.get()
+
+    /** Живой счётчик QUIC: выгруженное в state + ещё не выгруженное из буфера. */
+    val quicDroppedLive: Long get() = _state.value.quicDropped + pendingQuic.get()
+
+    fun onPacketFromTun() {
+        _rxPackets.incrementAndGet()
+    }
+
+    fun onPacketToTun() {
+        _txPackets.incrementAndGet()
     }
 
     /** [force] — немедленная выгрузка (остановка сервиса, диагностика). */

@@ -9,6 +9,18 @@
 
 ## [Unreleased]
 
+## [0.8.3.3] - 2026-12-10
+
+Одноклик-самодиагностика VPN и уточнения SOCKS5-handshake.
+
+### Добавлено
+- **📋 «Скопировать лог самодиагностики»** (карточка «Живая диагностика»): `VpnDiagnostics` — сквозной self-test с жёсткими таймаутами: биндинг портов 10808/10809, полный RFC 1928-handshake до движка Telegram (немедленные `05 00` и success-ответ), доступность `wss://kws2.web.telegram.org/apiws`, HTTP CONNECT через DPI-движок, DNS (youtube/discord/web.telegram.org), состояние сервиса и счётчики пакетов RX/TX/QUIC. Отчёт с hex-дампами и временными метками собирается чистой функцией `buildReport` (юнит-тест `VpnDiagnosticsTest`, без сокетов) и копируется в буфер обмена.
+
+### Исправлено
+- **SOCKS5-ответ движка 10808**: success-ответ `05 00 00 01 00 00 00 00 10 00` (BND.PORT=4096) — немедленно, до чтения MTProto-заголовка; первый 64-байтовый блок читается в границе таймаута приветствия (полуразрывные прокси-пробы не держат поток вечно), затем `soTimeout=0` для пайпа; `User-Agent` в WS-запросе. Прямой релей того же движка отвечает теми же байтами.
+- **Счётчики диагностики**: `VpnRuntime.rxPackets/txPackets` (сброс при старте сессии) + живой `quicDroppedLive`; геттеры `DuoVpnService.isRunning / activeStrategyName / rxPackets / txPackets / droppedQuic` (с принудительным `flushStats`).
+- Проверено без изменений (уже в порядке): QUIC (UDP 443) дропается → YouTube/Discord уходят в TCP; DNS-фолбэк 1.1.1.1 → 8.8.8.8 → DoH; прозрачный путь TCP через `DpiBypassProxyEngine` с TLS-сплитом первого полёта; teardown `ACTION_STOP`/`onDestroy`/`onRevoke` (tun-fd → движки → scope → `stopForeground(STOP_FOREGROUND_REMOVE)` → `stopSelf()`), кнопка питания и плитка шторки используют тот же путь.
+
 ## [0.8.3.2] - 2026-12-10
 
 Срочный хотфикс по трём симптомам с телефона: «Прокси недоступен» в Telegram, не грузящиеся YouTube/Discord и «серверы молчат» в автоподборе.

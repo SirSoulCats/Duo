@@ -98,6 +98,7 @@ class TunTcpForwarder(
             }
             if (len <= 0) break
             val packet = buffer.copyOf(len)
+            VpnRuntime.onPacketFromTun()
             val header = TunPackets.parseIpv4(packet) ?: continue
             when (header.protocol) {
                 IpPackets.PROTO_UDP -> handleUdp(packet)
@@ -383,6 +384,7 @@ class TunTcpForwarder(
     }
 
     private fun writeTun(packet: ByteArray) {
+        VpnRuntime.onPacketToTun()
         synchronized(writeLock) {
             runCatching {
                 tunOutput.write(packet)

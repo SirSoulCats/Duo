@@ -124,17 +124,19 @@ class TgWsProxyEngine(
             }
             val host = ProxyProto.readAddress(input, atyp) ?: return replyFailure(output)
             val portTarget = ProxyProto.readPort(input) ?: return replyFailure(output)
-            // СРАЗУ отвечаем успехом (05 00 00 01 + 0.0.0.0:0): Telegram не должен ждать
+            // СРАЗУ отвечаем успехом (05 00 00 01 + 0.0.0.0:4096): Telegram не должен ждать
             // открытия WebSocket — иначе его проверка прокси таймаутится («Прокси недоступен»).
-            output.write(ProxyProto.socksConnectReply(0))
+            output.write(ProxyProto.socksConnectReply(0x1000))
             output.flush()
-            client.soTimeout = 0
 
             val target = ProxyProto.Target(host, portTarget, isDomain = atyp == 0x03)
 
             // --- Первые 64 байта от клиента: заголовок MTProto Obfuscated2 ---
+            // Читаем в границе таймаута приветствия (полуразрывные прокси-пробы не держат
+            // поток вечно); после получения — бесконечный пайп с soTimeout=0.
             val first64 = ProxyProto.readFully(input, 64)
             if (first64 == null) return
+            client.soTimeout = 0
 
             // Дата-центр: 1) из заголовка (AES-CTR), 2) по IP назначения, 3) хост Telegram → DC3
             val resolvedIp = runCatching { InetAddress.getByName(target.host).hostAddress }.getOrNull()
@@ -229,7 +231,7 @@ class TgWsProxyEngine(
             return
         }
         if (!replyAlreadySent) {
-            output.write(ProxyProto.socksConnectReply(0))
+            output.write(ProxyProto.socksConnectReply(0x1000))
             output.flush()
         }
         client.soTimeout = 0
@@ -324,6 +326,7 @@ class TgWsProxyEngine(
         val request = Request.Builder()
             .url(gateway)
             .header("Sec-WebSocket-Protocol", "binary")
+            .header("User-Agent", "Mozilla/5.0 (Android; Mobile; Duo/0.8.3.3)")
             .header("Origin", "https://web.telegram.org")
             .build()
         return try {

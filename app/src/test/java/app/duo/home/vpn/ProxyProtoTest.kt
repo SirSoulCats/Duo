@@ -71,6 +71,11 @@ class ProxyProtoTest {
             byteArrayOf(0x05, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00),
             ok,
         )
+        // Движок 10808 отвечает с BND.PORT=4096 (0x1000) — формат диагностики v0.8.3.3
+        assertArrayEqualsHelper(
+            byteArrayOf(0x05, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00),
+            ProxyProto.socksConnectReply(0x1000),
+        )
         val fail = ProxyProto.socksFailureReply()
         assertEquals(5, fail[0].toInt())
         assertEquals(1, fail[1].toInt())

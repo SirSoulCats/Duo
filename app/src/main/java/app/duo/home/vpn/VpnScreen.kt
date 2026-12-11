@@ -28,13 +28,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.VpnLock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +71,9 @@ import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.data.vpn.VpnDiagnostics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Вкладка «VPN» нижней навигации: круглая Power Button, 3 режима, быстрый диплинк Telegram,
@@ -80,6 +88,7 @@ fun VpnScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingStart by viewModel.pendingStart.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     // Системное согласие VpnService.prepare → (выдали) → старт DuoVpnService
     val consentLauncher = rememberLauncherForActivityResult(
@@ -329,6 +338,29 @@ fun VpnScreen(
                     ) {
                         Text("🔄 Замерить отклик", style = MaterialTheme.typography.labelMedium)
                     }
+                }
+
+                // Одноклик-самодиагностика: сквозной self-test + копирование отчёта в буфер
+                Button(
+                    onClick = {
+                        scope.launch { VpnDiagnostics.runAndCopyDiagnostics(context) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("📋 Скопировать лог самодиагностики", fontWeight = FontWeight.SemiBold)
                 }
             }
 
