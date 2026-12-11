@@ -2,6 +2,8 @@ package app.duo.home.vpn.masque
 
 import android.content.Context
 import android.os.Build
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -67,10 +69,32 @@ internal object WarpRegistrar {
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(45, TimeUnit.SECONDS) // вся операция, а не одно чтение
             .socketFactory(object : SocketFactory() {
-                override fun createSocket(): Socket {
+                // На Android ВСЕ перегрузки createSocket abstract (AOSP) — реализуем
+                // все; каждая незащищённая попытка роняет запрос обратно в tun0.
+                private fun fresh(): Socket {
                     val s = Socket()
                     protect?.invoke(s) // ДО connect — иначе петля через tun0
                     return s
+                }
+
+                override fun createSocket(): Socket = fresh()
+                override fun createSocket(host: String, port: Int): Socket =
+                    fresh().apply { connect(InetSocketAddress(host, port)) }
+                override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+                    fresh().apply {
+                        bind(InetSocketAddress(localHost, localPort))
+                        connect(InetSocketAddress(host, port))
+                    }
+                override fun createSocket(host: InetAddress, port: Int): Socket =
+                    fresh().apply { connect(InetSocketAddress(host, port)) }
+                override fun createSocket(
+                    address: InetAddress,
+                    port: Int,
+                    localAddress: InetAddress,
+                    localPort: Int,
+                ): Socket = fresh().apply {
+                    bind(InetSocketAddress(localAddress, localPort))
+                    connect(InetSocketAddress(address, port))
                 }
             })
             .build()
