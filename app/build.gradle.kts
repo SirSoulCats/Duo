@@ -31,7 +31,7 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreF
 // сервисный компонент): major·100000 + minor·1000 + patch·10 + hotfix. 0.8.2 → 8020 (было 802), 0.8.2.1 → 8021,
 // 0.8.3 → 8030, 1.0.0 → 100000. Старая шкала (≤ 802) меньше новой — обновление поверх принимается.
 // ---------------------------------------------------------------------------
-val duoVersionName = "0.8.4"
+val duoVersionName = "0.8.4.1"
 val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { parts ->
     val (major, minor, patch) = parts
     val hotfix = parts.getOrElse(3) { 0 }
