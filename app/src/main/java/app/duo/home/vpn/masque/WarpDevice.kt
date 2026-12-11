@@ -3,7 +3,6 @@ package app.duo.home.vpn.masque
 import android.content.Context
 import android.os.Build
 import java.net.Socket
-import java.net.SocketFactory
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import javax.net.SocketFactory
 import org.json.JSONObject
 import app.duo.home.vpn.VpnRuntime
 
