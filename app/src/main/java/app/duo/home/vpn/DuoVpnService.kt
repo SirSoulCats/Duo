@@ -88,10 +88,14 @@ class DuoVpnService : VpnService() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = newScope
 
-        // Движки проксирования работают во всех режимах; protect() исключает их сокеты из tun0
+        // Движки проксирования работают во всех режимах; protect() исключает их сокеты из tun0.
+        // Порядок важен: апстрим WS Telegram-моста (10808) идёт через DPI-движок (10809).
         val protectSocket: (Socket) -> Unit = { s -> protect(s) }
-        tgEngine = TgWsProxyEngine(socketProtector = protectSocket).also { it.start() }
         dpiEngine = DpiBypassProxyEngine(strategy = strategy, socketProtector = protectSocket).also { it.start() }
+        tgEngine = TgWsProxyEngine(
+            socketProtector = protectSocket,
+            dpiProxyPort = DpiBypassProxyEngine.DEFAULT_PORT,
+        ).also { it.start() }
 
         // «Турбо без смены IP» — только локальные прокси, туннель не поднимаем
         if (mode != VpnMode.TURBO) {
@@ -135,8 +139,12 @@ class DuoVpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer("1.1.1.1")
             .addDnsServer("1.0.0.1")
-            // Весь TCP/HTTPS системный стек отдаёт локальному диспетчеру обхода
-            .setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", DpiBypassProxyEngine.DEFAULT_PORT))
+
+        // Системный HTTP-прокси приложений → локальный DPI-диспетчер. setHttpProxy появился
+        // в API 29, minSdk=26 — ниже Q оставляем обычный путь через tun0.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", DpiBypassProxyEngine.DEFAULT_PORT))
+        }
 
         // Банки, маркетплейсы, Яндекс, Госуслуги и Duo ходят в сеть напрямую (wildcards в манифесте
         // не существуют — перечисляем реальные пакеты; отсутствующие просто пропускаем)

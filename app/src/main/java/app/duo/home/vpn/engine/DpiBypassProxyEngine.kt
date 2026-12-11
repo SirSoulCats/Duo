@@ -140,20 +140,11 @@ class DpiBypassProxyEngine(
                 return
             }
 
-            // --- Telegram → локальный WebSocket-мост 10808 ---
-            val isTelegram = TrafficClass.isTelegramHost(target.host) ||
-                TelegramDc.dcForIpv4(remoteIp) != null
-            if (isTelegram) {
-                val viaTg = connectViaTgBridge(target)
-                if (viaTg != null) {
-                    okReply()
-                    VpnRuntime.onDpiConnection()
-                    relay(client, input, output, viaTg)
-                    return
-                }
-            }
-
             // --- Прямое соединение (+ разрез TLS для «целевых» доменов) ---
+            // Telegram-мост (10808) сюда НЕ применяется: апстрим WS самого Telegram-моста
+            // приходит через этот же локальный прокси, и возврат в мост замкнул бы петлю
+            // (WS → CONNECT → мост → WS → …). MTProto из tun по-прежнему заворачивается
+            // в мост в handleTunSocketFlow(); здесь — прямой коннект + разрез TLS по SNI.
             val remote = Socket()
             socketProtector?.invoke(remote)
             remote.tcpNoDelay = true // по требованию: обходные фреймы уходят без буферизации
@@ -169,7 +160,9 @@ class DpiBypassProxyEngine(
             okReply()
             VpnRuntime.onDpiConnection()
 
-            if (TrafficClass.isBypassHost(target.host)) {
+            // Разрез TLS по SNI: «целевые» домены (YouTube/Discord/…) и Telegram-шлюзы —
+            // именно их ClientHello срезает провайдерский ТСПУ
+            if (TrafficClass.isBypassHost(target.host) || TrafficClass.isTelegramHost(target.host)) {
                 writeFirstFlightWithBypass(client, input, remote)
             }
             relay(client, input, output, remote)

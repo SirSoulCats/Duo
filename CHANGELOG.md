@@ -9,6 +9,20 @@
 
 ## [Unreleased]
 
+## [0.8.3.4] - 2026-12-10
+
+Апстрим WebSocket Telegram через DPI-движок и системный прокси для приложений (выводы диагностического лога v0.8.3.3).
+
+### Исправлено
+- **Telegram Web режется провайдером**: апстрим WS `TgWsProxyEngine` (10808) теперь идёт через локальный DPI-движок `127.0.0.1:10809` (OkHttp `.proxy(HTTP)`, `retryOnConnectionFailure`) — тот режет TLS ClientHello по SNI (`TLS_RECORD_SPLIT`) вместо прямого подключения к `kws*.web.telegram.org`, которое срезает ТСПУ. Порядок запуска движков: сначала DPI, затем TG-мост.
+- **Разрыв петли маршрутизации**: локальный прокси-путь `DpiBypassProxyEngine.handle()` больше не заворачивает telegram-хосты обратно в WS-мост 10808 (апстрим самого моста приходит через этот же путь — получалась петля WS → CONNECT → мост → WS). Теперь это прямой коннект + разрез TLS; для telegram-шлюзов разрез включён отдельным условием (`isTelegramHost`). MTProto из tun по-прежнему заворачивается в мост через `handleTunSocketFlow()` — основной путь Telegram-приложения не изменился.
+- **Крэш на Android 8/9**: `setHttpProxy`/`ProxyInfo` доступны с API 29 при `minSdk=26` — добавлен guard `SDK_INT >= Q` (раньше на API 26–28 `establishVpn()` падал с `NoSuchMethodError`).
+- **Диагностика**: проверка апстрима Telegram идёт тем же путём, что и WS — через DPI-прокси (`✅ Cloud Reachable via DPI Bypass`).
+
+### Изменено
+- **Один тап до настройки Telegram**: кнопка в «Быстрые действия» — «Подключить прокси в Telegram (1 клик)» с иконкой Send (диплинк `tg://socks?server=127.0.0.1&port=10808`), при неудаче — Toast «Telegram не установлен».
+- Уже на месте с прошлых версий (проверено): `builder.addDisallowedApplication` для Duo и банков/маркетов, QUIC-DROP, DNS-фолбэки, `ACTION_STOP`-teardown.
+
 ## [0.8.3.3] - 2026-12-10
 
 Одноклик-самодиагностика VPN и уточнения SOCKS5-handshake.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -159,7 +161,8 @@ fun VpnScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DuoPrimaryButton(
-                    text = "⚡ Ускорить Telegram в 1 тап",
+                    text = "Подключить прокси в Telegram (1 клик)",
+                    icon = Icons.Default.Send,
                     onClick = { openTelegramSocks(context) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -529,7 +532,10 @@ private fun openTelegramSocks(context: Context) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("tg://socks?server=127.0.0.1&port=10808"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
-        .onFailure { VpnRuntime.log("Telegram не установлен или не открыл SOCKS-настройки") }
+        .onFailure {
+            VpnRuntime.log("Telegram не установлен или не открыл SOCKS-настройки")
+            Toast.makeText(context, "Telegram не установлен", Toast.LENGTH_SHORT).show()
+        }
 }
 
 private fun formatBytes(value: Long): String = when {

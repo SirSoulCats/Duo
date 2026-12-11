@@ -174,13 +174,17 @@ object VpnDiagnostics {
         }
     }
 
-    /** Доступность облака Telegram: HTTP-запрос к шлюзу с заголовком бинарного WS. */
+    /**
+     * Доступность облака Telegram **тем же путём, что и апстрим WS** — через локальный
+     * DPI-движок `127.0.0.1:10809` (прямое подключение к kws-подсетям режется ТСПУ).
+     */
     private fun testTelegramUpstream(): String {
         return try {
             val start = System.currentTimeMillis()
             val client = OkHttpClient.Builder()
-                .connectTimeout(3, TimeUnit.SECONDS)
-                .readTimeout(3, TimeUnit.SECONDS)
+                .proxy(java.net.Proxy(java.net.Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 10809)))
+                .connectTimeout(4, TimeUnit.SECONDS)
+                .readTimeout(4, TimeUnit.SECONDS)
                 .build()
             val request = Request.Builder()
                 .url("https://kws2.web.telegram.org/apiws")
@@ -188,7 +192,7 @@ object VpnDiagnostics {
                 .build()
             client.newCall(request).execute().use { response ->
                 val took = System.currentTimeMillis() - start
-                "  ✅ Cloud Reachable in ${took}ms (HTTP ${response.code} ${response.message})"
+                "  ✅ Cloud Reachable via DPI Bypass in ${took}ms (HTTP ${response.code} ${response.message})"
             }
         } catch (e: Exception) {
             "  ❌ Upstream Failed: ${e.javaClass.simpleName} - ${e.message}"

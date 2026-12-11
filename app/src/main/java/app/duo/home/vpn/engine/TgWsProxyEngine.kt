@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.TimeUnit
@@ -38,10 +39,14 @@ import okio.ByteString.Companion.toByteString
  *
  * Если DC определить не удалось — обычный прямой TCP-релей (прокси остаётся рабочим).
  * Сокеты WebSocket'а создаются через [socketProtector] (`VpnService.protect`), чтобы не уйти в петлю tun0.
+ * Апстрим WS идёт через локальный DPI-диспетчер [dpiProxyPort] (10809): он режет TLS ClientHello
+ * по SNI — прямое подключение к `kws*.web.telegram.org` срезается провайдерским ТСПУ.
  */
 class TgWsProxyEngine(
     private val port: Int = DEFAULT_PORT,
     private val socketProtector: ((Socket) -> Unit)? = null,
+    /** Локальный DPI-диспетчер: через него идёт апстрим WebSocket (разрез TLS по SNI). */
+    private val dpiProxyPort: Int = DpiBypassProxyEngine.DEFAULT_PORT,
 ) {
     private var scope: CoroutineScope? = null
     private var server: ServerSocket? = null
@@ -62,7 +67,7 @@ class TgWsProxyEngine(
             srv.bind(InetSocketAddress("127.0.0.1", port), 50)
             server = srv
             running = true
-            VpnRuntime.log("TG WS bridge слушает 127.0.0.1:$port")
+            VpnRuntime.log("TG WS bridge слушает 127.0.0.1:$port · апстрим через DPI :$dpiProxyPort")
             try {
                 while (isActive) {
                     val client = try {
@@ -341,9 +346,13 @@ class TgWsProxyEngine(
     /** Один клиент на весь движок: защита сокета, долгоживущий мост без read-timeout. */
     private val wsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Апстрим WS через локальный DPI-движок: он применяет TLS_RECORD_SPLIT к
+            // ClientHello kws*.web.telegram.org — прямое подключение режется ТСПУ провайдера
+            .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", dpiProxyPort)))
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS) // долгоживущий мост
             .pingInterval(25, TimeUnit.SECONDS) // keepalive WS-шлюза (по ТЗ)
+            .retryOnConnectionFailure(true)
             .socketFactory(protectedSocketFactory())
             .build()
     }
