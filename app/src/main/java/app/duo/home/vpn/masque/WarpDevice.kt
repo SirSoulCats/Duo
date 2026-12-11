@@ -74,7 +74,7 @@ internal object WarpRegistrar {
             .put("manufacturer", Build.MANUFACTURER ?: "")
             .put("os_version", Build.VERSION.RELEASE ?: "")
             .put("locale", Locale.getDefault().toLanguageTag())
-        val reg = client.newCall(
+        val reg = http.newCall(
             request("/reg").post(regBody.toString().toRequestBody(JSON)).build(),
         ).execute()
         val regJson = readObject(reg)
@@ -86,14 +86,14 @@ internal object WarpRegistrar {
             .put("key", spkiB64)
             .put("key_type", "secp256r1")
             .put("tunnel_type", "masque")
-        val enroll = client.newCall(
+        val enroll = http.newCall(
             request("/reg/$deviceId", token)
                 .patch(enrollBody.toString().toRequestBody(JSON)).build(),
         ).execute()
         readObject(enroll) // 2xx; тело может быть устройством или пустым
 
         // 3. Полный конфиг: адреса туннеля + пин ключ эндпоинта
-        val cfgResp = client.newCall(
+        val cfgResp = http.newCall(
             request("/reg/$deviceId", token).get().build(),
         ).execute()
         val cfg = readObject(cfgResp)
