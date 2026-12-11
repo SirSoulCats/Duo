@@ -8,8 +8,10 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Разбор SETTINGS сервера в MinimalH2 (in-memory: ByteArrayInputStream/ByteArrayOutputStream,
- * без сети и сокетов). Регрессия на RFC 9113 §6.5.2: INITIAL_WINDOW_SIZE корректирует
- * потоковое окно отправки на Δ от дефолта65535.
+ * без сети и сокетов). Регрессии:
+ *  - RFC 9113 §6.5.2: INITIAL_WINDOW_SIZE корректирует потоковое окно на Δ от65535;
+ *  - Cloudflare шлёт нестандартный SETTINGS_MAX_FRAME_SIZE=0 — это НЕ должно
+ *    рвать соединение (реконнект-шторм fa4d015 → откат throw).
  */
 class MasqueH2Test {
 
@@ -33,7 +35,7 @@ class MasqueH2Test {
         val payload = byteArrayOf(0x00, 0x04, 0x00, 0x04, 0x00, 0x01, 0x86.toByte(), 0xA0.toByte())
         val h2 = MinimalH2(ByteArrayInputStream(serverFrame(0x4, 0x0, 0, payload)), ByteArrayOutputStream()) {}
         h2.transportHandshake()
-        assertEquals("conn=65535, stream=100000, init=100000", h2.windowState())
+        assertEquals("conn=65535, stream=100000, init=100000, maxFrame=16384", h2.windowState())
     }
 
     @Test
@@ -42,7 +44,7 @@ class MasqueH2Test {
         val payload = byteArrayOf(0x00, 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00)
         val h2 = MinimalH2(ByteArrayInputStream(serverFrame(0x4, 0x0, 0, payload)), ByteArrayOutputStream()) {}
         h2.transportHandshake()
-        assertEquals("conn=65535, stream=0, init=0", h2.windowState())
+        assertEquals("conn=65535, stream=0, init=0, maxFrame=16384", h2.windowState())
     }
 
     @Test
@@ -51,7 +53,26 @@ class MasqueH2Test {
         val payload = byteArrayOf(0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x00, 0x64)
         val h2 = MinimalH2(ByteArrayInputStream(serverFrame(0x4, 0x0, 0, payload)), ByteArrayOutputStream()) {}
         h2.transportHandshake()
-        assertEquals("conn=65535, stream=65535, init=65535", h2.windowState())
+        assertEquals("conn=65535, stream=65535, init=65535, maxFrame=16384", h2.windowState())
+    }
+
+    @Test
+    fun `non-standard MAX_FRAME_SIZE zero does not break handshake`() {
+        // Регрессия fa4d015: Cloudflare шлёт id=0x5 len=2 value=0 — раньше throw
+        // рвал соединение на хендшейке (реконнект-шторм «SETTINGS_MAX_FRAME_SIZE=0»)
+        val payload = byteArrayOf(0x00, 0x05, 0x00, 0x02, 0x00, 0x00)
+        val h2 = MinimalH2(ByteArrayInputStream(serverFrame(0x4, 0x0, 0, payload)), ByteArrayOutputStream()) {}
+        h2.transportHandshake() // не бросает → handshake проходит
+        assertEquals("conn=65535, stream=65535, init=65535, maxFrame=16384", h2.windowState())
+    }
+
+    @Test
+    fun `valid MAX_FRAME_SIZE is adopted`() {
+        // RFC-валидное значение32768 запоминается (дефолт16384 → видно в снимке)
+        val payload = byteArrayOf(0x00, 0x05, 0x00, 0x02, 0x80.toByte(), 0x00)
+        val h2 = MinimalH2(ByteArrayInputStream(serverFrame(0x4, 0x0, 0, payload)), ByteArrayOutputStream()) {}
+        h2.transportHandshake()
+        assertEquals("conn=65535, stream=65535, init=65535, maxFrame=32768", h2.windowState())
     }
 
     @Test

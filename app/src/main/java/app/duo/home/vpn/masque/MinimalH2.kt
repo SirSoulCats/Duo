@@ -65,9 +65,12 @@ internal class MinimalH2(
     /** Последний SETTINGS_INITIAL_WINDOW_SIZE сервера (для Δ-коррекции потока). */
     private var localInitialWindowSize = 65535L
 
+    /** SETTINGS_MAX_FRAME_SIZE сервера (принимаем только валидный диапазон RFC). */
+    private var maxFrameSize = 16384
+
     /** Снимок окон — для логов и диагностики обрывов. */
     internal fun windowState(): String =
-        "conn=$connSendWindow, stream=$streamSendWindow, init=$localInitialWindowSize"
+        "conn=$connSendWindow, stream=$streamSendWindow, init=$localInitialWindowSize, maxFrame=$maxFrameSize"
 
     private var lastActivityMs = System.currentTimeMillis()
     private var idleTimeouts = 0
@@ -660,10 +663,10 @@ internal class MinimalH2(
                         localInitialWindowSize = newInitial
                         writeCond.signalAll()
                     }
-                    0x5 -> { // SETTINGS_MAX_FRAME_SIZE — наш кадр ≤64K, просто запоминаем
-                        if (value < 16384 || value > 16777215) {
-                            throw IOException("H2: SETTINGS_MAX_FRAME_SIZE=$value")
-                        }
+                    0x5 -> { // SETTINGS_MAX_FRAME_SIZE — не валидируем: Cloudflare шлёт
+                        // нестандартные значения, а наш кадр (капсула ≈1.3 КБ) и так
+                        // меньше любого допустимого лимита (≥16 КБ по RFC)
+                        if (value in 16384..16777215) maxFrameSize = value
                     }
                     else -> Unit // остальные — не влияют на нашу отправку
                 }
