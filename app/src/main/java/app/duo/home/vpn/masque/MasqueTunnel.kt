@@ -196,15 +196,24 @@ internal object MasqueTunnel {
                 _status.value = _status.value.copy(tunnelV4 = dev.tunnelV4)
                 backoffMs = 1_000
 
-                // Насос исходящих пакетов из движка
+                // Насос исходящих пакетов из движка + keepalive-PING каждые10с
+                // (защита от серверного idle-таймаута; таймаут чтения 60 с слишком долго)
                 val writer = Thread {
+                    var lastPingAt = System.currentTimeMillis()
                     while (running && worker === self) {
                         val pkt = try {
                             outQueue.poll(1, TimeUnit.SECONDS)
                         } catch (ie: InterruptedException) {
                             break
                         }
-                        if (pkt == null) continue
+                        if (pkt == null) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastPingAt >= 10_000) {
+                                runCatching { h2.sendPing() }
+                                lastPingAt = now
+                            }
+                            continue
+                        }
                         try {
                             h2.sendDataPacket(pkt)
                             _status.value = _status.value.copy(
@@ -233,13 +242,15 @@ internal object MasqueTunnel {
                 }
                 if (!running || worker !== self) break
                 val msg = e.message ?: e.javaClass.simpleName
+                val cause = generateSequence(e) { it.cause }.mapNotNull { it.message }
+                    .distinct().joinToString(" ← ").ifEmpty { "-" }
                 _status.value = _status.value.copy(
                     state = State.RECONNECTING,
                     endpoint = "",
                     lastError = msg,
                     reconnects = _status.value.reconnects + 1,
                 )
-                VpnRuntime.log("masque: $msg — реконнект через ${backoffMs / 1000} с")
+                VpnRuntime.log("masque: $msg — реконнект через ${backoffMs / 1000} с (cause: $cause)")
                 try {
                     Thread.sleep(backoffMs)
                 } catch (ie: InterruptedException) {

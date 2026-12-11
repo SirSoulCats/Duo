@@ -62,6 +62,13 @@ internal class MinimalH2(
     private var connSendWindow = 65535L
     private var streamSendWindow = 65535L
 
+    /** Последний SETTINGS_INITIAL_WINDOW_SIZE сервера (для Δ-коррекции потока). */
+    private var localInitialWindowSize = 65535L
+
+    /** Снимок окон — для логов и диагностики обрывов. */
+    internal fun windowState(): String =
+        "conn=$connSendWindow, stream=$streamSendWindow, init=$localInitialWindowSize"
+
     private var lastActivityMs = System.currentTimeMillis()
     private var idleTimeouts = 0
 
@@ -492,6 +499,7 @@ internal class MinimalH2(
             when (f.type) {
                 FRAME_SETTINGS -> {
                     if (f.flags and FLAG_ACK == 0) {
+                        handleSettings(f.payload)
                         writeFrame(FRAME_SETTINGS, FLAG_ACK, 0, ByteArray(0))
                         return
                     }
@@ -586,6 +594,7 @@ internal class MinimalH2(
                         // возможные трейлеры — игнорируем (после 200 контента нет)
                     }
                     FRAME_SETTINGS -> if (f.flags and FLAG_ACK == 0) {
+                        handleSettings(f.payload)
                         writeFrame(FRAME_SETTINGS, FLAG_ACK, 0, ByteArray(0))
                     }
                     FRAME_PING -> replyPing(f)
@@ -631,15 +640,51 @@ internal class MinimalH2(
         }
     }
 
+    /** Разбор SETTINGS сервера (RFC 9113 §6.5): INITIAL_WINDOW_SIZE корректирует
+     *  потоковое окно отправки на Δ (§6.5.2), MAX_FRAME_SIZE — предел кадра. */
+    private fun handleSettings(payload: ByteArray) {
+        var i = 0
+        writeLock.lock()
+        try {
+            while (i + 4 <= payload.size) {
+                val id = ((payload[i].toInt() and 0xFF) shl 8) or (payload[i + 1].toInt() and 0xFF)
+                val len = ((payload[i + 2].toInt() and 0xFF) shl 8) or (payload[i + 3].toInt() and 0xFF)
+                i += 4
+                if (i + len > payload.size) break
+                var value = 0L
+                for (j in 0 until len) value = (value shl 8) or (payload[i + j].toLong() and 0xFF)
+                when (id) {
+                    0x4 -> { // SETTINGS_INITIAL_WINDOW_SIZE
+                        val newInitial = value.coerceIn(0L, Int.MAX_VALUE.toLong())
+                        streamSendWindow += newInitial - localInitialWindowSize
+                        localInitialWindowSize = newInitial
+                        writeCond.signalAll()
+                    }
+                    0x5 -> { // SETTINGS_MAX_FRAME_SIZE — наш кадр ≤64K, просто запоминаем
+                        if (value < 16384 || value > 16777215) {
+                            throw IOException("H2: SETTINGS_MAX_FRAME_SIZE=$value")
+                        }
+                    }
+                    else -> Unit // остальные — не влияют на нашу отправку
+                }
+                i += len
+            }
+        } finally {
+            writeLock.unlock()
+        }
+    }
+
     /** Отправка IP-пакета в туннель (DATA-кадр с капсулой) с учётом окон. */
     fun sendDataPacket(packet: ByteArray) {
         val capsule = encodeCapsule(packet)
-        val deadline = System.currentTimeMillis() + 15_000
+        val deadline = System.currentTimeMillis() + 5_000
         writeLock.lock()
         try {
             while (connSendWindow < capsule.size || streamSendWindow < capsule.size) {
                 val left = deadline - System.currentTimeMillis()
-                if (left <= 0) throw IOException("H2: окно не растёт")
+                if (left <= 0) {
+                    throw IOException("H2: окно не растёт ($windowState, cap=${capsule.size})")
+                }
                 writeCond.await(left, TimeUnit.MILLISECONDS)
             }
             connSendWindow -= capsule.size
