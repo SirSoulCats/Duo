@@ -128,20 +128,28 @@ internal object WarpRegistrar {
             MasqueCert.spkiOf(keyPair.public), android.util.Base64.NO_WRAP,
         )
 
-        // 1. Создание устройства (минимальное тело, как у warp-reg.sh: {key,tos})
+        // 1. Создание устройства. Формат тела — как в usque (эталон, проверен против
+        // реального API через fallback-хост в РФ): `tos` — RFC3339-строка с мс
+        // (число API отвергает: 400 «Invalid registration request»), `serial_number` —
+        // hex из 8 случайных байт, без лишних полей (manufacturer и т.п.).
         val fakeWgKey = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        val tos = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .format(java.util.Date())
+        val serial = ByteArray(8)
+            .also { java.security.SecureRandom().nextBytes(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
         val regBody = JSONObject()
             .put("key", android.util.Base64.encodeToString(fakeWgKey, android.util.Base64.NO_WRAP))
-            .put("key_type", "curve25519")
-            .put("tunnel_type", "wireguard")
-            .put("tos", System.currentTimeMillis() / 1000)
             .put("install_id", "")
             .put("fcm_token", "")
-            .put("serial_number", "")
-            .put("model", Build.MODEL ?: "")
-            .put("manufacturer", Build.MANUFACTURER ?: "")
-            .put("os_version", Build.VERSION.RELEASE ?: "")
-            .put("locale", Locale.getDefault().toLanguageTag())
+            .put("tos", tos)
+            .put("model", (Build.MODEL ?: "Android").trim().take(128))
+            .put("serial_number", serial)
+            .put("os_version", "")
+            .put("key_type", "curve25519")
+            .put("tunnel_type", "wireguard")
+            .put("locale", Locale.getDefault().toLanguageTag().take(32))
         // Один запрос с фоллбэком по хостам: успешный хост запоминается —
         // PATCH/GET идут на него же (паттерн usque: «последующие запросы — на ответивший»)
         var activeHost: String? = null
@@ -161,13 +169,17 @@ internal object WarpRegistrar {
                     return obj
                 } catch (e: Exception) {
                     val ms = System.currentTimeMillis() - t0
-                    val retry = isRetryable(e)
+                    //4xx от нештатного хоста devices — пробуем штатный: контракт мог
+                    // не подойти (usque фоллбэчит только сеть/5xx/429, нам шире)
+                    val mismatch = e is ApiException && e.code in 400..499 &&
+                        host == API_HOSTS.first()
+                    val retry = isRetryable(e) || mismatch
                     val next = retry && host != order.last()
                     VpnRuntime.log(
                         "masque: reg $phase @$host — ${e.javaClass.simpleName}: ${e.message} (${ms} мс)" +
                             if (next) " → запасной хост" else "",
                     )
-                    if (!retry) throw IllegalStateException("регистрация[$phase]: ${e.message}", e)
+                    if (!retry) throw IllegalStateException("регистрация[$phase]@$host: ${e.message}", e)
                     lastErr = e
                 }
             }
