@@ -45,10 +45,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +76,7 @@ import app.duo.home.core.designsystem.SectionTitle
 import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.vpn.VpnDiagnostics
+import app.duo.home.vpn.masque.MasqueTunnel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -122,6 +125,27 @@ fun VpnScreen(
             Spacer(Modifier.height(4.dp))
 
             PowerCard(state = state, onToggle = { viewModel.toggleVpn() })
+
+            // ------------------------------------------- MASQUE: второй транспорт
+            val masque by viewModel.masqueStatus.collectAsState()
+            val masqueWanted = MasqueTunnel.isWanted(context)
+            SectionTitle("Обход чёрных дыр")
+            DuoCard(
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                SettingRow(
+                    title = "🛡 WARP MASQUE (H2/TCP)",
+                    subtitle = masqueSubtitle(masque, masqueWanted),
+                    onClick = { viewModel.toggleMasque() },
+                    trailing = {
+                        Switch(
+                            checked = masqueWanted,
+                            onCheckedChange = { viewModel.toggleMasque() },
+                        )
+                    },
+                )
+            }
 
             // --------------------------------------------------3 режима
             SectionTitle("Режим работы")
@@ -411,6 +435,18 @@ fun VpnScreen(
 }
 
 // ================================================================ Power Button
+
+/** Подпись тумблера MASQUE: что сейчас происходит с H2-туннелем. */
+private fun masqueSubtitle(st: MasqueTunnel.Status, wanted: Boolean): String = when {
+    !wanted -> "Выключен. Обходит блокировки Telegram/Meta по H2-TCP, когда прямые SYN уходят в никуда"
+    st.state == MasqueTunnel.State.UP ->
+        "Поднят ${st.endpoint} · туннельный IP ${st.tunnelV4} · пакеты ↑${st.packetsOut}/↓${st.packetsIn}"
+    st.state == MasqueTunnel.State.RECONNECTING ->
+        "Реконнект #${st.reconnects}: ${st.lastError}"
+    st.state == MasqueTunnel.State.REGISTERING -> "Регистрация устройства WARP…"
+    st.state == MasqueTunnel.State.CONNECTING -> "Подключение…"
+    else -> "Включён — поднимется при старте VPN"
+}
 
 @Composable
 private fun PowerCard(state: VpnUiState, onToggle: () -> Unit) {

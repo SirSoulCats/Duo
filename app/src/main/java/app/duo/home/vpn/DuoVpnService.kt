@@ -23,6 +23,7 @@ import app.duo.home.data.vpn.DuoVpnNative
 import app.duo.home.data.vpn.NativeStats
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.vpn.engine.BypassStrategy
+import app.duo.home.vpn.masque.MasqueTunnel
 import java.net.DatagramSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +85,7 @@ class DuoVpnService : VpnService() {
             return START_NOT_STICKY
         }
         VpnRuntime.onStarted(mode, strategy)
+        vpnServiceRef = this
         // Protect()-хук для WARP-сканера (и любого UDP вне сервиса): пока сервис жив,
         // его DatagramSocket'ы исключаются из маршрута tun0
         datagramProtector = { ds -> protect(ds) }
@@ -104,6 +106,12 @@ class DuoVpnService : VpnService() {
 
         registerNetworkCallback()
         startStatsLoop()
+
+        // MASQUE (второй транспорт): если пользователь включал тумблер — поднимаем H2-туннель.
+        // Работает и в TURBO (через SOCKS-ветку mtcp), и в основном режиме (через tun0).
+        if (MasqueTunnel.isWanted(this)) {
+            MasqueTunnel.start(this) { s -> protect(s) }
+        }
         return START_NOT_STICKY
     }
 
@@ -266,6 +274,8 @@ class DuoVpnService : VpnService() {
     private fun shutdown() {
         statsJob?.cancel()
         statsJob = null
+        runCatching { MasqueTunnel.stop() } // гасит H2-туннель + RST всех mtcp-сессий
+        vpnServiceRef = null
         runCatching { DuoVpnNative.stopTunnel() }
         runCatching { vpnInterface?.close() } // после detachFd — no-op, страховка
         vpnInterface = null
@@ -292,6 +302,13 @@ class DuoVpnService : VpnService() {
          */
         @Volatile
         var datagramProtector: ((DatagramSocket) -> Unit)? = null
+
+        /**
+         * Живая ссылка на сервис — нужна [MasqueTunnel] для `protect()` сокета
+         * при включении тумблера из UI, пока сервис уже запущен. `null` после shutdown.
+         */
+        @Volatile
+        var vpnServiceRef: DuoVpnService? = null
 
         // ------------------------------------------------------------ одноклик-диагностика (VpnDiagnostics)
 

@@ -9,6 +9,7 @@ import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.vpn.engine.BypassStrategy
 import app.duo.home.vpn.engine.ProbeResult
+import app.duo.home.vpn.masque.MasqueTunnel
 import app.duo.home.vpn.warp.WarpEndpointScanner
 import com.google.firebase.firestore.FirebaseFirestore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -177,6 +178,34 @@ class VpnViewModel @Inject constructor(
             stopVpn()
         } else {
             requestStart()
+        }
+    }
+
+    // ------------------------------------------------------------ MASQUE (второй транспорт)
+
+    /** Живое состояние H2-туннеля MASQUE — его читает тумблер на экране. */
+    internal val masqueStatus: StateFlow<MasqueTunnel.Status> = MasqueTunnel.status
+
+    /**
+     * Тумблер WARP MASQUE: обход чёрных дыр (Telegram DC режутся на уровне маршрута —
+     * прямые SYN уходят в никуда) по H2/TCP через капсулы Cloudflare. Желание
+     * сохраняется в SharedPreferences; при живом сервисе туннель поднимается/гаснет
+     * сразу, иначе — при следующем старте VPN.
+     */
+    fun toggleMasque() {
+        val wanted = !MasqueTunnel.isWanted(context)
+        MasqueTunnel.setWanted(context, wanted)
+        if (wanted) {
+            val svc = DuoVpnService.vpnServiceRef
+            if (svc != null && VpnRuntime.state.value.enabled) {
+                MasqueTunnel.start(context) { s -> svc.protect(s) }
+                VpnRuntime.log("MASQUE: тумблер включён — поднимаем H2-туннель")
+            } else {
+                VpnRuntime.log("MASQUE: тумблер включён — поднимется при старте VPN")
+            }
+        } else {
+            MasqueTunnel.stop()
+            VpnRuntime.log("MASQUE: тумблер выключен")
         }
     }
 

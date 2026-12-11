@@ -1,11 +1,14 @@
-// Duo Native VPN Core (libduovpn.so) — v0.8.4.1
+// Duo Native VPN Core (libduovpn.so) — v0.8.5
 //   1) SOCKS5 + HTTP CONNECT прокси на 127.0.0.1:10808 с DPI-desync;
 //   2) Telegram Multi-Port Failover: неблокирующий connect 80 → 5222 → 8888 → 443
 //      (операторы режут SYN к DC 149.154./91.108. на 443 до 75 с — таймаут 1.2 с/порт);
 //   3) TUN: дроп QUIC (UDP 443), DNS Relay через защищённый сокет на 8.8.8.8:53
 //      (IP/UDP чексуммы считаются и хранятся в native-домене — иначе ядро отбрасывает ответ);
 //   4) TUN: TCP NAT Session Engine — свой SYN→SYN-ACK, нарезка ответов ≤ MSS (1240 при
-//      tun MTU 1280), первый полёт через apply_desync, окно клиента, FIN/RST, idle-ротация.
+//      tun MTU 1280), первый полёт через apply_desync, окно клиента, FIN/RST, idle-ротация;
+//   5) MASQUE mtcp (второй транспорт): маршрутизация чёрных дыр Telegram DC через
+//      H2-туннель WARP (Kotlin) — свой TCP поверх капсул, RTO/окно/фин, JNI-мост
+//      masquePacket/configureMasque + masqueOutbound (C→Kotlin).
 //
 // Отличия от кода спеки v0.8.4.1 (исправленные баги):
 //   - IP-чексумма в DNS-ответе хранилась big-endian представлением native-результата
@@ -64,6 +67,20 @@ static pthread_t g_tun_thread;
 
 static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n);
 static int64_t now_ms(void);
+
+// MASQUE mtcp (v0.8.5) — определения в конце файла
+static int masque_route(uint32_t dst_n);
+static void masque_emit(const unsigned char *pkt, size_t len);
+static void mtcp_client_input(const unsigned char *pkt, size_t len);
+static int mtcp_open_socks(uint32_t dst_n, uint16_t dst_port_host);
+static int mtcp_socks_loop(int fd, int sess);
+static void mtcp_session_close(int idx, uint8_t jr_reason);
+static void masque_reset_all(void);
+static void mtcp_tick(void);
+static volatile int g_masque_enabled;       // определения — в модуле mtcp (конец файла)
+static uint32_t g_masque_src_ip;
+static jclass g_masque_cls;
+static jmethodID g_masque_outbound_method;
 
 // ------------------------------------------------------------ live stats & journal (v0.8.4.2)
 // Счётчики живут в native и экспортируются в Kotlin строкой через nativeStats(),
@@ -536,6 +553,44 @@ static void *client_worker(void *arg) {
     //    SOCKS5 → multi-port failover для Telegram DC; HTTP CONNECT → standard.
     int tg_dest = is_tg_dest(dest_ip, dest_port);
     if (tg_dest) STAT_ADD(tg_sessions, 1);
+
+    // MASQUE: цель в чёрной дыре (или домен, резолвящийся в неё) → mtcp-сессия,
+    // пока H2-туннель поднят; иначе — обычный путь (direct/failover, сейчас мёртвый).
+    if (g_masque_enabled) {
+        uint32_t dst_n = 0;
+        int have_ip = (inet_pton(AF_INET, dest_ip, &dst_n) == 1);
+        if (!have_ip) {
+            struct addrinfo hints, *res = NULL;
+            memset(&hints, 0, sizeof(hints));
+            hints.ai_family = AF_INET;
+            hints.ai_socktype = SOCK_STREAM;
+            if (getaddrinfo(dest_ip, NULL, &hints, &res) == 0 && res != NULL) {
+                memcpy(&dst_n, &((struct sockaddr_in *)res->ai_addr)->sin_addr, 4);
+                have_ip = 1;
+            }
+            if (res != NULL) freeaddrinfo(res);
+        }
+        if (have_ip && masque_route(dst_n)) {
+            int sess = mtcp_open_socks(dst_n, (uint16_t)dest_port);
+            if (sess >= 0) {
+                // write() из потока туннеля (под локом mtcp) не должен зависнуть
+                // на клиенте, который перестал читать: 300 мс → дроп + ретрансмит
+                struct timeval sndto = { .tv_sec = 0, .tv_usec = 300000 };
+                setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &sndto, sizeof(sndto));
+                STAT_ADD(socks_ok, 1);
+                if (is_http) {
+                    send_all(client_fd, "HTTP/1.1 200 Connection Established\r\n\r\n", 39);
+                } else {
+                    send_all(client_fd, "\x05\x00\x00\x01\x00\x00\x00\x00\x10\x00", 10);
+                }
+                mtcp_socks_loop(client_fd, sess);
+                mtcp_session_close(sess, JR_FIN);
+                close(client_fd);
+                return NULL;
+            }
+        }
+    }
+
     int remote_fd = is_http ? connect_standard(dest_ip, dest_port, STD_CONNECT_TIMEOUT_MS)
                             : open_remote_socks(dest_ip, dest_port);
     if (remote_fd < 0) {
@@ -816,28 +871,28 @@ static void sess_free(TcpSession *s, uint8_t reason) {
                    s->ports_mask, s->bytes_up, s->bytes_down);
 }
 
-/** IPv4-пакет TCP в tun0 с корректными IP/TCP-чексуммами (native-хранение). */
-static void tun_write_ip_tcp(uint32_t src, uint32_t dst, uint16_t sport, uint16_t dport,
-                             uint32_t seq, uint32_t ack, uint8_t flags,
-                             const void *payload, size_t plen) {
-    if (g_tun_fd < 0 || plen > TCP_SLICE_MSS) return;
-    unsigned char pkt[40 + TCP_SLICE_MSS];
+/** Собрать IPv4/TCP-пакет в [out] (чексуммы — native-хранение); 0 — не влезло. */
+static size_t build_ip_tcp(unsigned char *out, size_t out_cap,
+                           uint32_t src, uint32_t dst, uint16_t sport, uint16_t dport,
+                           uint32_t seq, uint32_t ack, uint8_t flags,
+                           const void *payload, size_t plen) {
+    if (plen > TCP_SLICE_MSS || out_cap < 40 + plen) return 0;
     size_t total = 40 + plen;
-    memset(pkt, 0, 40);
+    memset(out, 0, 40);
 
-    pkt[0] = 0x45;
-    pkt[2] = (uint8_t)((total >> 8) & 0xFF);
-    pkt[3] = (uint8_t)(total & 0xFF);
-    pkt[4] = (uint8_t)((g_ip_id >> 8) & 0xFF);
-    pkt[5] = (uint8_t)(g_ip_id & 0xFF);
+    out[0] = 0x45;
+    out[2] = (uint8_t)((total >> 8) & 0xFF);
+    out[3] = (uint8_t)(total & 0xFF);
+    out[4] = (uint8_t)((g_ip_id >> 8) & 0xFF);
+    out[5] = (uint8_t)(g_ip_id & 0xFF);
     g_ip_id++;
-    pkt[6] = 0x40; // DF — пакеты ≤ MTU, фрагментация не нужна
-    pkt[8] = 64;   // TTL
-    pkt[9] = 6;    // TCP
-    memcpy(pkt + 12, &src, 4);
-    memcpy(pkt + 16, &dst, 4);
+    out[6] = 0x40; // DF — пакеты ≤ MTU, фрагментация не нужна
+    out[8] = 64;   // TTL
+    out[9] = 6;    // TCP
+    memcpy(out + 12, &src, 4);
+    memcpy(out + 16, &dst, 4);
 
-    unsigned char *t = pkt + 20;
+    unsigned char *t = out + 20;
     t[0] = (uint8_t)(sport >> 8);
     t[1] = (uint8_t)(sport & 0xFF);
     t[2] = (uint8_t)(dport >> 8);
@@ -852,10 +907,22 @@ static void tun_write_ip_tcp(uint32_t src, uint32_t dst, uint16_t sport, uint16_
     t[15] = 0xFF; // window 65535 (масштабирование не предлагали — значение сырое)
     if (plen > 0 && payload != NULL) memcpy(t + 20, payload, plen);
 
-    uint16_t ipcs = compute_checksum(pkt, 20);
-    memcpy(pkt + 10, &ipcs, 2);
+    uint16_t ipcs = compute_checksum(out, 20);
+    memcpy(out + 10, &ipcs, 2);
     uint16_t tcpcs = tcp_checksum(src, dst, t, 20 + plen);
     memcpy(t + 16, &tcpcs, 2);
+    return total;
+}
+
+/** IPv4-пакет TCP в tun0 с корректными IP/TCP-чексуммами (native-хранение). */
+static void tun_write_ip_tcp(uint32_t src, uint32_t dst, uint16_t sport, uint16_t dport,
+                             uint32_t seq, uint32_t ack, uint8_t flags,
+                             const void *payload, size_t plen) {
+    if (g_tun_fd < 0) return;
+    unsigned char pkt[40 + TCP_SLICE_MSS];
+    size_t total = build_ip_tcp(pkt, sizeof(pkt), src, dst, sport, dport,
+                                seq, ack, flags, payload, plen);
+    if (total == 0) return;
 
     if (write(g_tun_fd, pkt, total) < 0) {
         LOGW("tun write failed: %s", strerror(errno));
@@ -1183,6 +1250,13 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
     int payload_len = ip_total - ihl - doff;
     const unsigned char *payload = t + doff;
 
+    // MASQUE (v0.8.5): маршрутизируемые цели (чёрные дыры Telegram DC) — свой TCP
+    // поверх капсул WARP-туннеля; TcpSession не создаётся.
+    if (masque_route(dst_ip)) {
+        mtcp_client_input(pkt, (size_t)ip_total);
+        return;
+    }
+
     TcpSession *s = sess_find(src_ip, sport, dst_ip, dport);
 
     if ((flags & 0x02) && !(flags & 0x10)) { // чистый SYN
@@ -1290,9 +1364,11 @@ static void *tun_reader_thread(void *arg) {
 
     while (g_is_running && g_tun_fd >= 0) {
         pump_tcp_once(1000);
+        mtcp_tick(); // RTO/таймауты masque-сессий (гранулярность ≤1 с)
     }
 
     cleanup_tcp_sessions();
+    masque_reset_all();
     LOGI("Native TUN loop stopped");
     return NULL;
 }
@@ -1328,6 +1404,25 @@ Java_app_duo_home_data_vpn_DuoVpnNative_startTunnel(JNIEnv *env, jobject thiz, j
     jclass cls = (*env)->GetObjectClass(env, vpn_service);
     g_protect_method = (*env)->GetMethodID(env, cls, "protect", "(I)Z");
 
+    // C → Kotlin: статический MasqueTunnel.masqueOutbound([B)V (мост в H2-туннель)
+    if (g_masque_cls) {
+        (*env)->DeleteGlobalRef(env, g_masque_cls);
+        g_masque_cls = NULL;
+        g_masque_outbound_method = NULL;
+    }
+    {
+        jclass mcls = (*env)->FindClass(env, "app/duo/home/vpn/masque/MasqueTunnel");
+        if (mcls != NULL) {
+            g_masque_cls = (jclass)(*env)->NewGlobalRef(env, mcls);
+            g_masque_outbound_method = (*env)->GetStaticMethodID(
+                env, mcls, "masqueOutbound", "([B)V");
+            (*env)->DeleteLocalRef(env, mcls);
+            if (!g_masque_outbound_method) (*env)->ExceptionClear(env);
+        } else {
+            (*env)->ExceptionClear(env); // класс нет — туннель MASQUE просто не поднимется
+        }
+    }
+
     if (tun_fd >= 0) {
         g_tun_fd = tun_fd;
         pthread_create(&g_tun_thread, NULL, tun_reader_thread, NULL);
@@ -1356,6 +1451,7 @@ Java_app_duo_home_data_vpn_DuoVpnNative_stopTunnel(JNIEnv *env, jobject thiz) {
         close(g_tun_fd); // разблокирует select/read в tun-потоке
         g_tun_fd = -1;
     }
+    masque_reset_all(); // RST всех masque-сессий приложение видят закрытие
     // GlobalRef намеренно НЕ удаляем: отсоединённые потоки прокси ещё могут звать
     // protect() секунды после остановки (UAF). Освобождается при следующем startTunnel.
 
@@ -1430,4 +1526,699 @@ Java_app_duo_home_data_vpn_DuoVpnNative_nativeJournal(JNIEnv *env, jobject thiz)
     }
     pthread_mutex_unlock(&g_journal_lock);
     return (*env)->NewStringUTF(env, buf);
+}
+
+// ============================================================ MASQUE mtcp engine (v0.8.5)
+// Второй транспорт Duo: TCP-сессии для маршрутов masque_route() (чёрные дыры Telegram DC)
+// поверх капсул WARP MASQUE. Два НЕЗАВИСИМЫХ seq-пространства на сессию:
+//   южное — мы «сервер» для приложения: SYN-ACK/данные в tun0 либо запись в SOCKS
+//           client_fd; полезная нагрузка южного направления не буферизуется
+//           (tun-запись атомарна, client_fd — локальный сокет): потеря → ретрансмит
+//           приложения по нашему ACK;
+//   северное — мы «клиент» Cloudflare: una[] ≤32 КБ, RTO 500 мс → 3 с, ≤8 ретраев,
+//           окно сервера учитывается; отдача — masquePacket → Kotlin H2-туннель.
+// Порт/адрес северного источника: g_masque_src_ip:nport (туннельный v4 WARP).
+
+#define MTCP_MAX 64
+#define MTCP_MSS 1200             // полёт: 40 + 1200 = 1240 ≤ MTU 1280
+#define MTCP_RTO_MS 500
+#define MTCP_RTO_MAX_MS 3000
+#define MTCP_RETRIES 8
+#define MTCP_IDLE_MS 120000       // простой 2 мин → закрытие
+#define MTCP_SND_BUF 32768        // максимум не подтверждённого северного полезного груза
+
+enum { MT_SYN_SENT = 0, MT_ESTABLISHED };
+
+typedef struct {
+    int active;
+    int via_tun;                  // 1: южные пакеты в tun0; 0: запись в client_fd (SOCKS)
+    int client_fd;                // только SOCKS (закрывает владелец-поток)
+    uint32_t gen;                 // поколение слота (защита от reuse при cond-wait)
+
+    // 4-тапл; порты — HOST order (как в TcpSession)
+    uint32_t app_ip;              // network order: клиент tun / синтетика SOCKS
+    uint16_t app_port;
+    uint16_t nport;               // наш исходящий порт в капсулах
+    uint32_t dst_ip;              // network order: реальный сервер
+    uint16_t dst_port;
+
+    uint8_t state;
+    int srv_syn_ok, app_syn_ok;
+    int app_fin, srv_fin, fin_sent;
+
+    // южное направление (наш seq как «сервера» приложению)
+    uint32_t app_isn;
+    uint32_t our_srv_isn;
+    uint32_t s2c_nxt;             // следующий seq к приложению
+    uint32_t s2c_rcv;             // ожидаемый seq от приложения
+
+    // северное направление (наш seq как «клиента» CF)
+    uint32_t our_cli_isn;
+    uint32_t data_seq;            // seq una[0]
+    size_t una_len, tx_pos;       // байт в una[] / отправлено из них
+    unsigned char una[MTCP_SND_BUF];
+    uint32_t c2s_rcv;             // rcv_nxt сервера
+    uint32_t srv_ack, srv_wnd;    // их подтверждение/окно (host)
+
+    // доставка южного сегмента в SOCKS-сокет с частичной записью
+    unsigned char in_stg[MTCP_MSS];
+    size_t in_stg_len, in_stg_off, in_stg_seglen;
+
+    int syn_retries, data_retries, rto_ms;
+    int64_t last_tx_ms, last_rx_ms;
+} MtcpSession;
+
+static MtcpSession g_mtcp[MTCP_MAX];
+static pthread_mutex_t g_mtcp_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_mtcp_cond = PTHREAD_COND_INITIALIZER;
+static uint32_t g_mtcp_isn = 0x20000000;
+static uint32_t g_mtcp_gen = 1;
+static int g_mtcp_socks_port = 40000;
+// g_masque_enabled / g_masque_src_ip / g_masque_cls / g_masque_outbound_method
+// объявлены вверху файла (используются в client_worker/startTunnel), здесь — инициализация.
+
+// ---------- C→Kotlin: готовый IP-пакет в H2-туннель ----------
+static void masque_emit(const unsigned char *pkt, size_t len) {
+    if (!g_jvm || !g_masque_cls || !g_masque_outbound_method || len == 0) return;
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if ((*g_jvm)->GetEnv(g_jvm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
+        if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) != 0) return;
+        attached = 1;
+    }
+    jbyteArray arr = (*env)->NewByteArray(env, (jsize)len);
+    if (arr != NULL) {
+        (*env)->SetByteArrayRegion(env, arr, 0, (jsize)len, (const jbyte *)pkt);
+        (*env)->CallStaticVoidMethod(env, g_masque_cls, g_masque_outbound_method, arr);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, arr);
+    }
+    if (attached) (*g_jvm)->DetachCurrentThread(g_jvm);
+}
+
+// ---------- маршрут: чёрные дыры (Telegram DC) ----------
+static int masque_route(uint32_t dst_n) {
+    if (!g_masque_enabled || dst_n == 0) return 0;
+    uint32_t ip = ntohl(dst_n);
+    uint8_t b1 = (uint8_t)(ip >> 24);
+    uint8_t b2 = (uint8_t)(ip >> 16);
+    uint8_t b3 = (uint8_t)(ip >> 8);
+    if (b1 == 149 && b2 == 154) return 1;      // 149.154.160.0/20 ⊂ /16
+    if (b1 == 91 && b2 == 108) {               // 91.108.{4..23,56..59}.x = /22-набор
+        if (b3 >= 4 && b3 <= 23) return 1;
+        if (b3 >= 56 && b3 <= 59) return 1;
+    }
+    return 0;
+}
+
+// ---------- северный пакет: сборка + капсула ----------
+static void mtcp_emit_north(const MtcpSession *s, uint32_t seq, uint32_t ack,
+                            uint8_t flags, const void *pay, size_t len) {
+    unsigned char buf[40 + MTCP_MSS];
+    size_t total = build_ip_tcp(buf, sizeof(buf), g_masque_src_ip, s->dst_ip,
+                                s->nport, s->dst_port, seq, ack, flags, pay, len);
+    if (total > 0) masque_emit(buf, total);
+}
+
+// ---------- таблица сессий ----------
+static int mtcp_find_app(uint32_t app_ip, uint16_t app_port,
+                         uint32_t dst_ip, uint16_t dst_port) {
+    for (int i = 0; i < MTCP_MAX; i++) {
+        MtcpSession *s = &g_mtcp[i];
+        if (s->active && s->app_ip == app_ip && s->app_port == app_port &&
+            s->dst_ip == dst_ip && s->dst_port == dst_port) return i;
+    }
+    return -1;
+}
+
+static int mtcp_find_north(uint32_t src_ip, uint16_t src_port,
+                           uint32_t dst_ip, uint16_t dst_port) {
+    for (int i = 0; i < MTCP_MAX; i++) {
+        MtcpSession *s = &g_mtcp[i];
+        if (s->active && s->dst_ip == src_ip && s->dst_port == src_port &&
+            g_masque_src_ip == dst_ip && s->nport == dst_port) return i;
+    }
+    return -1;
+}
+
+static int mtcp_alloc_locked(void) {
+    for (int i = 0; i < MTCP_MAX; i++) {
+        if (!g_mtcp[i].active) {
+            memset(&g_mtcp[i], 0, sizeof(MtcpSession));
+            g_mtcp[i].active = 1;
+            g_mtcp[i].client_fd = -1;
+            g_mtcp[i].gen = ++g_mtcp_gen;
+            g_mtcp[i].rto_ms = MTCP_RTO_MS;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/** Южный RST приложению (tun-сессии). Под lock. */
+static void mtcp_rst_app_locked(const MtcpSession *s) {
+    if (s->via_tun && g_tun_fd >= 0) {
+        tun_write_ip_tcp(s->dst_ip, s->app_ip, s->dst_port, s->app_port,
+                         s->s2c_nxt, s->s2c_rcv, 0x14 /*RST|ACK*/, NULL, 0);
+    }
+}
+
+static void mtcp_close_locked(int idx, uint8_t jr_reason) {
+    MtcpSession *s = &g_mtcp[idx];
+    if (!s->active) return;
+    mtcp_rst_app_locked(s);
+    if (g_masque_enabled && g_masque_src_ip != 0) {
+        mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos, s->c2s_rcv, 0x04, NULL, 0);
+    }
+    s->active = 0; // SOCKS-фд закрывает владелец-поток
+    pthread_cond_broadcast(&g_mtcp_cond);
+    (void)jr_reason; // mtcp-сессии в журнал не пишем (счётчики — на стороне Kotlin)
+}
+
+static void mtcp_session_close(int idx, uint8_t jr_reason) {
+    pthread_mutex_lock(&g_mtcp_lock);
+    mtcp_close_locked(idx, jr_reason);
+    pthread_mutex_unlock(&g_mtcp_lock);
+}
+
+// ---------- северное окно / полезный груз ----------
+/** Дослать неотправленное [tx_pos..una_len) в пределах окна сервера. Под lock. */
+static void mtcp_tx_north_locked(MtcpSession *s) {
+    if (!s->srv_syn_ok) return; // до SYN-ACK сервера ack=0 → сервер пришлёт RST
+    size_t from = s->tx_pos;
+    while (from < s->una_len &&
+           s->data_seq + (uint32_t)from < s->srv_ack + s->srv_wnd) {
+        size_t chunk = s->una_len - from;
+        if (chunk > MTCP_MSS) chunk = MTCP_MSS;
+        mtcp_emit_north(s, s->data_seq + (uint32_t)from, s->c2s_rcv, 0x18,
+                        s->una + from, chunk);
+        from += chunk;
+    }
+    if (from > s->tx_pos) {
+        s->tx_pos = from;
+        s->last_tx_ms = now_ms();
+        s->data_retries = 0;
+        s->rto_ms = MTCP_RTO_MS;
+    }
+}
+
+/** Ретрансмит [0..tx_pos). Под lock. */
+static void mtcp_rto_north_locked(MtcpSession *s) {
+    size_t from = 0;
+    while (from < s->tx_pos) {
+        size_t chunk = s->tx_pos - from;
+        if (chunk > MTCP_MSS) chunk = MTCP_MSS;
+        mtcp_emit_north(s, s->data_seq + (uint32_t)from, s->c2s_rcv, 0x18,
+                        s->una + from, chunk);
+        from += chunk;
+    }
+    s->last_tx_ms = now_ms();
+}
+
+/**
+ * Принять полезный груз от приложения на север. 0 — ок; -1 — окно забито
+ * (пакет НЕ принят: вызывающий не шлёт ACK, приложение ретрансмитит).
+ * Под lock.
+ */
+static int mtcp_queue_north_locked(MtcpSession *s, const unsigned char *data, size_t len) {
+    if (s->una_len + len > MTCP_SND_BUF) return -1;
+    memcpy(s->una + s->una_len, data, len);
+    s->una_len += len;
+    s->last_tx_ms = now_ms();
+    mtcp_tx_north_locked(s);
+    return 0;
+}
+
+/** ACK сервера → освобождение una. Под lock. */
+static void mtcp_on_srv_ack_locked(MtcpSession *s, uint32_t ack, uint32_t wnd) {
+    s->srv_wnd = wnd;
+    if (ack > s->srv_ack && ack <= s->data_seq + (uint32_t)s->una_len) {
+        uint32_t covered = ack - s->data_seq;
+        if (covered > s->una_len) covered = (uint32_t)s->una_len;
+        if (covered > 0) {
+            s->una_len -= covered;
+            memmove(s->una, s->una + covered, s->una_len);
+            if (s->tx_pos >= covered) s->tx_pos -= covered;
+            else s->tx_pos = 0;
+            s->data_seq += covered;
+            s->data_retries = 0;
+            s->rto_ms = MTCP_RTO_MS;
+            pthread_cond_broadcast(&g_mtcp_cond);
+        }
+        s->srv_ack = ack;
+    }
+    mtcp_tx_north_locked(s); // окно могло открыться
+}
+
+// ---------- пакет приложения → сессия (южный вход, duo_dispatch) ----------
+static void mtcp_client_input(const unsigned char *pkt, size_t len) {
+    int ihl = (pkt[0] & 0x0F) * 4;
+    if (ihl < 20 || len < (size_t)ihl + 20) return;
+    int ip_total = (pkt[2] << 8) | pkt[3];
+    if (ip_total > (int)len) ip_total = (int)len;
+    const unsigned char *t = pkt + ihl;
+    int doff = (t[12] >> 4) * 4;
+    if (doff < 20 || ihl + doff > ip_total) return;
+    uint32_t src_ip, dst_ip;
+    memcpy(&src_ip, pkt + 12, 4);
+    memcpy(&dst_ip, pkt + 16, 4);
+    uint16_t sport = (uint16_t)((t[0] << 8) | t[1]);
+    uint16_t dport = (uint16_t)((t[2] << 8) | t[3]);
+    uint32_t seq, ack;
+    memcpy(&seq, t + 4, 4);
+    seq = ntohl(seq);
+    memcpy(&ack, t + 8, 4);
+    ack = ntohl(ack);
+    uint8_t flags = t[13];
+    int payload_len = ip_total - ihl - doff;
+    const unsigned char *payload = t + doff;
+
+    pthread_mutex_lock(&g_mtcp_lock);
+    int idx = mtcp_find_app(src_ip, sport, dst_ip, dport);
+    if (idx < 0) {
+        if ((flags & 0x02) && !(flags & 0x10)) {
+            if (g_masque_src_ip == 0) { pthread_mutex_unlock(&g_mtcp_lock); return; }
+            idx = mtcp_alloc_locked();
+            if (idx < 0) {
+                // таблица полна — RST приложению, чтобы не висело
+                tun_write_ip_tcp(dst_ip, src_ip, dport, sport, 0, seq + 1, 0x14, NULL, 0);
+                pthread_mutex_unlock(&g_mtcp_lock);
+                LOGW("mtcp: таблица полна — RST");
+                return;
+            }
+            MtcpSession *s = &g_mtcp[idx];
+            s->via_tun = 1;
+            s->app_ip = src_ip;
+            s->app_port = sport;
+            s->nport = sport; // северный src-порт = порт приложения
+            s->dst_ip = dst_ip;
+            s->dst_port = dport;
+            s->app_isn = seq;
+            s->our_srv_isn = g_mtcp_isn;
+            g_mtcp_isn += 64000;
+            s->our_cli_isn = g_mtcp_isn;
+            g_mtcp_isn += 64000;
+            s->s2c_nxt = s->our_srv_isn + 1;
+            s->s2c_rcv = seq + 1;
+            s->data_seq = s->our_cli_isn + 1;
+            s->c2s_rcv = 0;
+            s->srv_ack = s->our_cli_isn + 1;
+            s->srv_wnd = 65535;
+            s->state = MT_SYN_SENT;
+            s->last_tx_ms = s->last_rx_ms = now_ms();
+            // южный SYN-ACK приложению + северный SYN в капсулу
+            tun_write_ip_tcp(dst_ip, src_ip, dport, sport,
+                             s->our_srv_isn, s->s2c_rcv, 0x12, NULL, 0);
+            mtcp_emit_north(s, s->our_cli_isn, 0, 0x02, NULL, 0);
+            pthread_mutex_unlock(&g_mtcp_lock);
+            return;
+        }
+        // сегмент без сессии — RST приложению (best effort)
+        uint32_t r_ack = seq + (uint32_t)((flags & 0x02) ? 1 : 0) +
+                         (uint32_t)((flags & 0x01) ? 1 : 0) + (uint32_t)(payload_len > 0 ? payload_len : 0);
+        tun_write_ip_tcp(dst_ip, src_ip, dport, sport, ack, r_ack, 0x14, NULL, 0);
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return;
+    }
+
+    MtcpSession *s = &g_mtcp[idx];
+    s->last_rx_ms = now_ms();
+
+    if (flags & 0x04) { // RST приложения
+        mtcp_close_locked(idx, JR_RST);
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return;
+    }
+    if ((flags & 0x02) && !(flags & 0x10) && s->state == MT_SYN_SENT) {
+        tun_write_ip_tcp(dst_ip, src_ip, dport, sport,
+                         s->our_srv_isn, s->s2c_rcv, 0x12, NULL, 0); // ретрансмит SYN-ACK
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return;
+    }
+    if ((flags & 0x10) && !s->app_syn_ok && ack == s->our_srv_isn + 1) {
+        s->app_syn_ok = 1;
+        if (s->srv_syn_ok) s->state = MT_ESTABLISHED;
+    }
+
+    // данные от приложения: приняли → на север, затем ACK приложению
+    if (payload_len > 0) {
+        if (seq == s->s2c_rcv) {
+            if (mtcp_queue_north_locked(s, payload, (size_t)payload_len) == 0) {
+                s->s2c_rcv += (uint32_t)payload_len;
+                tun_write_ip_tcp(dst_ip, src_ip, dport, sport,
+                                 s->s2c_nxt, s->s2c_rcv, 0x10, NULL, 0);
+            }
+            // окно севера забито → без ACK: приложение ретрансмитит по своему RTO
+        } else {
+            tun_write_ip_tcp(dst_ip, src_ip, dport, sport,
+                             s->s2c_nxt, s->s2c_rcv, 0x10, NULL, 0); // dup-ACK
+        }
+    }
+
+    // FIN приложения (seq полезной нагрузки + 1)
+    if ((flags & 0x01) && seq + (uint32_t)(payload_len > 0 ? payload_len : 0) == s->s2c_rcv) {
+        s->s2c_rcv += 1;
+        s->app_fin = 1;
+        if (!s->fin_sent) {
+            tun_write_ip_tcp(dst_ip, src_ip, dport, sport,
+                             s->s2c_nxt, s->s2c_rcv, 0x11 /*FIN|ACK*/, NULL, 0);
+            s->s2c_nxt += 1;
+            s->fin_sent = 1;
+        }
+        tun_write_ip_tcp(dst_ip, src_ip, dport, sport,
+                         s->s2c_nxt, s->s2c_rcv, 0x10, NULL, 0);
+        if (s->app_fin && s->srv_fin && s->fin_sent) {
+            mtcp_close_locked(idx, JR_FIN);
+        }
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+}
+
+// ---------- капсула от сервера → приложение (tun-вход masquePacket) ----------
+static void mtcp_tunnel_input(const unsigned char *pkt, size_t len) {
+    int ihl = (pkt[0] & 0x0F) * 4;
+    if (ihl < 20 || len < (size_t)ihl + 20 || (pkt[9] & 0x0F) != 6) return;
+    int ip_total = (pkt[2] << 8) | pkt[3];
+    if (ip_total > (int)len) ip_total = (int)len;
+    const unsigned char *t = pkt + ihl;
+    int doff = (t[12] >> 4) * 4;
+    if (doff < 20 || ihl + doff > ip_total) return;
+    uint32_t src_ip, dst_ip;
+    memcpy(&src_ip, pkt + 12, 4);
+    memcpy(&dst_ip, pkt + 16, 4);
+    uint16_t sport = (uint16_t)((t[0] << 8) | t[1]);
+    uint16_t dport = (uint16_t)((t[2] << 8) | t[3]);
+    uint32_t seq, ack;
+    memcpy(&seq, t + 4, 4);
+    seq = ntohl(seq);
+    memcpy(&ack, t + 8, 4);
+    ack = ntohl(ack);
+    uint8_t flags = t[13];
+    uint32_t wnd = (uint32_t)((t[14] << 8) | t[15]);
+    int payload_len = ip_total - ihl - doff;
+    const unsigned char *payload = t + doff;
+
+    pthread_mutex_lock(&g_mtcp_lock);
+    int idx = mtcp_find_north(src_ip, sport, dst_ip, dport);
+    if (idx < 0) {
+        // нет сессии (закрыта) — RST в ответ, чтобы сервер не ретрансмитил
+        if (!(flags & 0x04)) {
+            mtcp_emit_north(&(MtcpSession){ .dst_ip = src_ip, .dst_port = sport,
+                                            .nport = dport },
+                            ack, seq + (uint32_t)payload_len +
+ ((flags & 0x02) ? 1 : 0) + ((flags & 0x01) ? 1 : 0),
+                            0x04, NULL, 0);
+        }
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return;
+    }
+
+    MtcpSession *s = &g_mtcp[idx];
+    s->last_rx_ms = now_ms();
+
+    if (flags & 0x04) { // RST сервера
+        mtcp_close_locked(idx, JR_RST);
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return;
+    }
+
+    // SYN-ACK сервера: открываем северное направление
+    if ((flags & 0x02) && (flags & 0x10) && !s->srv_syn_ok) {
+        if (ack == s->our_cli_isn + 1) {
+            s->srv_syn_ok = 1;
+            s->c2s_rcv = seq + 1;
+            s->srv_ack = ack;
+            s->srv_wnd = wnd ? wnd : 65535;
+            if (s->app_syn_ok) s->state = MT_ESTABLISHED;
+            mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos, s->c2s_rcv, 0x10, NULL, 0);
+            mtcp_tx_north_locked(s); // хвост, накопленный до SYN-ACK
+        }
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return;
+    }
+
+    if (flags & 0x10) mtcp_on_srv_ack_locked(s, ack, wnd);
+
+    // данные сервера → приложению
+    if (payload_len > 0) {
+        if (seq == s->c2s_rcv) {
+            int delivered = 0;
+            if (s->via_tun) {
+                tun_write_ip_tcp(s->dst_ip, s->app_ip, s->dst_port, s->app_port,
+                                 s->s2c_nxt, s->s2c_rcv, 0x18, payload, (size_t)payload_len);
+                s->s2c_nxt += (uint32_t)payload_len;
+                delivered = 1;
+            } else {
+                // SOCKS: если хвост предыдущего сегмента не дописан — не принимаем
+                if (s->in_stg_len > 0) {
+                    int ok = 1;
+                    while (s->in_stg_off < s->in_stg_len) {
+                        ssize_t w = write(s->client_fd, s->in_stg + s->in_stg_off,
+                                          s->in_stg_len - s->in_stg_off);
+                        if (w <= 0) { ok = 0; break; }
+                        s->in_stg_off += (size_t)w;
+                    }
+                    if (ok) {
+                        s->c2s_rcv += (uint32_t)s->in_stg_seglen;
+                        s->in_stg_len = s->in_stg_off = s->in_stg_seglen = 0;
+                        mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos,
+                                        s->c2s_rcv, 0x10, NULL, 0);
+                    }
+                    // входящий ретрансмит того же сегмента — не трогаем (dup)
+                    pthread_mutex_unlock(&g_mtcp_lock);
+                    return;
+                }
+                ssize_t w = write(s->client_fd, payload, (size_t)payload_len);
+                if (w == payload_len) {
+                    s->c2s_rcv += (uint32_t)payload_len;
+                    delivered = 1;
+                } else if (w > 0) {
+                    memcpy(s->in_stg, payload + w, (size_t)(payload_len - w));
+                    s->in_stg_len = s->in_stg_off = 0;
+                    s->in_stg_len = (size_t)(payload_len - w);
+                    s->in_stg_seglen = (size_t)payload_len;
+                    // частично: не двигаем c2s_rcv, не ACK-им — ретрансмит доработает
+                }
+                // w <= 0 (таймаут SO_SNDTIMEO): не приняли, ждём ретрансмита
+            }
+            if (delivered) {
+                mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos,
+                                s->c2s_rcv, 0x10, NULL, 0);
+            }
+        } else {
+            mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos,
+                            s->c2s_rcv, 0x10, NULL, 0); // dup/out-of-order
+        }
+    }
+
+    // FIN сервера
+    if ((flags & 0x01) && seq + (uint32_t)(payload_len > 0 ? payload_len : 0) == s->c2s_rcv) {
+        s->c2s_rcv += 1;
+        s->srv_fin = 1;
+        mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos, s->c2s_rcv, 0x10, NULL, 0);
+        if (s->via_tun) {
+            if (!s->fin_sent) {
+                tun_write_ip_tcp(s->dst_ip, s->app_ip, s->dst_port, s->app_port,
+                                 s->s2c_nxt, s->s2c_rcv, 0x11, NULL, 0);
+                s->s2c_nxt += 1;
+                s->fin_sent = 1;
+            }
+        } else if (s->client_fd >= 0) {
+            shutdown(s->client_fd, SHUT_WR);
+        }
+        if (s->app_fin && s->srv_fin && s->fin_sent) {
+            mtcp_close_locked(idx, JR_FIN);
+        }
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+    mtcp_tick(); // RTO после входящего события
+}
+
+// ---------- SOCKS-сессия (клиент 127.0.0.1:10808 → mtcp) ----------
+static int mtcp_open_socks(uint32_t dst_n, uint16_t dst_port_host) {
+    if (!g_masque_enabled || g_masque_src_ip == 0 || dst_n == 0) return -1;
+    pthread_mutex_lock(&g_mtcp_lock);
+    int idx = mtcp_alloc_locked();
+    if (idx < 0) {
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return -1;
+    }
+    MtcpSession *s = &g_mtcp[idx];
+    s->via_tun = 0;
+    s->app_ip = htonl(0xC0000201); // 192.0.2.1 — синтетический клиент (TEST-NET)
+    s->app_port = (uint16_t)(40000 + (g_mtcp_socks_port++ % 20000));
+    s->nport = s->app_port;
+    s->dst_ip = dst_n;
+    s->dst_port = dst_port_host;
+    s->our_srv_isn = 0;
+    s->our_cli_isn = g_mtcp_isn;
+    g_mtcp_isn += 64000;
+    s->data_seq = s->our_cli_isn + 1;
+    s->c2s_rcv = 0;
+    s->srv_ack = s->our_cli_isn + 1;
+    s->srv_wnd = 65535;
+    s->state = MT_SYN_SENT;
+    s->last_tx_ms = s->last_rx_ms = now_ms();
+    mtcp_emit_north(s, s->our_cli_isn, 0, 0x02, NULL, 0);
+    pthread_mutex_unlock(&g_mtcp_lock);
+    return idx;
+}
+
+/** Данные SOCKS-клиента → север. Может ждать окно (свой поток). 0/-1. */
+static int mtcp_send_from_app(int sess, uint32_t app_ip, uint16_t app_port,
+                              const unsigned char *data, size_t len) {
+    pthread_mutex_lock(&g_mtcp_lock);
+    if (sess < 0 || sess >= MTCP_MAX || !g_mtcp[sess].active ||
+        g_mtcp[sess].app_ip != app_ip || g_mtcp[sess].app_port != app_port) {
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return -1;
+    }
+    MtcpSession *s = &g_mtcp[sess];
+    uint32_t gen = s->gen;
+    int rc = -1;
+    for (;;) {
+        if (!s->active || s->gen != gen || !g_is_running) break;
+        if (s->una_len + len <= MTCP_SND_BUF) {
+            memcpy(s->una + s->una_len, data, len);
+            s->una_len += len;
+            s->last_tx_ms = now_ms();
+            mtcp_tx_north_locked(s);
+            rc = 0;
+            break;
+        }
+        // окно забито — ждём ACK сервера (max 2 с)
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 2000000000;
+        if (ts.tv_nsec >= 1000000000) { ts.tv_sec += 1; ts.tv_nsec -= 1000000000; }
+        pthread_cond_timedwait(&g_mtcp_cond, &g_mtcp_lock, &ts);
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+    return rc;
+}
+
+/** Цикл обмена SOCKS-клиент ↔ mtcp-сессия; -1 — сессия мертва. */
+static int mtcp_socks_loop(int fd, int sess) {
+    unsigned char buf[BUFFER_SIZE];
+    uint32_t app_ip = 0;
+    uint16_t app_port = 0;
+    pthread_mutex_lock(&g_mtcp_lock);
+    if (sess >= 0 && sess < MTCP_MAX && g_mtcp[sess].active) {
+        app_ip = g_mtcp[sess].app_ip;
+        app_port = g_mtcp[sess].app_port;
+    } else {
+        pthread_mutex_unlock(&g_mtcp_lock);
+        return -1;
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+
+    while (g_is_running) {
+        pthread_mutex_lock(&g_mtcp_lock);
+        int alive = (sess >= 0 && sess < MTCP_MAX && g_mtcp[sess].active &&
+                     g_mtcp[sess].app_ip == app_ip && g_mtcp[sess].app_port == app_port);
+        pthread_mutex_unlock(&g_mtcp_lock);
+        if (!alive) return -1;
+
+        fd_set rf;
+        FD_ZERO(&rf);
+        FD_SET(fd, &rf);
+        struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
+        int r = select(fd + 1, &rf, NULL, NULL, &tv);
+        if (r < 0) return -1;
+        if (r == 0) {
+            mtcp_tick(); // RTO сессий, пока простаиваем
+            continue;
+        }
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        if (n <= 0) return -1; // клиент закрыл
+        if (mtcp_send_from_app(sess, app_ip, app_port, buf, (size_t)n) < 0) return -1;
+    }
+    return -1;
+}
+
+// ---------- тики: RTO SYN/данных, простой ----------
+static void mtcp_tick(void) {
+    int64_t now = now_ms();
+    pthread_mutex_lock(&g_mtcp_lock);
+    for (int i = 0; i < MTCP_MAX; i++) {
+        MtcpSession *s = &g_mtcp[i];
+        if (!s->active) continue;
+        if (now - s->last_rx_ms > MTCP_IDLE_MS && now - s->last_tx_ms > MTCP_IDLE_MS) {
+            mtcp_close_locked(i, JR_IDLE);
+            continue;
+        }
+        if (!s->srv_syn_ok) {
+            if (now - s->last_tx_ms >= s->rto_ms) {
+                if (++s->syn_retries > MTCP_RETRIES) {
+                    mtcp_close_locked(i, JR_CONNECT_FAIL);
+                    continue;
+                }
+                mtcp_emit_north(s, s->our_cli_isn, 0, 0x02, NULL, 0);
+                s->last_tx_ms = now;
+                s->rto_ms = s->rto_ms * 2;
+                if (s->rto_ms > MTCP_RTO_MAX_MS) s->rto_ms = MTCP_RTO_MAX_MS;
+            }
+            continue;
+        }
+        if (s->una_len > 0 && now - s->last_tx_ms >= s->rto_ms) {
+            if (s->tx_pos > 0 && ++s->data_retries > MTCP_RETRIES) {
+                mtcp_close_locked(i, JR_RST);
+                continue;
+            }
+            if (s->tx_pos > 0) mtcp_rto_north_locked(s);
+            mtcp_tx_north_locked(s);
+            s->last_tx_ms = now;
+            s->rto_ms = s->rto_ms * 2;
+            if (s->rto_ms > MTCP_RTO_MAX_MS) s->rto_ms = MTCP_RTO_MAX_MS;
+        }
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+}
+
+static void masque_reset_all(void) {
+    pthread_mutex_lock(&g_mtcp_lock);
+    for (int i = 0; i < MTCP_MAX; i++) {
+        if (g_mtcp[i].active) mtcp_close_locked(i, JR_STOP);
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+}
+
+// ------------------------------------------------------------ JNI: мост Kotlin↔mtcp
+
+/** H2-туннель доставил IP-пакет от Cloudflare (Kotlin-поток). */
+JNIEXPORT void JNICALL
+Java_app_duo_home_data_vpn_DuoVpnNative_masquePacket(JNIEnv *env, jobject thiz, jbyteArray arr) {
+    (void)thiz;
+    if (arr == NULL) return;
+    jsize len = (*env)->GetArrayLength(env, arr);
+    if (len <= 0 || len > 4096) return; // IP-пакет ≤ MTU 1280 (+запас)
+    unsigned char buf[4096];
+    (*env)->GetByteArrayRegion(env, arr, 0, len, (jbyte *)buf);
+    mtcp_tunnel_input(buf, (size_t)len);
+}
+
+/** Включить/выключить маршрутизацию чёрных дыр в WARP-туннель; src_v4 — туннельный IP. */
+JNIEXPORT void JNICALL
+Java_app_duo_home_data_vpn_DuoVpnNative_configureMasque(JNIEnv *env, jobject thiz,
+                                                        jboolean enabled, jstring src_v4) {
+    (void)thiz;
+    if (enabled && src_v4 != NULL) {
+        const char *s = (*env)->GetStringUTFChars(env, src_v4, NULL);
+        struct in_addr a;
+        int ok = (s != NULL && inet_pton(AF_INET, s, &a) == 1);
+        if (s != NULL) (*env)->ReleaseStringUTFChars(env, src_v4, s);
+        if (!ok) {
+            LOGW("configureMasque: плохой туннельный IP");
+            return;
+        }
+        masque_reset_all(); // свежий туннель — старые сессии мертвы
+        g_masque_src_ip = a.s_addr;
+        __atomic_store_n(&g_masque_enabled, 1, __ATOMIC_RELAXED);
+        LOGI("MASQUE enabled, src %s", inet_ntoa(a));
+    } else {
+        __atomic_store_n(&g_masque_enabled, 0, __ATOMIC_RELAXED);
+        masque_reset_all();
+        g_masque_src_ip = 0;
+        LOGI("MASQUE disabled");
+    }
 }

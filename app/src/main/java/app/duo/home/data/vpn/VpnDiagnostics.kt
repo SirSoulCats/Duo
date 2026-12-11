@@ -9,6 +9,7 @@ import android.widget.Toast
 import app.duo.home.BuildConfig
 import app.duo.home.vpn.DuoVpnService
 import app.duo.home.vpn.VpnBlockcheck
+import app.duo.home.vpn.masque.MasqueTunnel
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -73,6 +74,9 @@ object VpnDiagnostics {
         sb.appendLine("[7] CONNECTION JOURNAL (tun-tcp и SOCKS, новые снизу):")
         sb.appendLine(formatJournal())
 
+        sb.appendLine("[8] WARP MASQUE (второй транспорт, H2/TCP):")
+        sb.appendLine(" ${masqueSummary()}")
+
         sb.appendLine("============================================")
 
         val report = sb.toString()
@@ -133,6 +137,28 @@ object VpnDiagnostics {
                 appendLine("  $time [${e.originLabel}] $target → ${e.reasonLabel} · порты ${e.portsLabel} · $bytes$errno")
             }
             if (entries.size > 60) appendLine("  … ещё ${entries.size - 60} записей (полный журнал — nativeJournal)")
+        }
+    }
+
+    /** Секция [8]: состояние H2-туннеля MASQUE (второй транспорт). */
+    private fun masqueSummary(): String {
+        val st = MasqueTunnel.status.value
+        val state = when (st.state) {
+            MasqueTunnel.State.IDLE ->
+                if (st.wanted) "выключен (включится со стартом VPN)" else "выключен"
+            MasqueTunnel.State.REGISTERING -> "регистрация устройства WARP…"
+            MasqueTunnel.State.CONNECTING -> "подключение…"
+            MasqueTunnel.State.UP -> "ПОДНЯТ ${st.endpoint}"
+            MasqueTunnel.State.RECONNECTING ->
+                "реконнект #${st.reconnects}: ${st.lastError.ifEmpty { "…" }}"
+        }
+        return buildString {
+            append(state)
+            if (st.tunnelV4.isNotEmpty()) append(" · туннельный IP ${st.tunnelV4}")
+            if (st.packetsOut + st.packetsIn > 0) {
+                append(" · пакеты ↑${st.packetsOut}/↓${st.packetsIn}")
+                append(" · байты ↑${st.bytesUp}/↓${st.bytesDown}")
+            }
         }
     }
 

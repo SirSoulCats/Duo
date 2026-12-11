@@ -30,4 +30,16 @@ object DuoVpnNative {
 
     /** Кольцевой журнал соединений (последние ~200): `uptime|origin|ip|port|host|errno|ports|reason|up|down`. */
     external fun nativeJournal(): String
+
+    // ------------------------------------------------- MASQUE (v0.8.5, второй транспорт)
+
+    /** H2-туннель доставил IP-пакет от Cloudflare → mtcp-движок. */
+    external fun masquePacket(pkt: ByteArray)
+
+    /**
+     * Маршрутизация чёрных дыр (Telegram DC) в WARP-туннель вкл/выкл;
+     * [tunnelV4] — туннельный IPv4 адрес устройства (src северных пакетов).
+     * Выключение сбрасывает все mtcp-сессии (RST приложениям).
+     */
+    external fun configureMasque(enabled: Boolean, tunnelV4: String)
 }
