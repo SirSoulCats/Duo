@@ -48,10 +48,34 @@ internal data class WarpDevice(
 
 internal object WarpRegistrar {
 
-    private const val API_BASE = "https://api.cloudflareclient.com/v0a4471"
+    /**
+     * Хосты WARP API в порядке попытки. В РФ ТСПУ глушит TLS по SNI
+     * `api.cloudflareclient.com` (TCP открывается, рукопожатие висит до таймаута —
+     * usque#151, axiom#29, Hiddify#5742): `api.devices.cloudflare.com` — официальный
+     * домен Cloudflare той же инфраструктуры, consumer-регистрацию обрабатывает.
+     * Фоллбэк по паттерну usque: сетевая ошибка/таймаут/5xx/429 → запасной хост.
+     */
+    private val API_HOSTS = listOf(
+        "api.devices.cloudflare.com",
+        "api.cloudflareclient.com",
+    )
+    private const val API_VERSION = "v0a4471"
     private const val CLIENT_VERSION = "a-6.35-4471" // как у usque/официального клиента
     private const val USER_AGENT = "WARP for Android"
     private val JSON = "application/json; charset=UTF-8".toMediaType()
+
+    /** HTTP-ошибка WARP API; [code] — для решения «фоллбэк или фатально». */
+    internal class ApiException(val code: Int, message: String) : IllegalStateException(message)
+
+    /**
+     * Фоллбэк-хост нужен при сетевой ошибке/таймауте (DPI-глушение), HTTP5xx и429.
+     * Прочие4xx — осознанный ответ сервера: смена хоста не поможет.
+     */
+    internal fun isRetryable(e: Throwable): Boolean = when (e) {
+        is java.io.IOException -> true // connect/read/SSL timeout, обрыв
+        is ApiException -> e.code == 429 || e.code in 500..599
+        else -> false
+    }
 
     /**
      * Регистрация + энролл MASQUE-ключа. Блокирующая (вызывать с IO-диспетчера).
@@ -65,9 +89,10 @@ internal object WarpRegistrar {
         onPhase: (String) -> Unit = {},
     ): WarpDevice {
         val http = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS) // вся операция, а не одно чтение
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            // одна попытка на хост: DPI-глушение → быстро таймаут и фоллбэк, а не45 с ожидания
+            .callTimeout(12, TimeUnit.SECONDS)
             .socketFactory(object : SocketFactory() {
                 // На Android ВСЕ перегрузки createSocket abstract (AOSP) — реализуем
                 // все; каждая незащищённая попытка роняет запрос обратно в tun0.
@@ -117,13 +142,44 @@ internal object WarpRegistrar {
             .put("manufacturer", Build.MANUFACTURER ?: "")
             .put("os_version", Build.VERSION.RELEASE ?: "")
             .put("locale", Locale.getDefault().toLanguageTag())
-        onPhase("POST /reg")
-        val regJson = step("POST /reg") {
-            readObject(
-                http.newCall(
-                    request("/reg").post(regBody.toString().toRequestBody(JSON)).build(),
-                ).execute(),
+        // Один запрос с фоллбэком по хостам: успешный хост запоминается —
+        // PATCH/GET идут на него же (паттерн usque: «последующие запросы — на ответивший»)
+        var activeHost: String? = null
+        fun callJson(phase: String, make: (host: String) -> Request): JSONObject {
+            onPhase(phase)
+            val order = buildList {
+                activeHost?.let { add(it) }
+                API_HOSTS.forEach { if (it != activeHost) add(it) }
+            }
+            var lastErr: Exception? = null
+            for (host in order) {
+                val t0 = System.currentTimeMillis()
+                try {
+                    val obj = readObject(http.newCall(make(host)).execute())
+                    VpnRuntime.log("masque: reg $phase @$host — ok, ${System.currentTimeMillis() - t0} мс")
+                    activeHost = host
+                    return obj
+                } catch (e: Exception) {
+                    val ms = System.currentTimeMillis() - t0
+                    val retry = isRetryable(e)
+                    val next = retry && host != order.last()
+                    VpnRuntime.log(
+                        "masque: reg $phase @$host — ${e.javaClass.simpleName}: ${e.message} (${ms} мс)" +
+                            if (next) " → запасной хост" else "",
+                    )
+                    if (!retry) throw IllegalStateException("регистрация[$phase]: ${e.message}", e)
+                    lastErr = e
+                }
+            }
+            throw IllegalStateException(
+                "регистрация[$phase]: все хосты API недоступны " +
+                    "(${lastErr?.javaClass?.simpleName}: ${lastErr?.message})",
+                lastErr,
             )
+        }
+
+        val regJson = callJson("POST /reg") { host ->
+            request(host, "/reg").post(regBody.toString().toRequestBody(JSON)).build()
         }
         val deviceId = regJson.getString("id")
         val token = regJson.getString("token")
@@ -133,24 +189,15 @@ internal object WarpRegistrar {
             .put("key", spkiB64)
             .put("key_type", "secp256r1")
             .put("tunnel_type", "masque")
-        onPhase("PATCH ключа")
-        step("PATCH /reg") {
-            readObject(
-                http.newCall(
-                    request("/reg/$deviceId", token)
-                        .patch(enrollBody.toString().toRequestBody(JSON)).build(),
-                ).execute(),
-            )
-        } // 2xx; тело может быть устройством или пустым
+        // 2xx; тело может быть устройством или пустым
+        callJson("PATCH ключа") { host ->
+            request(host, "/reg/$deviceId", token)
+                .patch(enrollBody.toString().toRequestBody(JSON)).build()
+        }
 
         // 3. Полный конфиг: адреса туннеля + пин ключ эндпоинта
-        onPhase("GET конфига")
-        val cfg = step("GET конфига") {
-            readObject(
-                http.newCall(
-                    request("/reg/$deviceId", token).get().build(),
-                ).execute(),
-            )
+        val cfg = callJson("GET конфига") { host ->
+            request(host, "/reg/$deviceId", token).get().build()
         }
         val config = cfg.optJSONObject("config")
             ?: throw IllegalStateException("WARP: в ответе нет config")
@@ -180,22 +227,9 @@ internal object WarpRegistrar {
 
     suspend fun register(): WarpDevice = withContext(Dispatchers.IO) { registerBlocking() }
 
-    /** Шаг регистрации: тайминг в журнал + ошибка с именем шага (какой из3 висит). */
-    private inline fun <T> step(name: String, block: () -> T): T {
-        val t0 = System.currentTimeMillis()
-        try {
-            val r = block()
-            VpnRuntime.log("masque: reg $name — ok, ${System.currentTimeMillis() - t0} мс")
-            return r
-        } catch (e: Exception) {
-            VpnRuntime.log("masque: reg $name — ${e.javaClass.simpleName}: ${e.message}")
-            throw IllegalStateException("регистрация[$name]: ${e.message}", e)
-        }
-    }
-
-    private fun request(path: String, token: String? = null): Request.Builder =
+    private fun request(host: String, path: String, token: String? = null): Request.Builder =
         Request.Builder()
-            .url(API_BASE + path)
+            .url("https://$host/$API_VERSION$path")
             .header("User-Agent", USER_AGENT)
             .header("CF-Client-Version", CLIENT_VERSION)
             .header("Content-Type", JSON.toString())
@@ -213,7 +247,7 @@ internal object WarpRegistrar {
                 // не JSON — покажем сырой обрезок
             }
             val detail = if (msg.isNullOrEmpty()) ": " + body.take(200) else ": $msg"
-            throw IllegalStateException("WARP API " + resp.code + detail)
+            throw ApiException(resp.code, "WARP API " + resp.code + detail)
         }
         if (body.isBlank()) return JSONObject()
         return JSONObject(body)

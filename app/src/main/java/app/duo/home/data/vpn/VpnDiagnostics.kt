@@ -146,7 +146,8 @@ object VpnDiagnostics {
         val state = when (st.state) {
             MasqueTunnel.State.IDLE ->
                 if (st.wanted) "выключен (включится со стартом VPN)" else "выключен"
-            MasqueTunnel.State.REGISTERING -> "регистрация устройства WARP…"
+            MasqueTunnel.State.REGISTERING ->
+                "регистрация устройства WARP…" + st.phase.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
             MasqueTunnel.State.CONNECTING -> "подключение…"
             MasqueTunnel.State.UP -> "ПОДНЯТ ${st.endpoint}"
             MasqueTunnel.State.RECONNECTING ->
@@ -154,6 +155,14 @@ object VpnDiagnostics {
         }
         return buildString {
             append(state)
+            // Ошибка текущей/прошлой попытки: в RECONNECTING она уже в state, а в
+            // REGISTERING (реконнект крутится по кругу) раньше была не видна вовсе
+            if (st.lastError.isNotEmpty() &&
+                (st.state == MasqueTunnel.State.REGISTERING ||
+                    st.state == MasqueTunnel.State.CONNECTING)
+            ) {
+                append(" · последняя ошибка: ${st.lastError}")
+            }
             if (st.tunnelV4.isNotEmpty()) append(" · туннельный IP ${st.tunnelV4}")
             if (st.packetsOut + st.packetsIn > 0) {
                 append(" · пакеты ↑${st.packetsOut}/↓${st.packetsIn}")

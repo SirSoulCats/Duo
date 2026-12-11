@@ -54,8 +54,15 @@ internal object MasqueTunnel {
         val phase: String = "",
     )
 
-    /** SNI официального клиента; L3-эндпоинт его не валидирует (можно менять). */
-    private const val SNI = "consumer-masque.cloudflareclient.com"
+    /**
+     * SNI туннеля: основной — как у официального клиента; запасной — `cdnjs.cloudflare.com`
+     * (патч из4PDA: часть операторов глушит TLS по SNI `consumer-masque…`, при этом
+     * L3-эндпоинт SNI не валидирует — соединение проходит на любом).
+     */
+    private val SNIS = listOf(
+        "consumer-masque.cloudflareclient.com",
+        "cdnjs.cloudflare.com",
+    )
 
     /** H2-эндпоинты consumer WARP: 162.159.198.0/24 (кроме .1), TCP. */
     private val ENDPOINTS = listOf(
@@ -159,14 +166,8 @@ internal object MasqueTunnel {
                 if (!running || worker !== self) break
 
                 // TLS + mTLS (сертификат на 24 ч — генерируем на каждое рукопожатие,
-                // как официальный клиент) + пин ключа эндпоинта
-                val (raw, endpoint) = connectEndpoint()
-                val sslSock = try {
-                    tlsHandshake(raw, dev)
-                } catch (e: Throwable) {
-                    runCatching { raw.close() }
-                    throw e
-                }
+                // как официальный клиент) + пин ключа эндпоинта; перебор endpoint × SNI
+                val (sslSock, endpoint) = connectTls(dev)
                 if (!running || worker !== self) {
                     runCatching { sslSock.close() }
                     break
@@ -253,27 +254,43 @@ internal object MasqueTunnel {
         }
     }
 
-    private fun connectEndpoint(): Pair<Socket, String> {
+    /**
+     * TCP до эндпоинта + TLS-хендшейк с перебором endpoint × SNI.
+     * Если TCP жив, а TLS умирает/висит — почти наверняка DPI-глушение по SNI:
+     * пробуем запасной SNI на том же endpoint; мёртвый endpoint пропускаем сразу.
+     * Handshake-limited8 с: зависший рукопожатие не держит цикл минутами.
+     */
+    private fun connectTls(dev: WarpDevice): Pair<SSLSocket, String> {
         val protect = protectFn ?: throw IllegalStateException("нет protect()")
         var lastErr: Exception? = null
         for ((host, port) in ENDPOINTS) {
-            val s = Socket()
-            try {
-                protect(s) // ДО connect — иначе петля через tun0
-                s.connect(InetSocketAddress(host, port), 4_000)
-                s.soTimeout = 30_000
-                return s to "$host:$port"
-            } catch (e: Exception) {
-                lastErr = e
-                runCatching { s.close() }
+            for (sni in SNIS) {
+                val s = Socket()
+                try {
+                    protect(s) // ДО connect — иначе петля через tun0
+                    s.connect(InetSocketAddress(host, port), 4_000)
+                } catch (e: Exception) {
+                    runCatching { s.close() }
+                    lastErr = e
+                    break // endpoint недоступен — SNI бессмысленно пробовать
+                }
+                try {
+                    s.soTimeout = 8_000 // TLS-handshake: ТСПУ-глушение → таймаут, не висит
+                    val ssl = tlsHandshake(s, dev, sni)
+                    return ssl to "$host:$port · $sni"
+                } catch (e: Exception) {
+                    runCatching { s.close() }
+                    lastErr = e
+                    // TCP жив, TLS умер/повис → следующий SNI на этом endpoint
+                }
             }
         }
         throw lastErr ?: IllegalStateException("нет эндпоинтов")
     }
 
-    private fun tlsHandshake(raw: Socket, dev: WarpDevice): SSLSocket {
+    private fun tlsHandshake(raw: Socket, dev: WarpDevice, sni: String): SSLSocket {
         val ctx = sslContext(dev)
-        val ssl = ctx.socketFactory.createSocket(raw, SNI, 443, true) as SSLSocket
+        val ssl = ctx.socketFactory.createSocket(raw, sni, 443, true) as SSLSocket
         setAlpnH2(ssl)
         ssl.startHandshake()
         if (ssl.applicationProtocol != "h2") {
