@@ -13,11 +13,8 @@ import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Одноклик-самодиагностика VPN (кнопка «📋 Скопировать лог самодиагностики» в VpnScreen):
@@ -39,7 +36,7 @@ object VpnDiagnostics {
         val port10808 = checkPortListening(10808)
         val port10809 = checkPortListening(10809)
         val socks5 = testSocks5Handshake()
-        val upstream = testTelegramUpstream()
+        val directDc = testTelegramDirectDc()
         val dpi = testDpiBypassEngine()
 
         // 5 — DNS
@@ -52,11 +49,12 @@ object VpnDiagnostics {
             port10808 = port10808,
             port10809 = port10809,
             socks5 = socks5,
-            upstream = upstream,
+            directDc = directDc,
             dpi = dpi,
             dns = dns,
             running = DuoVpnService.isRunning,
             strategy = DuoVpnService.activeStrategyName,
+            sessions = DuoVpnService.activeTcpSessions,
             rx = DuoVpnService.rxPackets,
             tx = DuoVpnService.txPackets,
             quic = DuoVpnService.droppedQuic,
@@ -80,28 +78,29 @@ object VpnDiagnostics {
         port10808: String,
         port10809: String,
         socks5: String,
-        upstream: String,
+        directDc: String,
         dpi: String,
         dns: List<String>,
         running: Boolean,
         strategy: String,
+        sessions: Int,
         rx: Long,
         tx: Long,
         quic: Long,
     ): String = buildString {
-        appendLine("=== DUO VPN DIAGNOSTIC REPORT [v0.8.3.3] ===")
+        appendLine("=== DUO VPN DIAGNOSTIC REPORT [v0.8.3.5] ===")
         appendLine("Timestamp: $timestamp")
         appendLine("Device: $device")
         appendLine("--------------------------------------------")
         appendLine("[1] LOCAL PORTS BINDING:")
-        appendLine("  - TG WS Proxy (10808): $port10808")
+        appendLine("  - TG SOCKS5 Proxy (10808): $port10808")
         appendLine("  - DPI Bypass (10809): $port10809")
         appendLine()
         appendLine("[2] SOCKS5 RFC 1928 HANDSHAKE (127.0.0.1:10808):")
         appendLine(socks5)
         appendLine()
-        appendLine("[3] TELEGRAM WS UPSTREAM (wss://kws2.web.telegram.org/apiws):")
-        appendLine(upstream)
+        appendLine("[3] TELEGRAM DIRECT MTPROTO DC2 (149.154.167.50:443):")
+        appendLine(directDc)
         appendLine()
         appendLine("[4] DPI BYPASS ENGINE (127.0.0.1:10809):")
         appendLine(dpi)
@@ -112,7 +111,7 @@ object VpnDiagnostics {
         appendLine("[6] VPN SERVICE STATUS:")
         appendLine("  - Is Running: $running")
         appendLine("  - Active Strategy: $strategy")
-        appendLine("  - Forwarder Packets: RX=$rx, TX=$tx, Dropped QUIC=$quic")
+        appendLine("  - TCP Stack: Sessions=$sessions, RX=$rx, TX=$tx, Dropped QUIC=$quic")
         appendLine("============================================")
     }
 
@@ -175,27 +174,21 @@ object VpnDiagnostics {
     }
 
     /**
-     * Доступность облака Telegram **тем же путём, что и апстрим WS** — через локальный
-     * DPI-движок `127.0.0.1:10809` (прямое подключение к kws-подсетям режется ТСПУ).
+     * Прямая доступность DC2 (сервер Telegram) с IP-адреса телефона — тот же путь пакетов,
+     * которым идёт direct-релей MTProto (без туннеля и без SOCKS): подтверждает, что DC-адреса
+     * ТСПУ не режут (фильтруется только энтропия заголовка — ей и помогает desync-сплит).
      */
-    private fun testTelegramUpstream(): String {
+    private fun testTelegramDirectDc(): String {
         return try {
             val start = System.currentTimeMillis()
-            val client = OkHttpClient.Builder()
-                .proxy(java.net.Proxy(java.net.Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 10809)))
-                .connectTimeout(4, TimeUnit.SECONDS)
-                .readTimeout(4, TimeUnit.SECONDS)
-                .build()
-            val request = Request.Builder()
-                .url("https://kws2.web.telegram.org/apiws")
-                .header("Sec-WebSocket-Protocol", "binary")
-                .build()
-            client.newCall(request).execute().use { response ->
+            Socket().use { socket ->
+                socket.soTimeout = 2500
+                socket.connect(InetSocketAddress("149.154.167.50", 443), 1500)
                 val took = System.currentTimeMillis() - start
-                "  ✅ Cloud Reachable via DPI Bypass in ${took}ms (HTTP ${response.code} ${response.message})"
+                "  ✅ DC2 Reachable directly in ${took}ms"
             }
         } catch (e: Exception) {
-            "  ❌ Upstream Failed: ${e.javaClass.simpleName} - ${e.message}"
+            "  ⚠️ DC2 Direct Probe: ${e.javaClass.simpleName} - ${e.message}"
         }
     }
 

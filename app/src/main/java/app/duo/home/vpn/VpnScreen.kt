@@ -505,7 +505,7 @@ private fun SessionStats(state: VpnUiState) {
         }
         Row(Modifier.fillMaxWidth()) {
             Text(
-                "Telegram-мостов · проходов обхода",
+                "TG-сессий · проходов обхода",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

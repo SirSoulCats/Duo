@@ -309,6 +309,9 @@ class DuoVpnService : VpnService() {
                 return VpnRuntime.state.value.quicDropped
             }
 
+        /** Живой размер таблицы TCP-сессий tun-стека (TunTcpForwarder) — для диагностики. */
+        val activeTcpSessions: Int get() = VpnRuntime.tcpSessions
+
         private const val EXTRA_MODE = "mode"
         private const val EXTRA_STRATEGY = "strategy"
         private const val NOTIFICATION_ID = 8330

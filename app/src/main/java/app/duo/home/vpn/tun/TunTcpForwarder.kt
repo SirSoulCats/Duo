@@ -83,6 +83,7 @@ class TunTcpForwarder(
         readJob = null
         sessions.values.forEach { s -> runCatching { s.remote?.close() } }
         sessions.clear()
+        VpnRuntime.tcpSessions = 0
         scope = null
     }
 
@@ -217,6 +218,7 @@ class TunTcpForwarder(
             theirSeq = seg.seq + 1, // SYN занимает один номер
         )
         sessions[key] = session
+        VpnRuntime.tcpSessions = sessions.size
         synchronized(session.lock) { sendSynAck(session) }
 
         val scoping = scope ?: return
@@ -399,6 +401,7 @@ class TunTcpForwarder(
         if (sendRst) sendSegment(session, TunPackets.RST or TunPackets.ACK, ByteArray(0))
         runCatching { session.remote?.close() }
         sessions.remove(session.key, session)
+        VpnRuntime.tcpSessions = sessions.size
     }
 
     // ------------------------------------------------------------ исходящее соединение

@@ -16,7 +16,7 @@ data class VpnRuntimeState(
     val mode: VpnMode = VpnMode.SMART,
     val strategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT,
     val startedAt: Long = 0L,
-    /** Сколько раз поднялся WebSocket-мост Telegram. */
+    /** Сколько MTProto-сессий открыто: WebSocket-мост или прямой релей с desync-сплитом. */
     val tgBridges: Int = 0,
     /** Сколько соединений прошло через DpiBypassProxyEngine. */
     val dpiConnections: Int = 0,
@@ -53,6 +53,10 @@ object VpnRuntime {
     private val _rxPackets = AtomicLong()
     private val _txPackets = AtomicLong()
 
+    /** Живой размер таблицы TCP-сессий tun-стека (TunTcpForwarder) — для диагностики. */
+    @Volatile
+    var tcpSessions: Int = 0
+
     // ------------------------------------------------------------ запрос запуска из плитки
 
     fun requestStart() {
@@ -68,6 +72,7 @@ object VpnRuntime {
     fun onStarted(mode: VpnMode, strategy: BypassStrategy) {
         _rxPackets.set(0)
         _txPackets.set(0)
+        tcpSessions = 0
         _state.value = VpnRuntimeState(
             enabled = true,
             mode = mode,

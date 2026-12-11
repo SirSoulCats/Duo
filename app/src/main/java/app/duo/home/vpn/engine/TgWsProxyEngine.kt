@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,15 +31,15 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
 /**
- * Локальный SOCKS5-сервер на `127.0.0.1:10808`, который мостит MTProto-трафик Telegram
- * в официальный WebSocket-шлюз `wss://kws{dc}.web.telegram.org/apiws`.
+ * Локальный SOCKS5-сервер на `127.0.0.1:10808` для MTProto-трафика Telegram.
  *
- * Путь клиента: SOCKS5-хендшейк → CONNECT к DC-адресу → определение DC (подсеть или заголовок
- * Obfuscated2) → TLS WebSocket (заголовки `Sec-WebSocket-Protocol: binary`, `Origin: https://web.telegram.org`)
- * → первым бинарным фреймом уходят 64 байта MTProto → двунаправленный пайп сокет ↔ WebSocket.
+ * Путь клиента: SOCKS5-хендшейк (немедленные ответы RFC 1928) → 64 байта Obfuscated2 →
+ * **напрямую к DC** с десинхронизацией заголовка (2 байта → 10 мс → остальное: ТСПУ режет
+ * по энтропии цельного блока, разрыв её сбивает; латентность ~30 мс). Если DC недоступен
+ * по IP (чёрная дыра) — запасной WebSocket-мост `wss://kws{dc}` через DPI-диспетчер
+ * [dpiProxyPort]; если и он не поднялся — обычный прямой TCP-релей.
  *
- * Если DC определить не удалось — обычный прямой TCP-релей (прокси остаётся рабочим).
- * Сокеты WebSocket'а создаются через [socketProtector] (`VpnService.protect`), чтобы не уйти в петлю tun0.
+ * Сокеты создаются через [socketProtector] (`VpnService.protect`), чтобы не уйти в петлю tun0.
  * Апстрим WS идёт через локальный DPI-диспетчер [dpiProxyPort] (10809): он режет TLS ClientHello
  * по SNI — прямое подключение к `kws*.web.telegram.org` срезается провайдерским ТСПУ.
  */
@@ -149,7 +150,19 @@ class TgWsProxyEngine(
                 ?: resolvedIp?.let { TelegramDc.dcForIpv4(it) }
                 ?: if (TrafficClass.isTelegramHost(target.host)) DEFAULT_DC else null
 
-            // WebSocket-мост Telegram; если шлюз недоступен или это не Telegram — прямой релей
+            // 1) Напрямую к DC с десинхронизацией заголовка Obfuscated2 (спека v0.8.3.5):
+            //    ТСПУ прямые DC-адреса по IP не блокирует — режет по энтропии блока,
+            //    разрыв «2 байта → 10 мс → остальное» её сбивает; латентность ~30 мс.
+            val direct = openRemote(target)
+            if (direct != null) {
+                VpnRuntime.log("MTProto → напрямую ${target.host}:${target.port} · desync-сплит 2+10 мс")
+                VpnRuntime.onTgBridge()
+                writeDesync(direct, first64)
+                pipe(client, input, output, direct, prelude = null)
+                return
+            }
+
+            // 2) DC недоступен напрямую (чёрная дыра/блок по IP) — запасной WebSocket-мост через DPI
             val bridged = dc != null && bridgeViaWs(client, input, output, dc, first64)
             if (!bridged) {
                 relayDirect(client, input, output, target, prelude = first64, replyAlreadySent = true)
@@ -222,16 +235,8 @@ class TgWsProxyEngine(
         prelude: ByteArray? = null,
         replyAlreadySent: Boolean = false,
     ) {
-        val remote = Socket()
-        socketProtector?.invoke(remote)
-        remote.tcpNoDelay = true
-        val connected = runCatching {
-            val address = InetAddress.getByName(target.host)
-            remote.connect(InetSocketAddress(address, target.port), CONNECT_TIMEOUT_MS)
-            true
-        }.getOrDefault(false)
-        if (!connected) {
-            runCatching { remote.close() }
+        val remote = openRemote(target)
+        if (remote == null) {
             if (!replyAlreadySent) replyFailure(output)
             return
         }
@@ -241,6 +246,37 @@ class TgWsProxyEngine(
         }
         client.soTimeout = 0
         pipe(client, input, output, remote, prelude)
+    }
+
+    /** Защищённый (`protect()`) прямой коннект к цели; `null` — не удалось (таймаут/блок). */
+    private fun openRemote(target: ProxyProto.Target): Socket? {
+        val remote = Socket()
+        socketProtector?.invoke(remote)
+        remote.tcpNoDelay = true
+        val connected = runCatching {
+            val address = InetAddress.getByName(target.host)
+            remote.connect(InetSocketAddress(address, target.port), CONNECT_TIMEOUT_MS)
+            true
+        }.getOrDefault(false)
+        if (connected) return remote
+        runCatching { remote.close() }
+        return null
+    }
+
+    /**
+     * Десинхронизация первого блока MTProto: [splitHeader] → 2 байта → пауза 10 мс →
+     * остальное. ТСПУ, считающее энтропию Obfuscated2 по цельному блоку, получает обрыв.
+     */
+    private suspend fun writeDesync(remote: Socket, header: ByteArray) {
+        val (head, tail) = splitHeader(header)
+        runCatching {
+            val out = remote.getOutputStream()
+            out.write(head)
+            out.flush()
+            delay(10)
+            out.write(tail)
+            out.flush()
+        }
     }
 
     /** Двунаправленный пайп «клиент ↔ удалённый сокет»; закрытие любой стороны гасит обе. */
@@ -393,5 +429,15 @@ class TgWsProxyEngine(
 
         /** Поддерживаемые ATYP из RFC 1928: IPv4, Domain, IPv6. */
         private val SUPPORTED_ATYP = setOf(0x01, 0x03, 0x04)
+
+        /**
+         * Чистое деление заголовка для desync-сплита: первые 2 байта и остаток (оба куска
+         * непустые; короткий заголовок не режется). Тестируется без сокетов.
+         */
+        internal fun splitHeader(header: ByteArray): Pair<ByteArray, ByteArray> {
+            if (header.size < 2) return header to ByteArray(0)
+            val at = 2.coerceAtMost(header.size - 1)
+            return header.copyOfRange(0, at) to header.copyOfRange(at, header.size)
+        }
     }
 }
