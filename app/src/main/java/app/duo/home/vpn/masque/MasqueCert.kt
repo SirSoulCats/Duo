@@ -45,9 +45,9 @@ internal object MasqueCert {
     ): ByteArray {
         val spki = publicKey.encoded // SubjectPublicKeyInfo (X509EncodedKeySpec)
         val now = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US)
-        val notBefore = now.time
+        val notBefore = now.timeInMillis
         now.add(Calendar.HOUR_OF_DAY, 24)
-        val notAfter = now.time
+        val notAfter = now.timeInMillis
 
         // ecdsa-with-SHA256 = 1.2.840.10045.4.3.2, параметры отсутствуют (RFC 5758 §3.2)
         val alg = byteArrayOf(

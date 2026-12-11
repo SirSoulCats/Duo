@@ -5,6 +5,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Минимальный HTTP/2-клиент ровно под MASQUE CONNECT-IP Cloudflare (H2/TCP).
@@ -52,7 +54,9 @@ internal class MinimalH2(
         private val SECURE_RANDOM = SecureRandom()
     }
 
-    private val writeLock = Any()
+    /** Мьютекс записи + условие роста окон (Any.wait/notify в Kotlin недоступны). */
+    private val writeLock = ReentrantLock()
+    private val writeCond = writeLock.newCondition()
 
     /** Окна отправки: соединение и поток CONNECT (стартовые 65535 по умолчанию). */
     private var connSendWindow = 65535L
@@ -92,7 +96,8 @@ internal class MinimalH2(
     }
 
     private fun writeFrame(type: Int, flags: Int, stream: Int, payload: ByteArray) {
-        synchronized(writeLock) {
+        writeLock.lock()
+        try {
             val h = ByteArray(9)
             h[0] = ((payload.size shr 16) and 0xFF).toByte()
             h[1] = ((payload.size shr 8) and 0xFF).toByte()
@@ -106,6 +111,8 @@ internal class MinimalH2(
             out.write(h)
             if (payload.isNotEmpty()) out.write(payload)
             out.flush()
+        } finally {
+            writeLock.unlock()
         }
     }
 
@@ -349,10 +356,10 @@ internal class MinimalH2(
             var depth = 0 // бит с последнего полного символа
             var bi = 0
             while (bi < data.size) {
-                val byte = data[bi]
+                val cur = data[bi].toInt() and 0xFF
                 var bit = 7
                 while (bit >= 0) {
-                    val b = (byte shr bit) and 1
+                    val b = (cur shr bit) and 1
                     val next = if (b == 1) node.one else node.zero
                     if (next == null) {
                         // Ни один символ не имеет такого префикса — зона EOS-паддинга
@@ -379,10 +386,10 @@ internal class MinimalH2(
          * Любая ноль-бит или лишний байт = битый HPACK.
          */
         private fun validatePadding(data: ByteArray, bi: Int, bit: Int, depth: Int) {
-            val byte = data[bi]
-            if (((byte shr bit) and 1) != 1) throw IOException("HPACK: паддинг не единицы")
+            val cur = data[bi].toInt() and 0xFF
+            if (((cur shr bit) and 1) != 1) throw IOException("HPACK: паддинг не единицы")
             for (i in bit - 1 downTo 0) {
-                if (((byte shr i) and 1) == 0) throw IOException("HPACK: паддинг не единицы")
+                if (((cur shr i) and 1) == 0) throw IOException("HPACK: паддинг не единицы")
             }
             var pad = depth + bit + 1
             for (j in bi + 1 until data.size) {
@@ -411,10 +418,10 @@ internal class MinimalH2(
                 val t = readVarint(pos) ?: break
                 val ln = readVarint(t.second) ?: break
                 if (ln.second + ln.first > len) break
-                if (t.first == 0) {
-                    packets.add(buf.copyOfRange(ln.second, ln.second + ln.first))
+                if (t.first == 0L) {
+                    packets.add(buf.copyOfRange(ln.second, (ln.second + ln.first).toInt()))
                 }
-                pos = ln.second + ln.first
+                pos = (ln.second + ln.first).toInt()
             }
             if (pos > 0) {
                 System.arraycopy(buf, pos, buf, 0, len - pos)
@@ -628,14 +635,17 @@ internal class MinimalH2(
     fun sendDataPacket(packet: ByteArray) {
         val capsule = encodeCapsule(packet)
         val deadline = System.currentTimeMillis() + 15_000
-        synchronized(writeLock) {
+        writeLock.lock()
+        try {
             while (connSendWindow < capsule.size || streamSendWindow < capsule.size) {
                 val left = deadline - System.currentTimeMillis()
                 if (left <= 0) throw IOException("H2: окно не растёт")
-                writeLock.wait(left)
+                writeCond.await(left, TimeUnit.MILLISECONDS)
             }
             connSendWindow -= capsule.size
             streamSendWindow -= capsule.size
+        } finally {
+            writeLock.unlock()
         }
         writeFrame(FRAME_DATA, 0, 1, capsule)
     }
@@ -658,9 +668,12 @@ internal class MinimalH2(
             ((f.payload[2].toInt() and 0xFF) shl 8) or
             (f.payload[3].toInt() and 0xFF)).toLong()
         if (inc <= 0) throw IOException("H2: window update <= 0")
-        synchronized(writeLock) {
+        writeLock.lock()
+        try {
             if (f.stream == 0) connSendWindow += inc else if (f.stream == 1) streamSendWindow += inc
-            writeLock.notifyAll()
+            writeCond.signalAll()
+        } finally {
+            writeLock.unlock()
         }
     }
 

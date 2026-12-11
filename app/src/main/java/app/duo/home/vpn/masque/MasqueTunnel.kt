@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
@@ -267,12 +268,32 @@ internal object MasqueTunnel {
     private fun tlsHandshake(raw: Socket, dev: WarpDevice): SSLSocket {
         val ctx = sslContext(dev)
         val ssl = ctx.socketFactory.createSocket(raw, SNI, 443, true) as SSLSocket
-        ssl.setApplicationProtocols(arrayOf("h2"))
+        setAlpnH2(ssl)
         ssl.startHandshake()
         if (ssl.applicationProtocol != "h2") {
             throw IllegalStateException("ALPN=${ssl.applicationProtocol}, нужен h2")
         }
         return ssl
+    }
+
+    /**
+     * Предложить ALPN `h2`. Прямой вызов `SSLSocket.setApplicationProtocols` в части
+     * compileSdk не резолвится Kotlin'ом (okhttp#5710) — зовём рефлексией; рантайм
+     * Android 24+ (Conscrypt) метод имеет. Запасной путь — через SSLParameters.
+     */
+    private fun setAlpnH2(ssl: SSLSocket) {
+        val setter = runCatching {
+            SSLSocket::class.java.getMethod("setApplicationProtocols", Array<String>::class.java)
+        }.getOrNull()
+        if (setter != null) {
+            setter.invoke(ssl, arrayOf("h2"))
+            return
+        }
+        val params = ssl.sslParameters
+        val m = SSLParameters::class.java
+            .getMethod("setApplicationProtocols", Array<String>::class.java)
+        m.invoke(params, arrayOf("h2"))
+        ssl.sslParameters = params
     }
 
     private fun sslContext(dev: WarpDevice): SSLContext {

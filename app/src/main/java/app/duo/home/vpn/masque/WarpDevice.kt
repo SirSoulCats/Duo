@@ -74,7 +74,7 @@ internal object WarpRegistrar {
             .put("manufacturer", Build.MANUFACTURER ?: "")
             .put("os_version", Build.VERSION.RELEASE ?: "")
             .put("locale", Locale.getDefault().toLanguageTag())
-        val reg = request("/reg").post(regBody.toString().toRequestBody(JSON)).execute()
+        val reg = request("/reg").post(regBody.toString().toRequestBody(JSON)).build().execute()
         val regJson = readObject(reg)
         val deviceId = regJson.getString("id")
         val token = regJson.getString("token")
@@ -85,11 +85,11 @@ internal object WarpRegistrar {
             .put("key_type", "secp256r1")
             .put("tunnel_type", "masque")
         val enroll = request("/reg/$deviceId", token)
-            .patch(enrollBody.toString().toRequestBody(JSON)).execute()
+            .patch(enrollBody.toString().toRequestBody(JSON)).build().execute()
         readObject(enroll) // 2xx; тело может быть устройством или пустым
 
         // 3. Полный конфиг: адреса туннеля + пин ключ эндпоинта
-        val cfgResp = request("/reg/$deviceId", token).get().execute()
+        val cfgResp = request("/reg/$deviceId", token).get().build().execute()
         val cfg = readObject(cfgResp)
         val config = cfg.optJSONObject("config")
             ?: throw IllegalStateException("WARP: в ответе нет config")
@@ -128,18 +128,21 @@ internal object WarpRegistrar {
             .apply { if (token != null) header("Authorization", "Bearer $token") }
 
     private fun readObject(resp: okhttp3.Response): JSONObject {
-        resp.use {
-            val body = it.string()
-            if (!it.isSuccessful) {
-                val err = runCatching { JSONObject(body) }.getOrNull()
-                val msg = err?.optJSONArray("errors")?.optJSONObject(0)?.optString("message")
-                throw IllegalStateException(
-                    "WARP API ${it.code}${msg?.let { m -> ": $m" } ?: ": $body".take(200)}",
-                )
+        // Паттерн как в DohResolver: Response.use + body?.string() (okhttp4)
+        val body = resp.use { r -> r.body?.string() } ?: ""
+        if (!resp.isSuccessful) {
+            var msg: String? = null
+            try {
+                val err = JSONObject(body)
+                msg = err.optJSONArray("errors")?.optJSONObject(0)?.optString("message")
+            } catch (_: Exception) {
+                // не JSON — покажем сырой обрезок
             }
-            if (body.isBlank()) return JSONObject()
-            return JSONObject(body)
+            val detail = if (msg.isNullOrEmpty()) ": " + body.take(200) else ": $msg"
+            throw IllegalStateException("WARP API " + resp.code + detail)
         }
+        if (body.isBlank()) return JSONObject()
+        return JSONObject(body)
     }
 }
 
