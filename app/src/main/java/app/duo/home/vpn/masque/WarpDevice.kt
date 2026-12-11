@@ -220,8 +220,12 @@ internal object WarpRegistrar {
         val peers = config.optJSONArray("peers")
         val edgeKey = peers?.optJSONObject(0)?.optString("public_key")?.takeIf { it.isNotEmpty() }
             ?: throw IllegalStateException("WARP: нет ключа MASQUE-эндпоинта")
-        val warpEnabled = cfg.optBoolean("warp_enabled", true)
-        if (!warpEnabled) throw IllegalStateException("WARP: warp_enabled=off")
+        // warp_enabled=false — состояние WireGuard-режима аккаунта (хост devices
+        // создаёт аккаунт именно так); на MASQUE-энролл (PATCH уже прошёл), пин
+        // ключа и туннельные адреса не влияет — регистрацию не роняем
+        if (!cfg.optBoolean("warp_enabled", true)) {
+            VpnRuntime.log("masque: warp_enabled=off (WireGuard-режим аккаунта) — на MASQUE не влияет")
+        }
 
         return WarpDevice(
             deviceId = deviceId,
