@@ -2,6 +2,8 @@ package app.duo.home.vpn.masque
 
 import android.content.Context
 import android.os.Build
+import java.net.Socket
+import java.net.SocketFactory
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import app.duo.home.vpn.VpnRuntime
 
 /**
  * Устройство WARP, энролленное для MASQUE (бесплатно, анонимно, без аккаунта).
@@ -48,13 +51,29 @@ internal object WarpRegistrar {
     private const val USER_AGENT = "WARP for Android"
     private val JSON = "application/json; charset=UTF-8".toMediaType()
 
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
-
-    /** Регистрация + энролл MASQUE-ключа. Блокирующая (вызывать с IO-диспетчера). */
-    fun registerBlocking(): WarpDevice {
+    /**
+     * Регистрация + энролл MASQUE-ключа. Блокирующая (вызывать с IO-диспетчера).
+     *
+     * [protect] — VpnService.protect: контрольный запрос идёт мимо tun0, «как у
+     * браузера» — иначе движок/desync на пути ломает его («Read timed out», v0.8.6).
+     * [onPhase] — фаза для UI («Регистрация WARP: POST /reg…»).
+     */
+    fun registerBlocking(
+        protect: ((Socket) -> Boolean)? = null,
+        onPhase: (String) -> Unit = {},
+    ): WarpDevice {
+        val http = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS) // вся операция, а не одно чтение
+            .socketFactory(object : SocketFactory() {
+                override fun createSocket(): Socket {
+                    val s = Socket()
+                    protect?.invoke(s) // ДО connect — иначе петля через tun0
+                    return s
+                }
+            })
+            .build()
         val keyPair = MasqueCert.generateKeyPair()
         val spkiB64 = android.util.Base64.encodeToString(
             MasqueCert.spkiOf(keyPair.public), android.util.Base64.NO_WRAP,
@@ -74,10 +93,14 @@ internal object WarpRegistrar {
             .put("manufacturer", Build.MANUFACTURER ?: "")
             .put("os_version", Build.VERSION.RELEASE ?: "")
             .put("locale", Locale.getDefault().toLanguageTag())
-        val reg = http.newCall(
-            request("/reg").post(regBody.toString().toRequestBody(JSON)).build(),
-        ).execute()
-        val regJson = readObject(reg)
+        onPhase("POST /reg")
+        val regJson = step("POST /reg") {
+            readObject(
+                http.newCall(
+                    request("/reg").post(regBody.toString().toRequestBody(JSON)).build(),
+                ).execute(),
+            )
+        }
         val deviceId = regJson.getString("id")
         val token = regJson.getString("token")
 
@@ -86,17 +109,25 @@ internal object WarpRegistrar {
             .put("key", spkiB64)
             .put("key_type", "secp256r1")
             .put("tunnel_type", "masque")
-        val enroll = http.newCall(
-            request("/reg/$deviceId", token)
-                .patch(enrollBody.toString().toRequestBody(JSON)).build(),
-        ).execute()
-        readObject(enroll) // 2xx; тело может быть устройством или пустым
+        onPhase("PATCH ключа")
+        step("PATCH /reg") {
+            readObject(
+                http.newCall(
+                    request("/reg/$deviceId", token)
+                        .patch(enrollBody.toString().toRequestBody(JSON)).build(),
+                ).execute(),
+            )
+        } // 2xx; тело может быть устройством или пустым
 
         // 3. Полный конфиг: адреса туннеля + пин ключ эндпоинта
-        val cfgResp = http.newCall(
-            request("/reg/$deviceId", token).get().build(),
-        ).execute()
-        val cfg = readObject(cfgResp)
+        onPhase("GET конфига")
+        val cfg = step("GET конфига") {
+            readObject(
+                http.newCall(
+                    request("/reg/$deviceId", token).get().build(),
+                ).execute(),
+            )
+        }
         val config = cfg.optJSONObject("config")
             ?: throw IllegalStateException("WARP: в ответе нет config")
         val addresses = config.optJSONObject("interface")?.optJSONObject("addresses")
@@ -124,6 +155,19 @@ internal object WarpRegistrar {
     }
 
     suspend fun register(): WarpDevice = withContext(Dispatchers.IO) { registerBlocking() }
+
+    /** Шаг регистрации: тайминг в журнал + ошибка с именем шага (какой из3 висит). */
+    private inline fun <T> step(name: String, block: () -> T): T {
+        val t0 = System.currentTimeMillis()
+        try {
+            val r = block()
+            VpnRuntime.log("masque: reg $name — ok, ${System.currentTimeMillis() - t0} мс")
+            return r
+        } catch (e: Exception) {
+            VpnRuntime.log("masque: reg $name — ${e.javaClass.simpleName}: ${e.message}")
+            throw IllegalStateException("регистрация[$name]: ${e.message}", e)
+        }
+    }
 
     private fun request(path: String, token: String? = null): Request.Builder =
         Request.Builder()

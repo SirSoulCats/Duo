@@ -1,5 +1,6 @@
 package app.duo.home.vpn
 
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.ConnectException
 import java.net.InetSocketAddress
@@ -54,7 +55,8 @@ object VpnBlockcheck {
         Target("Telegram", "✈️", "telegram.org"),
     )
 
-    private class Outcome(val rank: Int, val verdict: String, val detail: String = "")
+    /** Результат одной пробы. internal — юнит-тесты гоняют readBody по байтам в памяти. */
+    internal data class Outcome(val rank: Int, val verdict: String, val detail: String = "")
 
     /** Полный прогон: параллельно по целям, внутри — две пробы, худший вердикт. */
     suspend fun run(): List<BlockcheckResult> = withContext(Dispatchers.IO) {
@@ -178,37 +180,77 @@ object VpnBlockcheck {
     }
 
     /**
-     * Чтение ответа с учётом Content-Length: полный ответ засчитывается даже меньше [NEED]
-     * (страница маленькая — это не блокировка), обрыв/зависание до заявленной длины — нет.
+     * Чтение HTTP-ответа. Заголовки: терминатор принимается любой корректный
+     * (\r\n\r\n, \n\n, смешанный) — раньше state-machine требовала только CRLF
+     * и вешала «заголовки > 8 КБ» на LF-only ответах. Тело: chunked разбирается
+     * по размерам чанков, Content-Length — ровно столько, без CL — до [NEED].
+     * Полный ответ меньше [NEED] засчитывается (страница маленькая — не блокировка).
      */
-    private fun readBody(inp: InputStream): Outcome {
-        val head = StringBuilder()
-        var state = 0
-        while (state < 4) {
+    internal fun readBody(inp: InputStream): Outcome {
+        // ------------------------------------------------------------ заголовки
+        val head = ByteArrayOutputStream()
+        var lineLen = 0
+        var terminated = false
+        while (!terminated) {
             val b = try {
                 inp.read()
             } catch (e: SocketTimeoutException) {
                 return Outcome(5, "таймаут ответа", "нет заголовков")
             }
-            if (b < 0) return Outcome(6, "обрыв до заголовков")
-            if (head.length >= 8192) return Outcome(6, "заголовки > 8 КБ")
-            head.append(b.toChar())
-            state = when {
-                b == '\r'.code -> if (state == 2) 3 else 1
-                b == '\n'.code -> if (state == 1 || state == 3) state + 1 else 0
-                else -> 0
+            if (b < 0) return Outcome(6, "обрыв до заголовков", hexPreview(head.toByteArray()))
+            if (head.size() >= 8192) {
+                return Outcome(6, "заголовки > 8 КБ", "байты: " + hexPreview(head.toByteArray()))
+            }
+            head.write(b)
+            when (b) {
+                '\n'.code -> {
+                    if (lineLen == 0) terminated = true // пустая строка = конец заголовков
+                    lineLen = 0
+                }
+                '\r'.code -> Unit // \r не входит в длину строки
+                else -> lineLen++
             }
         }
-        val text = head.toString()
+        val text = String(head.toByteArray(), Charsets.ISO_8859_1)
         val code = text.substringAfter(' ').take(3).toIntOrNull() ?: 0
+        if (code == 204 || code == 304) return Outcome(0, "OK без тела")
         if (code !in 200..399) return Outcome(3, "HTTP $code")
-        val cl = CL_RE.find(text)?.groupValues?.get(1)?.toLongOrNull()
 
         val buf = ByteArray(8192)
-        var body = 0L
 
+        // ------------------------------------------------------------ chunked
+        if (CHUNKED_RE.containsMatchIn(text)) {
+            var body = 0L
+            while (true) {
+                val sizeLine = readLineBytes(inp)
+                    ?: return Outcome(6, "обрыв на чанк-строке", kb(body))
+                val hex = String(sizeLine, Charsets.ISO_8859_1).substringBefore(';').trim()
+                val size = hex.toLongOrNull(16)
+                    ?: return Outcome(6, "битый размер чанка", hex.take(16))
+                if (size == 0L) break
+                var left = size
+                while (left > 0) {
+                    val want = minOf(buf.size.toLong(), left).toInt()
+                    val n = try {
+                        inp.read(buf, 0, want)
+                    } catch (e: SocketTimeoutException) {
+                        return Outcome(7, "зависание на ${kb(body)}", "чанк ${kb(size)}")
+                    }
+                    if (n < 0) return Outcome(6, "обрыв на ${kb(body)}", "чанк ${kb(size)}")
+                    body += n
+                    left -= n
+                }
+                if (readLineBytes(inp) == null) return Outcome(6, "обрыв после чанка", kb(body))
+                if (body >= NEED) return Outcome(0, "OK ≥${kb(NEED.toLong())}")
+            }
+            return Outcome(0, "OK ${kb(body)}")
+        }
+
+        // ------------------------------------------------------- Content-Length
+        val cl = CL_RE.find(text)?.groupValues?.get(1)?.toLongOrNull()
         if (cl != null) {
             // Сервер заявил длину — читаем ровно столько; ранний EOF = обрыв ТСПУ
+            var body = 0L
             while (body < cl) {
                 val want = minOf(buf.size.toLong(), cl - body).toInt()
                 val n = try {
@@ -222,7 +264,8 @@ object VpnBlockcheck {
             return Outcome(0, "OK ${kb(body)}")
         }
 
-        // Без Content-Length (chunked/close): читаем до порога или конца потока
+        // ------------------------------------------- без CL (close): до порога
+        var body = 0L
         while (body < NEED) {
             val n = try {
                 inp.read(buf)
@@ -237,6 +280,36 @@ object VpnBlockcheck {
             body += n
         }
         return Outcome(0, "OK ≥${kb(NEED.toLong())}")
+    }
+
+    /** Строка до '\n' байтами ('\r' отбрасывается); null — поток кончился/таймаут. */
+    private fun readLineBytes(inp: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val b = try {
+                inp.read()
+            } catch (e: SocketTimeoutException) {
+                return null
+            }
+            if (b < 0) return if (out.size() == 0) null else out.toByteArray()
+            if (b == '\n'.code) return out.toByteArray()
+            if (b != '\r'.code) out.write(b)
+        }
+    }
+
+    /** Первые байты ответа в hex — чтобы следующий лог сразу показывал причину. */
+    private fun hexPreview(bytes: ByteArray, max: Int = 64): String {
+        val n = minOf(bytes.size, max)
+        val sb = StringBuilder(n * 3)
+        for (i in 0 until n) {
+            val v = bytes[i].toInt() and 0xFF
+            val h = Integer.toHexString(v)
+            if (h.length == 1) sb.append('0')
+            sb.append(h)
+            if (i + 1 < n) sb.append(' ')
+        }
+        if (bytes.size > n) sb.append(" …(+${bytes.size - n})")
+        return sb.toString()
     }
 
     private fun readFully(inp: InputStream, count: Int): ByteArray? {
@@ -268,4 +341,5 @@ object VpnBlockcheck {
     }
 
     private val CL_RE = Regex("(?i)content-length:\\s*(\\d+)")
+    private val CHUNKED_RE = Regex("(?i)transfer-encoding:\\s*chunked")
 }

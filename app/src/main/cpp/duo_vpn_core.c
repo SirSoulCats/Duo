@@ -1,14 +1,16 @@
-// Duo Native VPN Core (libduovpn.so) — v0.8.5
+// Duo Native VPN Core (libduovpn.so) — v0.8.6
 //   1) SOCKS5 + HTTP CONNECT прокси на 127.0.0.1:10808 с DPI-desync;
+//      отказы по RFC 1928 (05 FF/07/08) вместо молчаливого close (шторм ретраев);
 //   2) Telegram Multi-Port Failover: неблокирующий connect 80 → 5222 → 8888 → 443
-//      (операторы режут SYN к DC 149.154./91.108. на 443 до 75 с — таймаут 1.2 с/порт);
+//      (операторы режут SYN к DC 149.154./91.108. на 443 до 75 с — таймаут 1.2 с/порт)
+//      + per-dest backoff: 2 провала → fail-fast 5…30 с (конец шторма ретраев);
 //   3) TUN: дроп QUIC (UDP 443), DNS Relay через защищённый сокет на 8.8.8.8:53
 //      (IP/UDP чексуммы считаются и хранятся в native-домене — иначе ядро отбрасывает ответ);
 //   4) TUN: TCP NAT Session Engine — свой SYN→SYN-ACK, нарезка ответов ≤ MSS (1240 при
 //      tun MTU 1280), первый полёт через apply_desync, окно клиента, FIN/RST, idle-ротация;
-//   5) MASQUE mtcp (второй транспорт): маршрутизация чёрных дыр Telegram DC через
-//      H2-туннель WARP (Kotlin) — свой TCP поверх капсул, RTO/окно/фин, JNI-мост
-//      masquePacket/configureMasque + masqueOutbound (C→Kotlin).
+//   5) MASQUE mtcp (второй транспорт): маршрутизация чёрных дыр Telegram DC, Meta
+//      (Instagram/Facebook) и YouTube/Google через H2-туннель WARP (Kotlin) — свой TCP
+//      поверх капсул, RTO/окно/фин, JNI-мост masquePacket/configureMasque + masqueOutbound.
 //
 // Отличия от кода спеки v0.8.4.1 (исправленные баги):
 //   - IP-чексумма в DNS-ответе хранилась big-endian представлением native-результата
@@ -133,6 +135,22 @@ static void journal_record(uint8_t origin, uint32_t dst_ip, uint16_t dst_port,
                            const char *host, uint8_t reason, int conn_errno,
                            uint32_t ports_mask, int64_t up, int64_t down) {
     pthread_mutex_lock(&g_journal_lock);
+    // Rate-limit отказов (v0.8.6): та же цель+причина (< 3 с) не дублируется —
+    // иначе шторм ретраев забивает кольцо и живые соединения вытесняются.
+    if (reason == JR_CONNECT_FAIL || reason == JR_SOCKS_FAIL) {
+        int64_t now = now_ms();
+        for (int k = 1; k <= 16 && k <= g_journal_count; k++) {
+            const DuoJournalEntry *p =
+                &g_journal[(g_journal_pos + DUO_JOURNAL_MAX - k) % DUO_JOURNAL_MAX];
+            if (p->reason == reason && p->origin == origin && p->dst_port == dst_port &&
+                p->dst_ip == dst_ip &&
+                strcmp(p->host, host != NULL ? host : "") == 0 &&
+                now - p->ts_ms < 3000) {
+                pthread_mutex_unlock(&g_journal_lock);
+                return;
+            }
+        }
+    }
     DuoJournalEntry *e = &g_journal[g_journal_pos];
     e->ts_ms = now_ms();
     e->dst_ip = dst_ip;
@@ -151,6 +169,70 @@ static void journal_record(uint8_t origin, uint32_t dst_ip, uint16_t dst_port,
     g_journal_pos = (g_journal_pos + 1) % DUO_JOURNAL_MAX;
     if (g_journal_count < DUO_JOURNAL_MAX) g_journal_count++;
     pthread_mutex_unlock(&g_journal_lock);
+}
+
+// ------------------------------------------- per-dest connect backoff (v0.8.6)
+// Провал connect к цели → fail-fast: SYN той же цели в течение окна отклоняется
+// мгновенно (RST/SOCKS-отказ), иначе Telegram ретраит каждую секунду и каждая
+// попытка жрёт 4×1.2 с multi-port failover — шторм записей в журнале (v0.8.4.2).
+
+#define BACKOFF_MAX 64
+typedef struct { uint32_t ip; uint8_t fails; int64_t until_ms; } DestBackoff;
+static DestBackoff g_backoff[BACKOFF_MAX];
+static pthread_mutex_t g_backoff_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int64_t backoff_window_ms(int fails) {
+    int shift = fails - 2; // 2-й провал → 5 с, дальше ×2
+    if (shift < 0) return 0;
+    int64_t w = 5000LL << (shift > 3 ? 3 : shift);
+    return w > 30000 ? 30000 : w;
+}
+
+/** 1 — цель в окне fail-fast (повторную пробу делать не надо). */
+static int backoff_should_fail(uint32_t dst_n) {
+    if (dst_n == 0) return 0;
+    int64_t now = now_ms();
+    int r = 0;
+    pthread_mutex_lock(&g_backoff_lock);
+    for (int i = 0; i < BACKOFF_MAX; i++) {
+        if (g_backoff[i].ip == dst_n) {
+            r = (g_backoff[i].until_ms > now) ? 1 : 0;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_backoff_lock);
+    return r;
+}
+
+static void backoff_note_fail(uint32_t dst_n) {
+    if (dst_n == 0) return;
+    int64_t now = now_ms();
+    pthread_mutex_lock(&g_backoff_lock);
+    int slot = -1, empty = -1;
+    for (int i = 0; i < BACKOFF_MAX; i++) {
+        if (g_backoff[i].ip == dst_n) { slot = i; break; }
+        if (g_backoff[i].ip == 0 && empty < 0) empty = i;
+    }
+    if (slot < 0) slot = (empty >= 0) ? empty : (int)(now % BACKOFF_MAX);
+    DestBackoff *b = &g_backoff[slot];
+    if (b->ip != dst_n) { b->ip = dst_n; b->fails = 0; }
+    if (b->fails < 8) b->fails++;
+    b->until_ms = now + backoff_window_ms(b->fails);
+    pthread_mutex_unlock(&g_backoff_lock);
+}
+
+static void backoff_note_ok(uint32_t dst_n) {
+    if (dst_n == 0) return;
+    pthread_mutex_lock(&g_backoff_lock);
+    for (int i = 0; i < BACKOFF_MAX; i++) {
+        if (g_backoff[i].ip == dst_n) {
+            g_backoff[i].ip = 0;
+            g_backoff[i].fails = 0;
+            g_backoff[i].until_ms = 0;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_backoff_lock);
 }
 
 static void protect_socket(int fd) {
@@ -239,7 +321,9 @@ static int connect_with_timeout(int sock, struct sockaddr *addr, socklen_t len, 
             tv.tv_sec = timeout_ms / 1000;
             tv.tv_usec = (timeout_ms % 1000) * 1000;
             res = select(sock + 1, NULL, &wfds, NULL, &tv);
-            if (res > 0) {
+            if (res == 0) {
+                errno = ETIMEDOUT; // таймаут select — иначе в журнале остаётся враньё EINPROGRESS
+            } else if (res > 0) {
                 int err = 0;
                 socklen_t elen = sizeof(err);
                 getsockopt(sock, SOL_SOCKET, SO_ERROR, &err, &elen);
@@ -247,13 +331,36 @@ static int connect_with_timeout(int sock, struct sockaddr *addr, socklen_t len, 
                     fcntl(sock, F_SETFL, flags);
                     return 0; // Success
                 }
+                errno = err; // конкретная причина (ECONNREFUSED и пр.)
             }
+            // res < 0 — errno уже от select
         }
         fcntl(sock, F_SETFL, flags);
         return -1;
     }
     fcntl(sock, F_SETFL, flags);
     return 0;
+}
+
+/** Уже резолвленый IP (network order) → защищённый TCP-сокет с таймаутом; -1 — не удалось. */
+static int connect_resolved(uint32_t dst_n, int port, int timeout_ms) {
+    if (dst_n == 0) {
+        errno = EHOSTUNREACH;
+        return -1;
+    }
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    protect_socket(fd);
+    int flag = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *)&flag, sizeof(int));
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = dst_n;
+    if (connect_with_timeout(fd, (struct sockaddr *)&a, sizeof(a), timeout_ms) == 0) return fd;
+    close(fd);
+    return -1;
 }
 
 /** DNS-имя или IP-литерал → защищённый TCP-сокет с таймаутом; -1 — не удалось. */
@@ -267,23 +374,13 @@ static int connect_standard(const char *host, int port, int timeout_ms) {
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     if (getaddrinfo(host, port_str, &hints, &res) != 0 || res == NULL) {
+        errno = EHOSTUNREACH; // getaddrinfo не трогает errno — в журнале иначе 0
         LOGE("resolve failed: %s:%d", host, port);
         return -1;
     }
-
-    int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (fd < 0) {
-        freeaddrinfo(res);
-        return -1;
-    }
-    protect_socket(fd);
-    int flag = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *)&flag, sizeof(int));
-    int rc = connect_with_timeout(fd, res->ai_addr, res->ai_addrlen, timeout_ms);
+    uint32_t dst_n = ((const struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr;
     freeaddrinfo(res);
-    if (rc == 0) return fd;
-    close(fd);
-    return -1;
+    return connect_resolved(dst_n, port, timeout_ms);
 }
 
 /** Префикс IP-адреса Telegram DC (для строковых адресов SOCKS5). */
@@ -309,8 +406,9 @@ static int is_tg_dest(const char *host, int port) {
 /**
  * Открыть удалённый сокет под SOCKS5-цель: для Telegram DC:443 — multi-port
  * failover 80 → 5222 → 8888 → 443 (неблокирующе, 1.2 с на порт), иначе standard.
+ * [dst_n] — заранее резолвленый IP (network order), 0 если DNS упал.
  */
-static int open_remote_socks(const char *dest_ip, int dest_port) {
+static int open_remote_socks(const char *dest_ip, int dest_port, uint32_t dst_n) {
     if (is_tg_dc_str(dest_ip) && dest_port == 443) {
         int tg_ports[] = {80, 5222, 8888, 443};
         for (int i = 0; i < 4; i++) {
@@ -338,8 +436,10 @@ static int open_remote_socks(const char *dest_ip, int dest_port) {
             close(fd);
         }
         LOGW("Telegram DC %s: all failover ports exhausted", dest_ip);
+        errno = ETIMEDOUT; // иначе в журнале остаётся errno от close()
         return -1;
     }
+    if (dst_n != 0) return connect_resolved(dst_n, dest_port, STD_CONNECT_TIMEOUT_MS);
     return connect_standard(dest_ip, dest_port, STD_CONNECT_TIMEOUT_MS);
 }
 
@@ -475,14 +575,34 @@ static void *client_worker(void *arg) {
     int is_http = 0;
 
     if (buf[0] == 0x05) {
-        // 1. SOCKS5 Negotiation (RFC 1928)
+        // 1. SOCKS5 Negotiation (RFC 1928). Отказы отвечаем явно: молчаливый
+        // close оставляет клиента висеть и ретраить — это и был шторм (v0.8.4.2).
+        if (n < 2) {
+            close(client_fd);
+            return NULL;
+        }
+        int has_noauth = 0;
+        for (int i = 0; i < buf[1] && 2 + i < n; i++) {
+            if (buf[2 + i] == 0x00) has_noauth = 1;
+        }
+        if (!has_noauth) {
+            send_all(client_fd, "\x05\xFF", 2); // no acceptable methods
+            close(client_fd);
+            return NULL;
+        }
         if (send_all(client_fd, "\x05\x00", 2) < 0) { // No Auth
             close(client_fd);
             return NULL;
         }
 
         n = recv(client_fd, buf, BUFFER_SIZE, 0);
-        if (n < 4 || buf[1] != 0x01) { // CONNECT only
+        if (n < 4) {
+            close(client_fd);
+            return NULL;
+        }
+        if (buf[1] != 0x01) { // CONNECT only — явный отказ по RFC 1928 §3
+            journal_record(1, 0, 0, "", JR_SOCKS_FAIL, EOPNOTSUPP, 0, 0, 0);
+            send_all(client_fd, "\x05\x07\x00\x01\x00\x00\x00\x00\x00\x00", 10); // command not supported
             close(client_fd);
             return NULL;
         }
@@ -504,6 +624,8 @@ static void *client_worker(void *arg) {
             dest_ip[dlen] = '\0';
             dest_port = (buf[5 + dlen] << 8) | buf[6 + dlen];
         } else {
+            // ATYP не поддерживается (IPv6 и пр.) — отказ по RFC, не молчаливый close
+            send_all(client_fd, "\x05\x08\x00\x01\x00\x00\x00\x00\x00\x00", 10); // atyp not supported
             close(client_fd);
             return NULL;
         }
@@ -554,49 +676,72 @@ static void *client_worker(void *arg) {
     int tg_dest = is_tg_dest(dest_ip, dest_port);
     if (tg_dest) STAT_ADD(tg_sessions, 1);
 
-    // MASQUE: цель в чёрной дыре (или домен, резолвящийся в неё) → mtcp-сессия,
-    // пока H2-туннель поднят; иначе — обычный путь (direct/failover, сейчас мёртвый).
-    if (g_masque_enabled) {
-        uint32_t dst_n = 0;
-        int have_ip = (inet_pton(AF_INET, dest_ip, &dst_n) == 1);
-        if (!have_ip) {
-            struct addrinfo hints, *res = NULL;
-            memset(&hints, 0, sizeof(hints));
-            hints.ai_family = AF_INET;
-            hints.ai_socktype = SOCK_STREAM;
-            if (getaddrinfo(dest_ip, NULL, &hints, &res) == 0 && res != NULL) {
-                memcpy(&dst_n, &((struct sockaddr_in *)res->ai_addr)->sin_addr, 4);
-                have_ip = 1;
-            }
-            if (res != NULL) freeaddrinfo(res);
+    // Резолв один раз (v0.8.6): общий для masque-ветки, fail-fast backoff и
+    // прямого connect — повторный getaddrinfo внутри connect_standard убран.
+    uint32_t dst_n = 0;
+    int have_ip = (inet_pton(AF_INET, dest_ip, &dst_n) == 1);
+    if (!have_ip) {
+        struct addrinfo hints, *res = NULL;
+        memset(&hints, 0, sizeof(hints));
+        hints.ai_family = AF_INET;
+        hints.ai_socktype = SOCK_STREAM;
+        if (getaddrinfo(dest_ip, NULL, &hints, &res) == 0 && res != NULL) {
+            memcpy(&dst_n, &((struct sockaddr_in *)res->ai_addr)->sin_addr, 4);
+            have_ip = 1;
         }
-        if (have_ip && masque_route(dst_n)) {
-            int sess = mtcp_open_socks(dst_n, (uint16_t)dest_port);
-            if (sess >= 0) {
-                // write() из потока туннеля (под локом mtcp) не должен зависнуть
-                // на клиенте, который перестал читать: 300 мс → дроп + ретрансмит
-                struct timeval sndto = { .tv_sec = 0, .tv_usec = 300000 };
-                setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &sndto, sizeof(sndto));
-                STAT_ADD(socks_ok, 1);
-                if (is_http) {
-                    send_all(client_fd, "HTTP/1.1 200 Connection Established\r\n\r\n", 39);
-                } else {
-                    send_all(client_fd, "\x05\x00\x00\x01\x00\x00\x00\x00\x10\x00", 10);
-                }
-                mtcp_socks_loop(client_fd, sess);
-                mtcp_session_close(sess, JR_FIN);
-                close(client_fd);
-                return NULL;
+        if (res != NULL) freeaddrinfo(res);
+    }
+
+    // MASQUE: цель в чёрной дыре (или домен, резолвящийся в неё) → mtcp-сессия,
+    // пока H2-туннель поднят. Ветка ДО backoff: туннель работает, даже если цель
+    // недавно падала напрямую.
+    if (g_masque_enabled && have_ip && masque_route(dst_n)) {
+        int sess = mtcp_open_socks(dst_n, (uint16_t)dest_port);
+        if (sess >= 0) {
+            // write() из потока туннеля (под локом mtcp) не должен зависнуть
+            // на клиенте, который перестал читать: 300 мс → дроп + ретрансмит
+            struct timeval sndto = { .tv_sec = 0, .tv_usec = 300000 };
+            setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &sndto, sizeof(sndto));
+            STAT_ADD(socks_ok, 1);
+            if (is_http) {
+                send_all(client_fd, "HTTP/1.1 200 Connection Established\r\n\r\n", 39);
+            } else {
+                send_all(client_fd, "\x05\x00\x00\x01\x00\x00\x00\x00\x10\x00", 10);
             }
+            mtcp_socks_loop(client_fd, sess);
+            mtcp_session_close(sess, JR_FIN);
+            close(client_fd);
+            return NULL;
         }
     }
 
-    int remote_fd = is_http ? connect_standard(dest_ip, dest_port, STD_CONNECT_TIMEOUT_MS)
-                            : open_remote_socks(dest_ip, dest_port);
+    // Fail-fast (v0.8.6): цель недавно падала — не пробуем снова (окно до 30 с),
+    // иначе шторм ретраев жрёт 4×1.2 с failover на каждую попытку.
+    if (have_ip && backoff_should_fail(dst_n)) {
+        STAT_ADD(socks_fail, 1);
+        journal_record(1, dst_n, (uint16_t)dest_port, dest_ip, JR_SOCKS_FAIL, ETIMEDOUT, 0, 0, 0);
+        if (is_http) {
+            send_all(client_fd, "HTTP/1.1 502 Bad Gateway\r\n\r\n", 28);
+        } else {
+            send_all(client_fd, "\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00", 10);
+        }
+        close(client_fd);
+        return NULL;
+    }
+
+    int remote_fd;
+    if (have_ip) {
+        remote_fd = is_http ? connect_resolved(dst_n, dest_port, STD_CONNECT_TIMEOUT_MS)
+                            : open_remote_socks(dest_ip, dest_port, dst_n);
+    } else {
+        // DNS упал — connect_standard повторит запрос и упадёт с EHOSTUNREACH
+        remote_fd = connect_standard(dest_ip, dest_port, STD_CONNECT_TIMEOUT_MS);
+    }
     if (remote_fd < 0) {
         int conn_err = errno;
+        if (have_ip) backoff_note_fail(dst_n);
         STAT_ADD(socks_fail, 1);
-        journal_record(1, 0, (uint16_t)dest_port, dest_ip, JR_SOCKS_FAIL, conn_err, 0, 0, 0);
+        journal_record(1, dst_n, (uint16_t)dest_port, dest_ip, JR_SOCKS_FAIL, conn_err, 0, 0, 0);
         if (is_http) {
             send_all(client_fd, "HTTP/1.1 502 Bad Gateway\r\n\r\n", 28);
         } else {
@@ -605,6 +750,7 @@ static void *client_worker(void *arg) {
         close(client_fd);
         return NULL;
     }
+    if (have_ip) backoff_note_ok(dst_n);
     STAT_ADD(socks_ok, 1);
 
     // Reply Success
@@ -978,12 +1124,21 @@ static void session_fail_next_port(TcpSession *s) {
 }
 
 static void session_begin_connect(TcpSession *s) {
+    // Fail-fast (v0.8.6): цель недавно падала — мгновенный RST без пробы,
+    // иначе ретраи приложения жрут 4×1.2 с failover на каждую попытку.
+    if (backoff_should_fail(s->dst_ip)) {
+        s->last_errno = ETIMEDOUT;
+        sess_send_rst(s);
+        sess_free(s, JR_CONNECT_FAIL);
+        return;
+    }
     const int *tg_ports = NULL;
     int n_tg = tg_port_list(s->dst_ip, s->dst_port, &tg_ports);
     int port;
     int timeout_ms;
     if (n_tg > 0) {
         if (s->port_idx >= n_tg) {
+            backoff_note_fail(s->dst_ip);
             sess_send_rst(s);
             sess_free(s, JR_CONNECT_FAIL);
             return;
@@ -992,6 +1147,7 @@ static void session_begin_connect(TcpSession *s) {
         timeout_ms = TG_CONNECT_TIMEOUT_MS;
     } else {
         if (s->port_idx > 0) {
+            backoff_note_fail(s->dst_ip);
             sess_send_rst(s);
             sess_free(s, JR_CONNECT_FAIL);
             return;
@@ -1025,6 +1181,7 @@ static void session_begin_connect(TcpSession *s) {
         s->sock = fd;
         s->connecting = 0;
         s->last_ms = now_ms();
+        backoff_note_ok(s->dst_ip);
         LOGI("TCP session connected immediately to %s:%d", inet_ntoa(a.sin_addr), port);
         // flush буфера первого полёта
         if (s->pend_len > 0) {
@@ -1053,6 +1210,7 @@ static void session_on_writable(TcpSession *s) {
         fcntl(s->sock, F_SETFL, fl & ~O_NONBLOCK); // снова blocking для pump
         s->connecting = 0;
         s->last_ms = now_ms();
+        backoff_note_ok(s->dst_ip);
         if (s->pend_len > 0) {
             apply_desync(s->sock, s->pend, s->pend_len);
             s->desync_done = 1;
@@ -1623,11 +1781,32 @@ static int masque_route(uint32_t dst_n) {
     uint8_t b1 = (uint8_t)(ip >> 24);
     uint8_t b2 = (uint8_t)(ip >> 16);
     uint8_t b3 = (uint8_t)(ip >> 8);
+    // --- Telegram DC (v0.8.5) ---
     if (b1 == 149 && b2 == 154) return 1;      // 149.154.160.0/20 ⊂ /16
     if (b1 == 91 && b2 == 108) {               // 91.108.{4..23,56..59}.x = /22-набор
         if (b3 >= 4 && b3 <= 23) return 1;
         if (b3 >= 56 && b3 <= 59) return 1;
     }
+    // --- Meta: Instagram / Facebook (v0.8.6, режим «всё через WARP») ---
+    if (b1 == 157 && b2 == 240) return 1;                           // 157.240.0.0/16
+    if (b1 == 31 && b2 == 13 && b3 >= 64 && b3 <= 127) return 1;    // 31.13.64.0/18
+    if (b1 == 185 && b2 == 60 && b3 >= 216 && b3 <= 219) return 1;  // 185.60.216.0/22
+    if (b1 == 173 && b2 == 252 && b3 >= 64 && b3 <= 127) return 1;  // 173.252.64.0/18
+    if (b1 == 129 && b2 == 134) return 1;                           // 129.134.0.0/16
+    if (b1 == 57 && b2 >= 144 && b2 <= 147) return 1;               // 57.144.0.0/14
+    if (b1 == 179 && b2 == 60 && b3 >= 192 && b3 <= 195) return 1;  // 179.60.192.0/22
+    if (b1 == 163 && b2 == 70 && b3 >= 128) return 1;               // 163.70.128.0/17
+    // --- YouTube / Google video (v0.8.6) ---
+    if (b1 == 142 && b2 >= 250) return 1;                           // 142.250/251+ (/15+/14)
+    if (b1 == 216 && b2 == 58 && b3 >= 192 && b3 <= 223) return 1;  // 216.58.192.0/19
+    if (b1 == 172 && b2 == 217) return 1;                           // 172.217.0.0/16
+    if (b1 == 172 && b2 == 253) return 1;                           // 172.253.0.0/16
+    if (b1 == 74 && b2 == 125) return 1;                            // 74.125.0.0/16
+    if (b1 == 173 && b2 == 194) return 1;                           // 173.194.0.0/16
+    if (b1 == 35 && b2 == 190) return 1;                            // 35.190.0.0/16
+    if (b1 == 64 && b2 == 233 && b3 >= 160 && b3 <= 191) return 1;  // 64.233.160.0/19
+    if (b1 == 209 && b2 == 85 && b3 >= 128) return 1;               // 209.85.128.0/17
+    if (b1 == 108 && b2 == 177 && b3 >= 8 && b3 <= 15) return 1;    // 108.177.8.0/21
     return 0;
 }
 

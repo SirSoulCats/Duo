@@ -443,7 +443,8 @@ private fun masqueSubtitle(st: MasqueTunnel.Status, wanted: Boolean): String = w
         "Поднят ${st.endpoint} · туннельный IP ${st.tunnelV4} · пакеты ↑${st.packetsOut}/↓${st.packetsIn}"
     st.state == MasqueTunnel.State.RECONNECTING ->
         "Реконнект #${st.reconnects}: ${st.lastError}"
-    st.state == MasqueTunnel.State.REGISTERING -> "Регистрация устройства WARP…"
+    st.state == MasqueTunnel.State.REGISTERING ->
+        "Регистрация WARP: ${st.phase.ifEmpty { "…" }}"
     st.state == MasqueTunnel.State.CONNECTING -> "Подключение…"
     else -> "Включён — поднимется при старте VPN"
 }

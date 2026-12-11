@@ -50,6 +50,8 @@ internal object MasqueTunnel {
         val reconnects: Int = 0,
         val lastError: String = "",
         val tunnelV4: String = "",
+        /** Фаза регистрации для UI («POST /reg» и т.п.). */
+        val phase: String = "",
     )
 
     /** SNI официального клиента; L3-эндпоинт его не валидирует (можно менять). */
@@ -127,7 +129,11 @@ internal object MasqueTunnel {
         WarpStore.load(ctx)?.let { return it }
         setState(State.REGISTERING)
         VpnRuntime.log("masque: регистрация устройства WARP…")
-        val dev = WarpRegistrar.registerBlocking()
+        // protect + фаза: контрольный запрос идёт мимо tun0 (иначе «Read timed out»
+        // от движка на пути), а UI показывает, какой шаг висит
+        val dev = WarpRegistrar.registerBlocking(protectFn) { phase ->
+            _status.value = _status.value.copy(phase = phase)
+        }
         WarpStore.save(ctx, dev)
         VpnRuntime.log("masque: устройство ${dev.deviceId.take(8)}… туннельный IP ${dev.tunnelV4}")
         return dev
