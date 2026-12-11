@@ -16,11 +16,12 @@ import java.util.TimeZone
 /**
  * Клиентский сертификат для mTLS-рукопожатия с MASQUE-эндпоинтом Cloudflare.
  *
- * По протоколу (usque, Xray warp.go): самоподписанный X.509 v1 на 24 часа поверх
+ * По протоколу (usque, Xray warp.go): самоподписанный X.509 на 24 часа поверх
  * P-256 (secp256r1) ключа, энролленного в API регистрации через
  * `key_type=secp256r1`. Сервер не проверяет subject/issuer/даты — он сопоставляет
  * публичный ключ сертификата с записённым при энролле. Форма DER проверена
- * прототипом (cryptography) и совпадает с usque (serial, пустые имена, 24 ч).
+ * прототипом (cryptography/openssl). Имена: issuer=subject=CN (пустой DN
+ * отвергает desktop-JDK, который гоняет юнит-тесты).
  *
  * Валидность [buildSelfSigned] дополнительно проверяется парсером
  * [CertificateFactory] — битый DER не уйдёт в TLS-хендшейк.
@@ -54,12 +55,16 @@ internal object MasqueCert {
             0x30, 0x0A, 0x06, 0x08, 0x2A.toByte(), 0x86.toByte(), 0x48, 0xCE.toByte(),
             0x3D, 0x04, 0x03, 0x02,
         )
+        // issuer = subject = CN: сервер сопоставляет ключ, а не имена; но пустой DN
+        // отвергает desktop-JDK CertificateFactory («Empty issuer DN not allowed»),
+        // поэтому минимум — атрибут CN.
+        val name = derNameCn("warp")
         val tbs = derSeq(
             byteArrayOf(0x02, 0x01, 0x01) + // serialNumber = 1 (положительный)
                 alg +
-                derSeq(ByteArray(0)) + // issuer: пустое Name
+                name + // issuer
                 derSeq(derUtcTime(notBefore) + derUtcTime(notAfter)) +
-                derSeq(ByteArray(0)) + // subject: пустое Name
+                name + // subject
                 spki,
         )
         val signer = Signature.getInstance("SHA256withECDSA")
@@ -87,6 +92,15 @@ internal object MasqueCert {
 
     private fun derSeq(content: ByteArray): ByteArray =
         byteArrayOf(0x30) + derLen(content.size) + content
+
+    /** Name ::= SEQUENCE { SET { SEQUENCE { OID 2.5.4.3 (CN), UTF8String } } }. */
+    private fun derNameCn(cn: String): ByteArray {
+        val cnOid = byteArrayOf(0x06, 0x03, 0x55, 0x04, 0x03) // 2.5.4.3
+        val cnBytes = cn.toByteArray(Charsets.UTF_8)
+        val atv = derSeq(cnOid + byteArrayOf(0x0C, cnBytes.size.toByte()) + cnBytes)
+        val rdn = byteArrayOf(0x31) + derLen(atv.size) + atv // SET
+        return derSeq(rdn)
+    }
 
     /** UTCTime в формате yyMMddHHmmssZ (UTC) — RFC 5280 для лет до 2050. */
     private fun derUtcTime(millis: Long): ByteArray {
