@@ -63,6 +63,78 @@ static pthread_t g_server_thread;
 static pthread_t g_tun_thread;
 
 static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n);
+static int64_t now_ms(void);
+
+// ------------------------------------------------------------ live stats & journal (v0.8.4.2)
+// Счётчики живут в native и экспортируются в Kotlin строкой через nativeStats(),
+// журнал соединений — через nativeJournal(). Пишутся из потоков движка (tun-pump,
+// SOCKS worker'ы), читаются из JNI: relaxed-атомики для счётчиков, мьютекс — для журнала
+// (записи только при закрытии соединения, поток редкий).
+
+typedef struct {
+    int64_t tun_rx_pkts, tun_rx_bytes;   // прочитано из tun0
+    int64_t tun_tx_pkts, tun_tx_bytes;   // записано в tun0 (сегменты, RST, DNS-ответы)
+    int64_t tcp_created;                 // созданных TCP-сессий из tun0
+    int64_t tcp_active, tcp_active_peak; // живых сейчас / пик
+    int64_t tcp_fin, tcp_rst, tcp_cfail, tcp_idle; // закрыто по причинам
+    int64_t dns_seen, dns_relayed, dns_errors;     // DNS через релей
+    int64_t quic_dropped;                // дропнуто UDP:443 (QUIC)
+    int64_t socks_clients, socks_ok, socks_fail;   // SOCKS/HTTP-клиенты прокси
+    int64_t tg_sessions;                 // цели в диапазонах/доменах Telegram
+    int64_t tg_tried[4], tg_ok[4];       // TG-failover: 80, 5222, 8888, 443
+    int64_t tg_last_errno;               // последняя причина отказа connect
+    int64_t desync_applied;              // применений DPI-desync первого полёта
+    int64_t socks_up_bytes, socks_down_bytes; // байты через SOCKS-пайп
+} DuoStats;
+static DuoStats g_stats;
+
+#define STAT_ADD(field, n) __atomic_add_fetch(&g_stats.field, (int64_t)(n), __ATOMIC_RELAXED)
+#define STAT_SET(field, v) __atomic_store_n(&g_stats.field, (int64_t)(v), __ATOMIC_RELAXED)
+#define STAT_GET(field) __atomic_load_n(&g_stats.field, __ATOMIC_RELAXED)
+
+// Причины закрытия соединения в журнале
+enum { JR_FIN = 0, JR_RST, JR_CONNECT_FAIL, JR_IDLE, JR_STOP, JR_SOCKS_OK, JR_SOCKS_FAIL };
+
+#define DUO_JOURNAL_MAX 200
+typedef struct {
+    int64_t ts_ms;        // CLOCK_MONOTONIC (Kotlin пересчитывает в wall-time)
+    uint32_t dst_ip;      // network order; 0 — цель была доменом (SOCKS ATYP=03)
+    uint16_t dst_port;
+    uint8_t origin;       // 0 = tun-TCP-сессия, 1 = SOCKS/HTTP-клиент
+    uint8_t reason;       // JR_*
+    int32_t connect_errno;
+    uint32_t ports_mask;  // пройденные порты: бит0=80,1=5222,2=8888,3=443,4=одиночный
+    int64_t bytes_up, bytes_down;
+    char host[64];        // домен/адрес цели (SOCKS), иначе пусто
+} DuoJournalEntry;
+static DuoJournalEntry g_journal[DUO_JOURNAL_MAX];
+static int g_journal_pos = 0;
+static int g_journal_count = 0;
+static pthread_mutex_t g_journal_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void journal_record(uint8_t origin, uint32_t dst_ip, uint16_t dst_port,
+                           const char *host, uint8_t reason, int conn_errno,
+                           uint32_t ports_mask, int64_t up, int64_t down) {
+    pthread_mutex_lock(&g_journal_lock);
+    DuoJournalEntry *e = &g_journal[g_journal_pos];
+    e->ts_ms = now_ms();
+    e->dst_ip = dst_ip;
+    e->dst_port = dst_port;
+    e->origin = origin;
+    e->reason = reason;
+    e->connect_errno = conn_errno;
+    e->ports_mask = ports_mask;
+    e->bytes_up = up;
+    e->bytes_down = down;
+    if (host != NULL) {
+        snprintf(e->host, sizeof(e->host), "%s", host);
+    } else {
+        e->host[0] = '\0';
+    }
+    g_journal_pos = (g_journal_pos + 1) % DUO_JOURNAL_MAX;
+    if (g_journal_count < DUO_JOURNAL_MAX) g_journal_count++;
+    pthread_mutex_unlock(&g_journal_lock);
+}
 
 static void protect_socket(int fd) {
     if (!g_jvm || !g_vpn_service_obj || !g_protect_method) return;
@@ -202,6 +274,21 @@ static int is_tg_dc_str(const char *ip) {
     return strncmp(ip, "149.154.", 8) == 0 || strncmp(ip, "91.108.", 7) == 0;
 }
 
+/** Цель Telegram: IP-диапазоны DC либо домены (SOCKS ATYP=03). */
+static int is_tg_dest(const char *host, int port) {
+    if (is_tg_dc_str(host)) return 1;
+    static const char *suffixes[] = {
+        ".telegram.org", ".t.me", ".telegra.ph", ".tdesktop.com", NULL,
+    };
+    size_t hl = strlen(host);
+    for (int i = 0; suffixes[i] != NULL; i++) {
+        size_t sl = strlen(suffixes[i]);
+        if (hl > sl && strcmp(host + hl - sl, suffixes[i]) == 0) return 1;
+    }
+    (void)port;
+    return 0;
+}
+
 /**
  * Открыть удалённый сокет под SOCKS5-цель: для Telegram DC:443 — multi-port
  * failover 80 → 5222 → 8888 → 443 (неблокирующе, 1.2 с на порт), иначе standard.
@@ -210,6 +297,7 @@ static int open_remote_socks(const char *dest_ip, int dest_port) {
     if (is_tg_dc_str(dest_ip) && dest_port == 443) {
         int tg_ports[] = {80, 5222, 8888, 443};
         for (int i = 0; i < 4; i++) {
+            STAT_ADD(tg_tried[i], 1);
             int fd = socket(AF_INET, SOCK_STREAM, 0);
             if (fd < 0) continue;
             protect_socket(fd);
@@ -225,9 +313,11 @@ static int open_remote_socks(const char *dest_ip, int dest_port) {
                 continue;
             }
             if (connect_with_timeout(fd, (struct sockaddr *)&a, sizeof(a), TG_CONNECT_TIMEOUT_MS) == 0) {
+                STAT_ADD(tg_ok[i], 1);
                 LOGI("Connected to Telegram DC %s on fallback port %d", dest_ip, tg_ports[i]);
                 return fd;
             }
+            STAT_SET(tg_last_errno, errno);
             close(fd);
         }
         LOGW("Telegram DC %s: all failover ports exhausted", dest_ip);
@@ -239,6 +329,7 @@ static int open_remote_socks(const char *dest_ip, int dest_port) {
 // ------------------------------------------------------------ DPI desync
 
 static void apply_desync(int sock, const unsigned char *buf, size_t len) {
+    STAT_ADD(desync_applied, 1);
     if (len > 5 && buf[0] == 0x16 && buf[1] == 0x03) { // TLS ClientHello
         if (g_strategy == 0) { // OOB Urgent Desync
             size_t split = len > 64 ? 32 : len / 2;
@@ -271,8 +362,9 @@ typedef struct {
     int client_fd;
 } client_ctx_t;
 
-/** Двунаправленный пайп «клиент ↔ удалённый»; таймаут не рвёт простаивающее соединение. */
-static void pipe_fds(int client_fd, int remote_fd) {
+/** Двунаправленный пайп «клиент ↔ удалённый»; таймаут не рвёт простаивающее соединение.
+ *  [up]/[down] — накопленные байты (для журнала соединений). */
+static void pipe_fds(int client_fd, int remote_fd, int64_t *up, int64_t *down) {
     unsigned char buf[BUFFER_SIZE];
     fd_set fds;
     while (g_is_running) {
@@ -290,11 +382,13 @@ static void pipe_fds(int client_fd, int remote_fd) {
         if (FD_ISSET(client_fd, &fds)) {
             n = recv(client_fd, buf, BUFFER_SIZE, 0);
             if (n <= 0) break;
+            *up += n;
             if (send_all(remote_fd, buf, (size_t)n) < 0) break;
         }
         if (FD_ISSET(remote_fd, &fds)) {
             n = recv(remote_fd, buf, BUFFER_SIZE, 0);
             if (n <= 0) break;
+            *down += n;
             if (send_all(client_fd, buf, (size_t)n) < 0) break;
         }
     }
@@ -350,6 +444,7 @@ static void *client_worker(void *arg) {
     client_ctx_t *ctx = (client_ctx_t *)arg;
     int client_fd = ctx->client_fd;
     free(ctx);
+    STAT_ADD(socks_clients, 1);
 
     unsigned char buf[BUFFER_SIZE];
     ssize_t n = recv(client_fd, buf, BUFFER_SIZE, 0);
@@ -439,9 +534,14 @@ static void *client_worker(void *arg) {
 
     // 2. Connect to remote target (protect → не уйти обратно в tun0)
     //    SOCKS5 → multi-port failover для Telegram DC; HTTP CONNECT → standard.
+    int tg_dest = is_tg_dest(dest_ip, dest_port);
+    if (tg_dest) STAT_ADD(tg_sessions, 1);
     int remote_fd = is_http ? connect_standard(dest_ip, dest_port, STD_CONNECT_TIMEOUT_MS)
                             : open_remote_socks(dest_ip, dest_port);
     if (remote_fd < 0) {
+        int conn_err = errno;
+        STAT_ADD(socks_fail, 1);
+        journal_record(1, 0, (uint16_t)dest_port, dest_ip, JR_SOCKS_FAIL, conn_err, 0, 0, 0);
         if (is_http) {
             send_all(client_fd, "HTTP/1.1 502 Bad Gateway\r\n\r\n", 28);
         } else {
@@ -450,6 +550,7 @@ static void *client_worker(void *arg) {
         close(client_fd);
         return NULL;
     }
+    STAT_ADD(socks_ok, 1);
 
     // Reply Success
     if (is_http) {
@@ -464,7 +565,12 @@ static void *client_worker(void *arg) {
         apply_desync(remote_fd, buf, (size_t)n);
     }
 
-    pipe_fds(client_fd, remote_fd);
+    int64_t up = (n > 0) ? n : 0;
+    int64_t down = 0;
+    pipe_fds(client_fd, remote_fd, &up, &down);
+    STAT_ADD(socks_up_bytes, up);
+    STAT_ADD(socks_down_bytes, down);
+    journal_record(1, 0, (uint16_t)dest_port, dest_ip, JR_SOCKS_OK, 0, 0, up, down);
     close(remote_fd);
     close(client_fd);
     return NULL;
@@ -566,9 +672,13 @@ static void handle_dns_packet(const unsigned char *pkt, ssize_t len, int ihl) {
     if (len < payload_offset) return;
     int payload_len = (int)(len - payload_offset);
     if (payload_len <= 0) return;
+    STAT_ADD(dns_seen, 1);
 
     int dns_sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (dns_sock < 0) return;
+    if (dns_sock < 0) {
+        STAT_ADD(dns_errors, 1);
+        return;
+    }
     protect_socket(dns_sock);
 
     struct timeval tv = { .tv_sec = 2, .tv_usec = 0 };
@@ -583,6 +693,7 @@ static void handle_dns_packet(const unsigned char *pkt, ssize_t len, int ihl) {
     if (sendto(dns_sock, pkt + payload_offset, (size_t)payload_len, 0,
                (struct sockaddr *)&upstream, sizeof(upstream)) < 0) {
         close(dns_sock);
+        STAT_ADD(dns_errors, 1);
         return;
     }
 
@@ -591,16 +702,27 @@ static void handle_dns_packet(const unsigned char *pkt, ssize_t len, int ihl) {
     ssize_t resp_len = recvfrom(dns_sock, resp_buf, sizeof(resp_buf), 0,
                                 (struct sockaddr *)&upstream, &ulen);
     close(dns_sock);
-    if (resp_len <= 0) return;
+    if (resp_len <= 0) {
+        STAT_ADD(dns_errors, 1);
+        return;
+    }
 
     unsigned char reply[1500];
     int reply_len = build_dns_reply(pkt, len, ihl, resp_buf, resp_len, reply, sizeof(reply));
     if (reply_len > 0 && g_tun_fd >= 0) {
         if (write(g_tun_fd, reply, (size_t)reply_len) < 0) {
             LOGW("DNS relay: tun write failed: %s", strerror(errno));
+            STAT_ADD(dns_errors, 1);
+        } else {
+            STAT_ADD(dns_relayed, 1);
+            STAT_ADD(tun_tx_pkts, 1);
+            STAT_ADD(tun_tx_bytes, reply_len);
         }
     } else if (reply_len == 0) {
         LOGW("DNS reply dropped (size %zd + %d > MTU)", resp_len, ihl + 8);
+        STAT_ADD(dns_errors, 1);
+    } else {
+        STAT_ADD(dns_errors, 1);
     }
 }
 
@@ -637,6 +759,10 @@ typedef struct {
 
     unsigned char pend[TCP_PEND_MAX];
     size_t pend_len;
+
+    int last_errno;       // последняя причина отказа connect (для журнала)
+    uint32_t ports_mask;  // пройденные порты failover: бит0=80,1=5222,2=8888,3=443,4=одиночный
+    int64_t bytes_up, bytes_down;
 } TcpSession;
 
 static TcpSession g_sessions[MAX_TCP_SESSIONS];
@@ -672,10 +798,22 @@ static TcpSession *sess_alloc(void) {
     return NULL;
 }
 
-static void sess_free(TcpSession *s) {
+/** Освободить сессию и записать закрытие в статистику + журнал ([reason] — JR_*). */
+static void sess_free(TcpSession *s, uint8_t reason) {
+    if (!s->active) return;
     if (s->sock >= 0) close(s->sock);
     s->sock = -1;
     s->active = 0;
+    STAT_ADD(tcp_active, -1);
+    switch (reason) {
+        case JR_FIN: STAT_ADD(tcp_fin, 1); break;
+        case JR_RST: STAT_ADD(tcp_rst, 1); break;
+        case JR_CONNECT_FAIL: STAT_ADD(tcp_cfail, 1); break;
+        case JR_IDLE: STAT_ADD(tcp_idle, 1); break;
+        default: break; // JR_STOP — остановка сервиса, отдельно не считаем
+    }
+    journal_record(0, s->dst_ip, s->dst_port, NULL, reason, s->last_errno,
+                   s->ports_mask, s->bytes_up, s->bytes_down);
 }
 
 /** IPv4-пакет TCP в tun0 с корректными IP/TCP-чексуммами (native-хранение). */
@@ -721,6 +859,9 @@ static void tun_write_ip_tcp(uint32_t src, uint32_t dst, uint16_t sport, uint16_
 
     if (write(g_tun_fd, pkt, total) < 0) {
         LOGW("tun write failed: %s", strerror(errno));
+    } else {
+        STAT_ADD(tun_tx_pkts, 1);
+        STAT_ADD(tun_tx_bytes, total);
     }
 }
 
@@ -777,7 +918,7 @@ static void session_begin_connect(TcpSession *s) {
     if (n_tg > 0) {
         if (s->port_idx >= n_tg) {
             sess_send_rst(s);
-            sess_free(s);
+            sess_free(s, JR_CONNECT_FAIL);
             return;
         }
         port = tg_ports[s->port_idx];
@@ -785,15 +926,17 @@ static void session_begin_connect(TcpSession *s) {
     } else {
         if (s->port_idx > 0) {
             sess_send_rst(s);
-            sess_free(s);
+            sess_free(s, JR_CONNECT_FAIL);
             return;
         }
         port = s->dst_port; // уже host-порядок (как извлечён из пакета)
         timeout_ms = STD_CONNECT_TIMEOUT_MS;
     }
+    s->ports_mask |= (n_tg > 0) ? (1u << s->port_idx) : (1u << 4); // что пробовали
 
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
+        s->last_errno = errno;
         session_fail_next_port(s);
         return;
     }
@@ -850,6 +993,7 @@ static void session_on_writable(TcpSession *s) {
         }
         if (s->fin_from_client) shutdown(s->sock, SHUT_WR);
     } else {
+        s->last_errno = err;
         LOGE("session connect failed (SO_ERROR=%d) → next port (idx %d)", err, s->port_idx);
         session_fail_next_port(s);
     }
@@ -868,6 +1012,7 @@ static void handle_sess_socket_read(TcpSession *s) {
     unsigned char buf[BUFFER_SIZE];
     ssize_t r = recv(s->sock, buf, max_read, 0);
     if (r > 0) {
+        s->bytes_down += (int64_t)r;
         size_t off = 0;
         while (off < (size_t)r) {
             size_t chunk = (size_t)r - off;
@@ -887,11 +1032,11 @@ static void handle_sess_socket_read(TcpSession *s) {
             s->our_seq++;
             s->fin_sent = 1;
         }
-        if (s->fin_from_client) sess_free(s);
+        if (s->fin_from_client) sess_free(s, JR_FIN);
     } else {
         if (errno == EAGAIN || errno == EWOULDBLOCK) return;
         sess_send_rst(s);
-        sess_free(s);
+        sess_free(s, JR_RST);
     }
 }
 
@@ -947,6 +1092,8 @@ static void pump_tcp_once(int timeout_ms) {
         unsigned char buf[BUFFER_SIZE];
         ssize_t n = read(g_tun_fd, buf, BUFFER_SIZE);
         if (n > 0) {
+            STAT_ADD(tun_rx_pkts, 1);
+            STAT_ADD(tun_rx_bytes, n);
             if ((buf[0] >> 4) == 4 && n >= 20) {
                 int proto = buf[9];
                 int ihl = (buf[0] & 0x0F) * 4;
@@ -954,6 +1101,7 @@ static void pump_tcp_once(int timeout_ms) {
                     int dst_port = (buf[ihl + 2] << 8) | buf[ihl + 3];
                     if (dst_port == 443) {
                         // Drop QUIC → приложение уйдёт на TCP
+                        STAT_ADD(quic_dropped, 1);
                     } else if (dst_port == 53) {
                         handle_dns_packet(buf, n, ihl);
                     }
@@ -994,6 +1142,7 @@ static void pump_tcp_once(int timeout_ms) {
         TcpSession *s = &g_sessions[i];
         if (!s->active) continue;
         if (s->connecting && now >= s->connect_deadline_ms) {
+            s->last_errno = ETIMEDOUT;
             LOGW("connect timeout → next port (idx %d)", s->port_idx + 1);
             session_fail_next_port(s);
             continue;
@@ -1001,7 +1150,7 @@ static void pump_tcp_once(int timeout_ms) {
         if (now - s->last_ms > TCP_IDLE_TIMEOUT_MS) {
             if (s->active) {
                 sess_send_rst(s);
-                sess_free(s);
+                sess_free(s, JR_IDLE);
             }
         }
     }
@@ -1056,6 +1205,12 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
         s->our_seq = g_next_isn;
         g_next_isn += 64000;
         s->last_ms = now_ms();
+        STAT_ADD(tcp_created, 1);
+        STAT_ADD(tcp_active, 1);
+        {
+            int64_t act = STAT_GET(tcp_active);
+            if (act > STAT_GET(tcp_active_peak)) STAT_SET(tcp_active_peak, act);
+        }
         sess_send_synack(s); // our_seq++ (SYN занимает номер)
         s->their_ack = s->our_seq; // клиент ещё не подтвердил — in-flight = 0
         session_begin_connect(s);
@@ -1065,7 +1220,7 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
     if (s == NULL) return; // сегмент без SYN-хэндшейка — дропаем
 
     if (flags & 0x04) { // RST от клиента
-        sess_free(s);
+        sess_free(s, JR_RST);
         return;
     }
     s->last_ms = now_ms();
@@ -1079,6 +1234,7 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
     if (payload_len > 0) {
         if (seq == s->their_seq) {
             s->their_seq += (uint32_t)payload_len;
+            s->bytes_up += payload_len;
             if (s->sock >= 0 && !s->connecting) {
                 if (!s->desync_done) {
                     apply_desync(s->sock, payload, (size_t)payload_len);
@@ -1091,7 +1247,7 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
             } else {
                 if (s->pend_len + (size_t)payload_len > TCP_PEND_MAX) {
                     sess_send_rst(s);
-                    sess_free(s);
+                    sess_free(s, JR_RST);
                     return;
                 }
                 memcpy(s->pend + s->pend_len, payload, (size_t)payload_len);
@@ -1113,7 +1269,7 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
                 shutdown(s->sock, SHUT_WR);
             }
             sess_send_ack(s);
-            if (s->fin_sent) sess_free(s);
+            if (s->fin_sent) sess_free(s, JR_FIN);
         } else {
             sess_send_ack(s); // неожиданный FIN — ретрансмит
         }
@@ -1122,7 +1278,7 @@ static void duo_dispatch_tcp(unsigned char *pkt, ssize_t n) {
 
 static void cleanup_tcp_sessions(void) {
     for (int i = 0; i < MAX_TCP_SESSIONS; i++) {
-        if (g_sessions[i].active) sess_free(&g_sessions[i]);
+        if (g_sessions[i].active) sess_free(&g_sessions[i], JR_STOP);
     }
 }
 
@@ -1155,6 +1311,14 @@ Java_app_duo_home_data_vpn_DuoVpnNative_startTunnel(JNIEnv *env, jobject thiz, j
     if (g_is_running) return 0;
     g_is_running = 1;
     g_strategy = strategy;
+
+    // Чистые счётчики и журнал на каждую сессию движка
+    memset(&g_stats, 0, sizeof(g_stats));
+    pthread_mutex_lock(&g_journal_lock);
+    g_journal_pos = 0;
+    g_journal_count = 0;
+    memset(g_journal, 0, sizeof(g_journal));
+    pthread_mutex_unlock(&g_journal_lock);
 
     if (g_vpn_service_obj) {
         (*env)->DeleteGlobalRef(env, g_vpn_service_obj);
@@ -1204,4 +1368,66 @@ Java_app_duo_home_data_vpn_DuoVpnNative_isTunnelRunning(JNIEnv *env, jobject thi
     (void)env;
     (void)thiz;
     return g_is_running ? JNI_TRUE : JNI_FALSE;
+}
+
+/** Живая статистика одной строкой `k=v` (парсится в Kotlin: NativeStats.parse). */
+JNIEXPORT jstring JNICALL
+Java_app_duo_home_data_vpn_DuoVpnNative_nativeStats(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    char buf[1024];
+    snprintf(buf, sizeof(buf),
+        "tun_rx_pkts=%lld tun_rx_bytes=%lld tun_tx_pkts=%lld tun_tx_bytes=%lld "
+        "tcp_created=%lld tcp_active=%lld tcp_peak=%lld tcp_fin=%lld tcp_rst=%lld "
+        "tcp_cfail=%lld tcp_idle=%lld dns_seen=%lld dns_ok=%lld dns_err=%lld "
+        "quic=%lld socks=%lld socks_ok=%lld socks_fail=%lld tg_sess=%lld desync=%lld "
+        "tg80=%lld/%lld tg5222=%lld/%lld tg8888=%lld/%lld tg443=%lld/%lld "
+        "tg_errno=%lld socks_up=%lld socks_down=%lld",
+        (long long)STAT_GET(tun_rx_pkts), (long long)STAT_GET(tun_rx_bytes),
+        (long long)STAT_GET(tun_tx_pkts), (long long)STAT_GET(tun_tx_bytes),
+        (long long)STAT_GET(tcp_created), (long long)STAT_GET(tcp_active),
+        (long long)STAT_GET(tcp_active_peak), (long long)STAT_GET(tcp_fin),
+        (long long)STAT_GET(tcp_rst), (long long)STAT_GET(tcp_cfail),
+        (long long)STAT_GET(tcp_idle), (long long)STAT_GET(dns_seen),
+        (long long)STAT_GET(dns_relayed), (long long)STAT_GET(dns_errors),
+        (long long)STAT_GET(quic_dropped), (long long)STAT_GET(socks_clients),
+        (long long)STAT_GET(socks_ok), (long long)STAT_GET(socks_fail),
+        (long long)STAT_GET(tg_sessions), (long long)STAT_GET(desync_applied),
+        (long long)STAT_GET(tg_tried[0]), (long long)STAT_GET(tg_ok[0]),
+        (long long)STAT_GET(tg_tried[1]), (long long)STAT_GET(tg_ok[1]),
+        (long long)STAT_GET(tg_tried[2]), (long long)STAT_GET(tg_ok[2]),
+        (long long)STAT_GET(tg_tried[3]), (long long)STAT_GET(tg_ok[3]),
+        (long long)STAT_GET(tg_last_errno),
+        (long long)STAT_GET(socks_up_bytes), (long long)STAT_GET(socks_down_bytes));
+    return (*env)->NewStringUTF(env, buf);
+}
+
+/** Кольцевой журнал: строки `uptime|origin|ip|port|host|errno|ports|reason|up|down`. */
+JNIEXPORT jstring JNICALL
+Java_app_duo_home_data_vpn_DuoVpnNative_nativeJournal(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    char buf[24576];
+    buf[0] = '\0'; // пустой журнал → пустая строка, а не мусор из стека
+    size_t off = 0;
+    pthread_mutex_lock(&g_journal_lock);
+    int n = g_journal_count;
+    int start = (g_journal_count < DUO_JOURNAL_MAX) ? 0 : g_journal_pos;
+    for (int i = 0; i < n && off + 256 < sizeof(buf); i++) {
+        const DuoJournalEntry *e = &g_journal[(start + i) % DUO_JOURNAL_MAX];
+        char ip[20] = "";
+        if (e->dst_ip != 0) {
+            unsigned char b[4];
+            memcpy(b, &e->dst_ip, 4);
+            snprintf(ip, sizeof(ip), "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+        }
+        int w = snprintf(buf + off, sizeof(buf) - off,
+                         "%lld|%u|%s|%u|%s|%d|%u|%u|%lld|%lld\n",
+                         (long long)e->ts_ms, (unsigned)e->origin, ip,
+                         (unsigned)e->dst_port, e->host, e->connect_errno,
+                         (unsigned)e->ports_mask, (unsigned)e->reason,
+                         (long long)e->bytes_up, (long long)e->bytes_down);
+        if (w < 0 || (size_t)w >= sizeof(buf) - off) break;
+        off += (size_t)w;
+    }
+    pthread_mutex_unlock(&g_journal_lock);
+    return (*env)->NewStringUTF(env, buf);
 }

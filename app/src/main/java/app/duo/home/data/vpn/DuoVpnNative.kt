@@ -20,4 +20,14 @@ object DuoVpnNative {
     external fun stopTunnel(): Int
 
     external fun isTunnelRunning(): Boolean
+
+    /**
+     * Живая статистика движка одной строкой `k=v` (tun-пакеты/байты, TCP-сессии, DNS,
+     * QUIC, SOCKS, TG-failover). Абсолютные значения, сбрасываются в `startTunnel`.
+     * Парсинг — [NativeStats.parse].
+     */
+    external fun nativeStats(): String
+
+    /** Кольцевой журнал соединений (последние ~200): `uptime|origin|ip|port|host|errno|ports|reason|up|down`. */
+    external fun nativeJournal(): String
 }

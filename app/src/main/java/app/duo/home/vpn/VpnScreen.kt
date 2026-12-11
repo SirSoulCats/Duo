@@ -310,6 +310,44 @@ fun VpnScreen(
                         },
                     )
                 }
+                // Blockcheck >40 КБ: пинг не видит заморозку ТСПУ после ~16–33 КБ —
+                // качаем страницу через движок (2 пробы, худший вердикт)
+                if (state.runtime.enabled) {
+                    TextButton(
+                        onClick = { viewModel.runBlockcheck() },
+                        enabled = !state.blockcheckRunning,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text(
+                            if (state.blockcheckRunning) {
+                                "Проверяю скачивание >40 КБ…"
+                            } else {
+                                "🔍 Blockcheck (>40 КБ)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                state.blockcheck.forEach { r ->
+                    val color = when {
+                        r.ok -> DuoTheme.style.accent
+                        r.rank >= 11 -> MaterialTheme.colorScheme.outline
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    SettingRow(
+                        title = "${r.emoji} ${r.label}",
+                        subtitle = if (r.detail.isNotEmpty()) r.detail else "скачивание через движок",
+                        trailing = {
+                            Text(
+                                r.verdict,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = color,
+                            )
+                        },
+                    )
+                }
+
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 SessionStats(state = state)
 

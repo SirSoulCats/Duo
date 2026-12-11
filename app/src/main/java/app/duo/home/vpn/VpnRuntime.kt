@@ -1,5 +1,6 @@
 package app.duo.home.vpn
 
+import app.duo.home.data.vpn.NativeStats
 import app.duo.home.vpn.engine.BypassStrategy
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -16,9 +17,9 @@ data class VpnRuntimeState(
     val mode: VpnMode = VpnMode.SMART,
     val strategy: BypassStrategy = BypassStrategy.TLS_RECORD_SPLIT,
     val startedAt: Long = 0L,
-    /** Сколько MTProto-сессий открыто (легаси-счётчик; нативный движок пока не обновляет). */
+    /** Целей Telegram, прошедших через SOCKS/HTTP-прокси (нативный счётчик tg_sess). */
     val tgBridges: Int = 0,
-    /** Сколько соединений прошло через DPI-обход (легаси-счётчик). */
+    /** Применений DPI-desync первого полёта (нативный счётчик desync). */
     val dpiConnections: Int = 0,
     val quicDropped: Long = 0L,
     val dnsForwarded: Long = 0L,
@@ -118,6 +119,28 @@ object VpnRuntime {
     fun onDnsForwarded() {
         pendingDns.incrementAndGet()
         flushStats(false)
+    }
+
+    // ------------------------------------------------------------ снимок нативного движка
+
+    /**
+     * Абсолютный снимок статистики `libduovpn.so` (вызывается сервисом ~1 раз/с).
+     * Нативный движок — единственный источник правды: пакеты считает он, Kotlin только
+     * отражает числа в UI и диагностику. StateFlow сам дедуплицирует неизменённые значения.
+     */
+    fun applyNativeStats(st: NativeStats) {
+        _rxPackets.set(st.tunRxPkts)
+        _txPackets.set(st.tunTxPkts)
+        tcpSessions = st.tcpActive.toInt()
+        _bytes.value = st.totalBytes
+        _state.update {
+            it.copy(
+                quicDropped = st.quic,
+                dnsForwarded = st.dnsOk,
+                tgBridges = st.tgSessions.toInt(),
+                dpiConnections = st.desync.toInt(),
+            )
+        }
     }
 
     // ------------------------------------------------------------ счётчики пакетов (VpnDiagnostics)

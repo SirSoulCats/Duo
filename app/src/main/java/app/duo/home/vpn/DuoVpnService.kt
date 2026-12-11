@@ -20,9 +20,16 @@ import androidx.core.content.ContextCompat
 import app.duo.home.MainActivity
 import app.duo.home.R
 import app.duo.home.data.vpn.DuoVpnNative
+import app.duo.home.data.vpn.NativeStats
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.vpn.engine.BypassStrategy
 import java.net.DatagramSocket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Системный сервис раздела «VPN» (`android.net.VpnService` + foreground service specialUse) —
@@ -36,9 +43,11 @@ import java.net.DatagramSocket
  * `addDisallowedApplication` для российских банков, маркетплейсов, Яндекса, Госуслуг и самого Duo —
  * они ходят в сеть напрямую.
  *
- * Нативный TUN reader дропает `UDP 443 (QUIC)` (клиенты уходят на TCP/TLS), остальные пакеты
- * читаются и отбрасываются — TCP приложений уходит через системный прокси/локальный SOCKS5,
- * DNS Duo — вне tun0 (Duo в DISALLOWED_PACKAGES).
+ * Нативный TUN reader дропает `UDP 443 (QUIC)` (клиенты уходят на TCP/TLS), DNS/53 уходит в
+ * нативный релей на `8.8.8.8`, TCP приложений обрабатывает нативный NAT-движок (SYN→SYN-ACK,
+ * форвардинг через защищённые сокеты с desync) либо системный прокси/локальный SOCKS5.
+ * Раз в секунду сервис опрашивает `nativeStats()` и отражает числа в [VpnRuntime];
+ * каждые ~5 минут и через 10 с после старта идёт blockcheck-страж ([VpnBlockcheck] >40 КБ).
  *
  * Стратегии обхода DPI (`BypassStrategy` → код нативного движка): OOB_URGENT_DESYNC → 0,
  * TLS_RECORD_SPLIT → 1, TCP_MULTI_SPLIT / CHUNKED_8B → 2 (2-байтовый сплит).
@@ -47,6 +56,10 @@ class DuoVpnService : VpnService() {
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var vpnInterface: ParcelFileDescriptor? = null
+
+    /** Жизненный цикл фоновых циклов сервиса (опрос статистики, страж blockcheck). */
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var statsJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = super.onBind(intent)
 
@@ -90,7 +103,31 @@ class DuoVpnService : VpnService() {
         }
 
         registerNetworkCallback()
+        startStatsLoop()
         return START_NOT_STICKY
+    }
+
+    /**
+     * Опрос нативной статистики (~1 раз/с) → [VpnRuntime.applyNativeStats], плюс страж
+     * blockcheck: через 10 с после старта и каждые ~5 минут ([VpnBlockcheck.runAndLog]).
+     * Числа «Прокачано / QUIC / DNS / TG-сессий» на экране живут именно отсюда.
+     */
+    private fun startStatsLoop() {
+        statsJob?.cancel()
+        statsJob = serviceScope.launch {
+            var ticks = 0L
+            // while(true) + отменяемый delay: выходим по cancel() без isActive-референсов
+            while (true) {
+                runCatching {
+                    VpnRuntime.applyNativeStats(NativeStats.parse(DuoVpnNative.nativeStats()))
+                }
+                ticks++
+                if (ticks == FIRST_BLOCKCHECK_TICKS || ticks % BLOCKCHECK_EVERY_TICKS == 0L) {
+                    runCatching { VpnBlockcheck.runAndLog() }
+                }
+                delay(STATS_INTERVAL_MS)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -227,6 +264,8 @@ class DuoVpnService : VpnService() {
      * Идемпотентна — повторные вызовы безопасны.
      */
     private fun shutdown() {
+        statsJob?.cancel()
+        statsJob = null
         runCatching { DuoVpnNative.stopTunnel() }
         runCatching { vpnInterface?.close() } // после detachFd — no-op, страховка
         vpnInterface = null
@@ -284,6 +323,11 @@ class DuoVpnService : VpnService() {
         private const val ADDRESS = "10.111.222.1"
         private const val PREFIX = 24
         private const val TAG = "DuoVpn"
+
+        /** Опрос nativeStats() раз в секунду. */
+        private const val STATS_INTERVAL_MS = 1_000L
+        private const val FIRST_BLOCKCHECK_TICKS = 10L
+        private const val BLOCKCHECK_EVERY_TICKS = 300L // 5 минут
 
         /** Порт нативного прокси (SOCKS5 + HTTP CONNECT) — system proxy и Telegram. */
         const val NATIVE_PROXY_PORT = 10808

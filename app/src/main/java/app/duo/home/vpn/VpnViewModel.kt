@@ -38,6 +38,8 @@ data class VpnUiState(
     val probeStatus: String? = null,
     val diagnostics: List<PingResult> = emptyList(),
     val diagnosticsRunning: Boolean = false,
+    val blockcheck: List<BlockcheckResult> = emptyList(),
+    val blockcheckRunning: Boolean = false,
     val shared: FamilyVpnConfig? = null,
     val sharedStatus: String? = null,
     val warpScanning: Boolean = false,
@@ -67,6 +69,8 @@ class VpnViewModel @Inject constructor(
         val probeStatus: String? = null,
         val diagnostics: List<PingResult> = emptyList(),
         val diagnosticsRunning: Boolean = false,
+        val blockcheck: List<BlockcheckResult> = emptyList(),
+        val blockcheckRunning: Boolean = false,
         val shared: FamilyVpnConfig? = null,
         val sharedStatus: String? = null,
         val warpScanning: Boolean = false,
@@ -106,6 +110,8 @@ class VpnViewModel @Inject constructor(
             probeStatus = ex.probeStatus,
             diagnostics = ex.diagnostics,
             diagnosticsRunning = ex.diagnosticsRunning,
+            blockcheck = ex.blockcheck,
+            blockcheckRunning = ex.blockcheckRunning,
             shared = ex.shared,
             sharedStatus = ex.sharedStatus,
             warpScanning = ex.warpScanning,
@@ -189,6 +195,24 @@ class VpnViewModel @Inject constructor(
             updateExtra { it.copy(diagnosticsRunning = true) }
             val results = VpnPingTester.runAll()
             updateExtra { it.copy(diagnostics = results, diagnosticsRunning = false) }
+        }
+    }
+
+    /**
+     * Blockcheck >40 КБ (методика zapret/blockcheck): пинг не видит заморозку ТСПУ после
+     * ~16–33 КБ — здесь реально качаем страницу через движок и засчитываем худший из
+     * двух прогонов. Вердикты дублируются в журнал [VpnRuntime] и на экран.
+     */
+    fun runBlockcheck() {
+        if (extra.value.blockcheckRunning) return
+        viewModelScope.launch {
+            updateExtra { it.copy(blockcheckRunning = true) }
+            val results = VpnBlockcheck.run()
+            updateExtra { it.copy(blockcheck = results, blockcheckRunning = false) }
+            results.forEach {
+                val d = if (it.detail.isNotEmpty()) " (${it.detail})" else ""
+                VpnRuntime.log("blockcheck: ${it.label} → ${it.verdict}$d")
+            }
         }
     }
 

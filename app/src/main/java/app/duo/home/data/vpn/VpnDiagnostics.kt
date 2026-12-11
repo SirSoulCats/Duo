@@ -4,8 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.widget.Toast
+import app.duo.home.BuildConfig
 import app.duo.home.vpn.DuoVpnService
+import app.duo.home.vpn.VpnBlockcheck
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -25,7 +28,7 @@ object VpnDiagnostics {
     suspend fun runAndCopyDiagnostics(context: Context): String = withContext(Dispatchers.IO) {
         val sb = StringBuilder()
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
-        sb.appendLine("=== DUO NATIVE VPN DIAGNOSTIC REPORT [v0.8.4] ===")
+        sb.appendLine("=== DUO NATIVE VPN DIAGNOSTIC REPORT [${BuildConfig.VERSION_NAME} · ${BuildConfig.GIT_SHA}] ===")
         sb.appendLine("Timestamp: $time")
         sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})")
         sb.appendLine("--------------------------------------------")
@@ -51,6 +54,25 @@ object VpnDiagnostics {
         sb.appendLine("[4] NATIVE TUNNEL STATE:")
         sb.appendLine("  - Is Running: ${DuoVpnService.isRunning}")
         sb.appendLine("  - Active Strategy: ${DuoVpnService.activeStrategyName}")
+
+        // 5. Живая статистика нативного движка (nativeStats → NativeStats)
+        sb.appendLine()
+        sb.appendLine("[5] LIVE NATIVE STATS (tun + proxy):")
+        sb.appendLine(formatNativeStats())
+
+        // 6. Blockcheck: скачивание >40 КБ вместо пинга (методика zapret/blockcheck)
+        sb.appendLine()
+        sb.appendLine("[6] BLOCKCHECK (>40 КБ, 2 пробы, худший вердикт):")
+        VpnBlockcheck.run().forEach { r ->
+            val extra = if (r.detail.isNotEmpty()) " (${r.detail})" else ""
+            sb.appendLine("  ${r.emoji} ${r.label}: ${r.verdict}$extra")
+        }
+
+        // 7. Журнал соединений нативного движка (последние ~200 записей)
+        sb.appendLine()
+        sb.appendLine("[7] CONNECTION JOURNAL (tun-tcp и SOCKS, новые снизу):")
+        sb.appendLine(formatJournal())
+
         sb.appendLine("============================================")
 
         val report = sb.toString()
@@ -68,11 +90,49 @@ object VpnDiagnostics {
     private fun checkPortListening(port: Int): String {
         return try {
             Socket().use { socket ->
+                val t0 = SystemClock.elapsedRealtime()
                 socket.connect(InetSocketAddress("127.0.0.1", port), 400)
-                "  ✅ NATIVE ENGINE LISTENING (Connected in 2ms)"
+                val ms = SystemClock.elapsedRealtime() - t0
+                "  ✅ NATIVE ENGINE LISTENING (Connected in ${ms}ms)"
             }
         } catch (e: Exception) {
             "  ❌ PORT CLOSED (${e.javaClass.simpleName}: ${e.message})"
+        }
+    }
+
+    /** Секция [5]: строки статистики из nativeStats(). */
+    private fun formatNativeStats(): String {
+        val st = runCatching { NativeStats.parse(DuoVpnNative.nativeStats()) }.getOrDefault(NativeStats())
+        val tg = st.tgPorts
+        fun pf(i: Int) = "${tg[i].first}/${tg[i].second}"
+        return buildString {
+            appendLine("  - Прокачано всего: ${st.totalBytes} Б (tun ↑${st.tunRxBytes}/↓${st.tunTxBytes}, SOCKS ↑${st.socksUp}/↓${st.socksDown})")
+            appendLine("  - Пакеты tun: rx ${st.tunRxPkts} / tx ${st.tunTxPkts}")
+            appendLine("  - TCP-сессии: активно ${st.tcpActive} (пик ${st.tcpPeak}) · создано ${st.tcpCreated} · закрыто: FIN ${st.tcpFin} · RST ${st.tcpRst} · connect-fail ${st.tcpCfail} · idle ${st.tcpIdle}")
+            appendLine("  - DNS: видно ${st.dnsSeen} · перенаправлено ${st.dnsOk} · ошибок ${st.dnsErr}")
+            appendLine("  - QUIC отброшен: ${st.quic}")
+            appendLine("  - SOCKS/HTTP-клиенты: ${st.socks} (ok ${st.socksOk} · fail ${st.socksFail}) · desync-применений ${st.desync}")
+            appendLine("  - TG-сессий: ${st.tgSessions} · failover 80=${pf(0)} 5222=${pf(1)} 8888=${pf(2)} 443=${pf(3)} · последний errno ${st.tgErrno}")
+        }
+    }
+
+    /** Секция [7]: журнал nativeJournal() с wall-временем (uptime → часы устройства). */
+    private fun formatJournal(): String {
+        val raw = runCatching { DuoVpnNative.nativeJournal() }.getOrDefault("")
+        val entries = JournalEntry.parseAll(raw)
+        if (entries.isEmpty()) return "  (пусто)"
+        val nowWall = System.currentTimeMillis()
+        val nowUptime = SystemClock.uptimeMillis()
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+        return buildString {
+            entries.takeLast(60).forEach { e ->
+                val time = fmt.format(Date(e.wallAt(nowWall, nowUptime)))
+                val target = e.targetLabel + if (e.port > 0) ":${e.port}" else ""
+                val bytes = "↑${e.bytesUp}/↓${e.bytesDown}"
+                val errno = if (e.errno != 0) " errno=${e.errno}" else ""
+                appendLine("  $time [${e.originLabel}] $target → ${e.reasonLabel} · порты ${e.portsLabel} · $bytes$errno")
+            }
+            if (entries.size > 60) appendLine("  … ещё ${entries.size - 60} записей (полный журнал — nativeJournal)")
         }
     }
 
