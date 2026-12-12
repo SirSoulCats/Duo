@@ -57,13 +57,18 @@ object VpnDiagnostics {
         sb.appendLine("  - Active Strategy: ${DuoVpnService.activeStrategyName}")
 
         // 5. Живая статистика нативного движка (nativeStats → NativeStats)
+        val st = runCatching { NativeStats.parse(DuoVpnNative.nativeStats()) }
+            .getOrDefault(NativeStats())
         sb.appendLine()
         sb.appendLine("[5] LIVE NATIVE STATS (tun + proxy):")
-        sb.appendLine(formatNativeStats())
+        sb.appendLine(formatNativeStats(st))
 
         // 6. Blockcheck: скачивание >40 КБ вместо пинга (методика zapret/blockcheck)
+        // При masque=0 (окно реконнекта H2/после стопа) пробы идут direct под
+        // блоком — вердикты «таймаут/завис» не показательны, помечаем явно.
+        val bcNote = if (st.masqueEnabled == 0) ", masque ВЫКЛ — пробы direct под блоком" else ""
         sb.appendLine()
-        sb.appendLine("[6] BLOCKCHECK (>40 КБ, 2 пробы, худший вердикт):")
+        sb.appendLine("[6] BLOCKCHECK (>40 КБ, 2 пробы, худший вердикт$bcNote):")
         VpnBlockcheck.run().forEach { r ->
             val extra = if (r.detail.isNotEmpty()) " (${r.detail})" else ""
             sb.appendLine("  ${r.emoji} ${r.label}: ${r.verdict}$extra")
@@ -108,8 +113,7 @@ object VpnDiagnostics {
     }
 
     /** Секция [5]: строки статистики из nativeStats(). */
-    private fun formatNativeStats(): String {
-        val st = runCatching { NativeStats.parse(DuoVpnNative.nativeStats()) }.getOrDefault(NativeStats())
+    private fun formatNativeStats(st: NativeStats): String {
         val tg = st.tgPorts
         fun pf(i: Int) = "${tg[i].first}/${tg[i].second}"
         return buildString {
