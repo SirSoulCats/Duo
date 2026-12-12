@@ -150,12 +150,16 @@ object VpnBlockcheck {
                 .createSocket(plain, host, 443, true) as SSLSocket
             try {
                 ssl.soTimeout = TLS_TIMEOUT
+                val tlsStart = System.currentTimeMillis()
                 try {
                     ssl.startHandshake()
                 } catch (e: SSLException) {
                     return Outcome(4, "обрыв TLS (RST DPI)", e.javaClass.simpleName)
                 } catch (e: SocketTimeoutException) {
-                    return Outcome(5, "таймаут TLS")
+                    // Время различает причину: ~4000 мс — записи ClientHello прошли,
+                    // ждём ответ сервера; ~2500 мс — сама запись не прошла
+                    // (soTimeout клиента), т.е. в mtcp не ушло ни байта.
+                    return Outcome(5, "таймаут TLS ${System.currentTimeMillis() - tlsStart}мс")
                 }
                 val sout = ssl.getOutputStream()
                 val sin = ssl.getInputStream()

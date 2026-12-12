@@ -2363,6 +2363,7 @@ static int mtcp_socks_loop(int fd, int sess) {
     unsigned char buf[BUFFER_SIZE];
     uint32_t app_ip = 0;
     uint16_t app_port = 0;
+    int first_rx = 1;
     pthread_mutex_lock(&g_mtcp_lock);
     if (sess >= 0 && sess < MTCP_MAX && g_mtcp[sess].active) {
         app_ip = g_mtcp[sess].app_ip;
@@ -2391,7 +2392,14 @@ static int mtcp_socks_loop(int fd, int sess) {
             continue;
         }
         ssize_t n = recv(fd, buf, sizeof(buf), 0);
-        if (n <= 0) return -1; // клиент закрыл
+        if (n <= 0) {
+            LOGI("duo-mtcp: socks fd=%d закрыт: recv=%zd errno=%d", fd, n, n < 0 ? errno : 0);
+            return -1; // клиент закрыл
+        }
+        if (first_rx) {
+            first_rx = 0;
+            LOGI("duo-mtcp: socks fd=%d первый recv=%zd", fd, n);
+        }
         if (mtcp_send_from_app(sess, app_ip, app_port, buf, (size_t)n) < 0) return -1;
     }
     return -1;
