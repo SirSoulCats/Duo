@@ -37,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Button
@@ -147,27 +146,27 @@ fun VpnScreen(
                 )
             }
 
-            // --------------------------------------------------3 режима
+            // --------------------------------------- режим: один (v0.8.6, просьба пользователя)
+            // Раньше здесь был переключатель из3 режимов — оставлен один активный
+            // (SMART «Всё сразу»): меньше мусора, одна кнопка вкл/выкл сверху.
             SectionTitle("Режим работы")
             DuoCard(
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
-                VpnMode.entries.forEach { mode ->
-                    val selected = state.mode == mode
-                    SettingRow(
-                        title = "${mode.emoji} ${mode.title}",
-                        subtitle = mode.subtitle,
-                        trailing = {
-                            Icon(
-                                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (selected) DuoTheme.style.accent else MaterialTheme.colorScheme.outlineVariant,
-                            )
-                        },
-                        onClick = { viewModel.selectMode(mode) },
-                    )
-                }
+                val active = state.mode
+                SettingRow(
+                    title = "${active.emoji} ${active.title}",
+                    subtitle = "${active.subtitle} · единственный режим",
+                    trailing = {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = DuoTheme.style.accent,
+                        )
+                    },
+                    onClick = { /* единственный режим — переключать нечего */ },
+                )
             }
             if (state.mode == VpnMode.FAMILY && state.sharedStatus != null) {
                 Text(
