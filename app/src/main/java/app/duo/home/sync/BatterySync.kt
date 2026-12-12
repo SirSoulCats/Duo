@@ -4,9 +4,11 @@ import android.content.Context
 import app.duo.home.core.util.BatteryReader
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
+import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.data.preferences.NotificationPreferences
 import app.duo.home.data.preferences.NotificationSettings
 import app.duo.home.domain.repository.DashboardRepository
+import app.duo.home.domain.usecase.StatusPrimaryDevice
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.notifications.PartnerPush
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -19,16 +21,21 @@ import kotlin.math.abs
  * Делимся зарядом с партнёром: пишем уровень в свой статус, когда он заметно изменился,
  * и один раз в день предупреждаем партнёра, если телефон садится (≤ порога и не на зарядке).
  * Вызывается при открытии приложения, при смене статуса и из фоновой проверки раз в 15 минут.
+ *
+ * v0.8.3: отправка **строго с основного смартфона** (`isPrimaryForStatus == true`) —
+ * домашние устройства не перетирают статус партнёра.
  */
 @Singleton
 class BatterySync @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: NotificationPreferences,
+    private val localState: LocalStatePreferences,
     private val dashboard: DashboardRepository,
     private val push: PartnerPush,
 ) {
     suspend fun sync(me: Member, partner: Member?) {
         if (me.familyId.isBlank()) return
+        if (!StatusPrimaryDevice.isPrimary(me, localState.deviceId())) return
         val settings = prefs.current()
         if (!settings.shareBattery) return
         val state = BatteryReader.read(context) ?: return

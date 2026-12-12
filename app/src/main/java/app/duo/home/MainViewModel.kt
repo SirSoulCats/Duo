@@ -13,6 +13,7 @@ import app.duo.home.domain.repository.AuthRepository
 import app.duo.home.domain.repository.DeviceRegistration
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.UserRepository
+import app.duo.home.widget.WidgetNav
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -178,7 +179,8 @@ class MainViewModel @Inject constructor(
 
     fun onDeepLink(raw: String?) {
         InviteCodes.parseQrPayload(raw)?.let { pendingJoin.value = it; return }
-        raw?.takeIf { it in DEEP_LINK_TABS }?.let { pendingTab.value = it }
+        // Диплинки виджета (duo://widget_nav/…) и уведомлений (today/tasks/…) → вкладки «Дома».
+        WidgetNav.parse(raw)?.let { pendingTab.value = it }
     }
 
     fun consumePendingTab() {
@@ -190,6 +192,7 @@ class MainViewModel @Inject constructor(
     }
 
     companion object {
-        val DEEP_LINK_TABS = setOf("today", "tasks", "kitchen", "house", "finance", "more")
+        /** Все маршруты, которые понимает нижняя навигация (см. [WidgetNav.ROUTES]). */
+        val DEEP_LINK_TABS: Set<String> = WidgetNav.ROUTES
     }
 }

@@ -377,6 +377,10 @@ private fun ParcelsSection(
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
     var addPromo by remember { mutableStateOf(false) }
 
+    // 📦 QR, снятый плиткой «QR посылки»: забираем значение и создаём запись.
+    val qrValue by app.duo.home.quick.ParcelQrBus.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(qrValue) { qrValue?.let { hub.addParcelFromQr(it); app.duo.home.quick.ParcelQrBus.consume() } }
+
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {

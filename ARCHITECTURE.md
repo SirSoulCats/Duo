@@ -39,7 +39,7 @@ app.duo.home
 │                               PokeWatcher / NudgeWatcher / PaymentReminderWatcher / StatusWatcher (snapshot-слушатели в scope процесса, стартуют из DuoApp); BatterySync (заряд партнёру при Δ≥3 %, «телефон садится» раз в день);
 │                               NotificationPollWorker (каждые 15 мин: «тыки», «подпихи», платежи, даты и ТО дома, статусы, батарея, обновление виджета — страховка, когда прямой push недоступен)
 ├── quick/                    — QuickAction (status / add / capture), QuickActionActivity (окно поверх любого приложения), DuoTiles (3 плитки шторки), DuoHardwareKeyService (AccessibilityService: физическая клавиша → быстрое действие, режим обучения)
-├── widget/                   — DuoWidget (Glance, 4 вкладки Партнёр · Задачи · Покупки · Дом, скины cozy/Nothing по теме, keyguard), DuoWidgetData (снимок через Hilt EntryPoint), DuoWidgetReceiver
+├── widget/                   — DuoWidget 2.0 (Glance, вкладки Сегодня · Дом/Покупки/Рецепты · Задачи · Сводка, 4 скина + прозрачность, мгновенный локальный ответ, deeplinks duo://widget_nav/*, keyguard), WidgetNav/WidgetSkins/WidgetPreferences/WidgetThumbs, DuoWidgetData (Hilt EntryPoint), DuoWidgetReceiver, DuoWidgetConfigActivity
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/

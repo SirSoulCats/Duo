@@ -426,7 +426,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <service
-            android:name=".quick.StatusTileService"
+            android:name=".quick.DuoStatusTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_status"
             android:label="@string/tile_status"
@@ -437,7 +437,7 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
         <service
-            android:name=".quick.QuickAddTileService"
+            android:name=".quick.DuoQuickAddTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_add"
             android:label="@string/tile_quick_add"
@@ -448,10 +448,22 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
         <service
-            android:name=".quick.CaptureTileService"
+            android:name=".quick.DuoCaptureTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_capture"
             android:label="@string/tile_capture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <service
+            android:name=".quick.DuoParcelQrTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_parcel"
+            android:label="@string/tile_parcel_qr"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -474,6 +486,13 @@
         </service>
 
         <!-- Виджет (Glance): 4 вкладки, 2 скина, можно на экран блокировки -->
+        <!-- Настройка «Универсального виджета 2.0»: 4 скина + прозрачность фона -->
+        <activity
+            android:name=".widget.DuoWidgetConfigActivity"
+            android:exported="false"
+            android:label="Настройка виджета"
+            android:theme="@style/Theme.Duo" />
+
         <receiver
             android:name=".widget.DuoWidgetReceiver"
             android:exported="true"

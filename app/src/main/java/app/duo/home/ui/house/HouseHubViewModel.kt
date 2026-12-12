@@ -192,6 +192,31 @@ class HouseHubViewModel @Inject constructor(
         viewModelScope.launch { dashboard.setPromocodeUsed(m.familyId, promo.id, used).onSuccess { haptics.tap() } }
     }
 
+    /** 📦 Посылка из QR-квадрата, снятого плиткой «QR посылки» ((ParcelQrBus)). */
+    fun addParcelFromQr(value: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || value.isBlank()) return
+        viewModelScope.launch {
+            dashboard.addParcel(
+                m.familyId,
+                Parcel(
+                    shop = "",
+                    barcodeValue = value,
+                    status = "ожидается",
+                    createdAt = Dates.now(),
+                ),
+            ).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update { it.copy(message = "Посылка добавлена по QR 📦") }
+                },
+                onFailure = { e ->
+                    ui.update { it.copy(message = "Не удалось добавить посылку: ${e.message}") }
+                },
+            )
+        }
+    }
+
     fun savePromo(shop: String, code: String, discount: String, expires: LocalDate?) {
         val m = me.value ?: return
         val clean = code.trim().uppercase()

@@ -53,6 +53,8 @@ interface DashboardRepository {
     suspend fun setTaskDone(familyId: String, taskId: String, done: Boolean, byUid: String): Result<Unit>
     suspend fun savePromocode(familyId: String, promocode: Promocode): Result<Unit>
     suspend fun setPromocodeUsed(familyId: String, id: String, used: Boolean): Result<Unit>
+    /** Новая посылка (в т.ч. из QR-квадрата, снятого плиткой «QR посылки»). */
+    suspend fun addParcel(familyId: String, parcel: Parcel): Result<Unit>
     suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit>
     suspend fun addImportantDate(familyId: String, date: ImportantDate): Result<Unit>
 

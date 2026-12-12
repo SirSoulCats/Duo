@@ -1,10 +1,12 @@
 package app.duo.home.widget
 
 import android.content.Context
+import android.graphics.Bitmap
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.CoupleDoodle
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
+import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.PartnerStatus
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.Task
@@ -13,6 +15,9 @@ import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.UserRepository
+import app.duo.home.notifications.PartnerPush
+import app.duo.home.domain.repository.PokeRepository
+import app.duo.home.domain.usecase.StatusUpdater
 import app.duo.home.ui.home.DashboardViewModel
 import app.duo.home.ui.home.UpcomingEvent
 import dagger.hilt.EntryPoint
@@ -36,11 +41,33 @@ data class WidgetSnapshot(
     val events: List<UpcomingEvent> = emptyList(),
     val nothingSkin: Boolean = false,
     val dark: Boolean = false,
-    /** ✏️ Живая записка пары и её уже декодированный битмап (400×250, декодируется в фоне при загрузке снимка). */
+    /** ✏️ Живая записка пары (модель) + её уменьшенная миниатюра для виджета. */
     val doodle: CoupleDoodle? = null,
-    val doodleBitmap: android.graphics.Bitmap? = null,
+    val doodleThumb: Bitmap? = null,
+    /** Аватарка партнёра, ужатая до 96×96 px (бюджет RemoteViews). */
+    val avatarThumb: Bitmap? = null,
+    /** Активные посылки ПВЗ для вкладки «Дом». */
+    val parcels: List<Parcel> = emptyList(),
+    /** Блюдо на сегодня из меню (ужин → обед → завтрак) и его рецепт. */
+    val todayDish: String? = null,
+    val dishRecipeId: String? = null,
 ) {
     val partnerName: String get() = partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } }?.ifBlank { "Партнёр" } ?: "Партнёр"
+
+    /** Шапка «Пара»: партнёра показываем как `Прозвище (Имя)`. */
+    val partnerLine: String
+        get() = partner?.let { p ->
+            val nick = p.customNicknameByPartner.ifBlank { p.displayName }
+            if (p.displayName.isNotBlank() && p.customNicknameByPartner.isNotBlank()) "$nick (${p.displayName})" else nick
+        }?.ifBlank { "Партнёр" } ?: "Партнёр"
+
+    /** Себя показываем как `Имя (Прозвище)` — прозвище, которое дал партнёр. */
+    val meLine: String
+        get() = me?.let { m ->
+            val nick = m.customNicknameByPartner
+            if (m.displayName.isNotBlank() && nick.isNotBlank()) "${m.displayName} ($nick)" else m.displayName.ifBlank { nick }
+        }?.ifBlank { "Вы" } ?: "Вы"
+
     val todayTasks: List<Task> get() {
         val start = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val end = start + 24 * 60 * 60 * 1000
@@ -56,6 +83,10 @@ interface WidgetEntryPoint {
     fun dashboardRepository(): DashboardRepository
     fun shoppingRepository(): ShoppingRepository
     fun appearancePreferences(): AppearancePreferences
+    fun widgetPreferences(): WidgetPreferences
+    fun pokeRepository(): PokeRepository
+    fun partnerPush(): PartnerPush
+    fun statusUpdater(): StatusUpdater
 }
 
 object DuoWidgetData {
@@ -80,7 +111,18 @@ object DuoWidgetData {
         val shopping = read(emptyList()) { ep.shoppingRepository().observeItems(fid).first() }
         val dates = read(emptyList()) { ep.dashboardRepository().observeImportantDates(fid).first() }
         val doodle = read(null) { ep.dashboardRepository().observeDoodle(fid).first() }
-        val doodleBitmap = doodle?.let { d -> runCatching { val b = android.util.Base64.decode(d.imageBase64Webp, android.util.Base64.DEFAULT); android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) }.getOrNull() }
+        val parcels = read(emptyList()) { ep.dashboardRepository().observeParcels(fid).first() }
+            .filter { it.status != "забрано" }
+            .sortedByDescending { it.createdAt }
+        // Меню на сегодня + названия рецептов — для вкладки «Дом» (клик открывает рецепт).
+        val todayIso = Dates.toIso(LocalDate.now())
+        val menu = read(emptyList()) { ep.dashboardRepository().observeMenuPlan(fid, todayIso).first() }
+        val dishEntry = listOf("dinner", "lunch", "breakfast").firstNotNullOfOrNull { meal -> menu.firstOrNull { it.mealType == meal } }
+        val dishTitle = when {
+            dishEntry == null -> null
+            dishEntry.title.isNotBlank() -> dishEntry.title
+            else -> read<String?>(null) { ep.dashboardRepository().observeRecipes(fid).first().firstOrNull { it.id == dishEntry.recipeId }?.title }
+        }
         return WidgetSnapshot(
             signedIn = true,
             me = me,
@@ -94,7 +136,11 @@ object DuoWidgetData {
             nothingSkin = nothing,
             dark = dark,
             doodle = doodle,
-            doodleBitmap = doodleBitmap,
+            doodleThumb = WidgetThumbs.doodle(doodle?.imageBase64Webp),
+            avatarThumb = WidgetThumbs.avatar(partner?.avatarBase64Webp),
+            parcels = parcels,
+            todayDish = dishTitle,
+            dishRecipeId = dishEntry?.recipeId?.takeIf { it.isNotBlank() },
         )
     }
 }

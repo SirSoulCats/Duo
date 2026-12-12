@@ -121,6 +121,50 @@ class DuoNotifier @Inject constructor(
         runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
     }
 
+    /**
+     * Живая «капсула» в статус-баре (Android 15/16 Live Pill / Magic Capsule): постоянное
+     * уведомление с обратным отсчётом хронометра — для статуса «Еду домой (ETA)»
+     * (`CATEGORY_NAVIGATION`) и кулинарных таймеров (`CATEGORY_ALARM`).
+     * `setShortCriticalText` появился в Android 16 — вызываем через рефлексию, на старых
+     * версиях молча пропускаем.
+     */
+    fun showLive(
+        id: Int,
+        channelId: String,
+        title: String,
+        text: String,
+        whenMillis: Long,
+        countdown: Boolean = true,
+        category: String = NotificationCompat.CATEGORY_NAVIGATION,
+        shortCritical: String? = null,
+        deepLink: String? = null,
+    ): Boolean {
+        if (!canPost()) return false
+        if (!channelEnabled(channelId)) return false
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            deepLink?.let { putExtra(MainActivity.EXTRA_DEEP_LINK, it) }
+        }
+        val pending = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(whenMillis)
+            .setUsesChronometer(true)
+            .setChronometerCountdown(countdown)
+            .setCategory(category)
+            .setContentIntent(pending)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        shortCritical?.let { s ->
+            runCatching { builder.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(builder, s) }
+        }
+        return runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
+    }
+
     /** «● ЗАГОЛОВОК» — моно-капс в духе Nothing OS. */
     private fun nothingTitle(title: String): String = "● " + title.uppercase()
 
