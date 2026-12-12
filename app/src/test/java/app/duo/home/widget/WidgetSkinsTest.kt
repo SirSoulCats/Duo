@@ -8,7 +8,7 @@ import org.junit.Test
 class WidgetSkinsTest {
 
     @Test
-    fun `opacity is clamped to 20..100`() {
+    fun `opacity is clamped between 20 and 100`() {
         assertEquals(20, WidgetSkins.clampOpacity(0))
         assertEquals(20, WidgetSkins.clampOpacity(-5))
         assertEquals(100, WidgetSkins.clampOpacity(250))
