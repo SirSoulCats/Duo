@@ -76,6 +76,9 @@ object VpnDiagnostics {
 
         sb.appendLine("[8] WARP MASQUE (второй транспорт, H2/TCP):")
         sb.appendLine(" ${masqueSummary()}")
+        val mtcp = runCatching { DuoVpnNative.nativeMtcpSessions() }.getOrDefault("")
+            .trim().trimEnd(';')
+        sb.appendLine("  сессии: ${mtcp.ifEmpty { "(нет активных)" }}")
 
         sb.appendLine("============================================")
 
@@ -117,7 +120,7 @@ object VpnDiagnostics {
             appendLine("  - QUIC отброшен: ${st.quic}")
             appendLine("  - SOCKS/HTTP-клиенты: ${st.socks} (ok ${st.socksOk} · fail ${st.socksFail}) · desync-применений ${st.desync}")
             appendLine("  - TG-сессий: ${st.tgSessions} · failover 80=${pf(0)} 5222=${pf(1)} 8888=${pf(2)} 443=${pf(3)} · последний errno ${st.tgErrno}")
-            appendLine("  - MASQUE-маршрут: enabled ${st.masqueEnabled} · src ${st.masqueSrc} · mtcp-стол ${st.mtcpAct} (syn ${st.mtcpSyn} · est ${st.mtcpEst}) · «стол полон» ${st.mtcpFull}")
+            appendLine("  - MASQUE-маршрут: enabled ${st.masqueEnabled} · src ${st.masqueSrc} · mtcp-стол ${st.mtcpAct} (syn ${st.mtcpSyn} · est ${st.mtcpEst}) · «стол полон» ${st.mtcpFull} · ответы без сессии ${st.mtcpUnmatched}")
         }
     }
 

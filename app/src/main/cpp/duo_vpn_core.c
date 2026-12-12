@@ -106,6 +106,7 @@ typedef struct {
     int64_t desync_applied;              // применений DPI-desync первого полёта
     int64_t socks_up_bytes, socks_down_bytes; // байты через SOCKS-пайп
     int64_t mtcp_full;                   // «таблица полна»: masque-маршрут без слота
+    int64_t mtcp_unmatched;              // входящие от сервера без найденной сессии
 } DuoStats;
 static DuoStats g_stats;
 
@@ -1659,7 +1660,8 @@ Java_app_duo_home_data_vpn_DuoVpnNative_nativeStats(JNIEnv *env, jobject thiz) {
         "quic=%lld socks=%lld socks_ok=%lld socks_fail=%lld tg_sess=%lld desync=%lld "
         "tg80=%lld/%lld tg5222=%lld/%lld tg8888=%lld/%lld tg443=%lld/%lld "
         "tg_errno=%lld socks_up=%lld socks_down=%lld "
-        "masque=%d masque_src=%d mtcp_act=%d mtcp_syn=%d mtcp_est=%d mtcp_full=%lld",
+        "masque=%d masque_src=%d mtcp_act=%d mtcp_syn=%d mtcp_est=%d mtcp_full=%lld "
+        "mtcp_unmatched=%lld",
         (long long)STAT_GET(tun_rx_pkts), (long long)STAT_GET(tun_rx_bytes),
         (long long)STAT_GET(tun_tx_pkts), (long long)STAT_GET(tun_tx_bytes),
         (long long)STAT_GET(tcp_created), (long long)STAT_GET(tcp_active),
@@ -1677,7 +1679,8 @@ Java_app_duo_home_data_vpn_DuoVpnNative_nativeStats(JNIEnv *env, jobject thiz) {
         (long long)STAT_GET(tg_last_errno),
         (long long)STAT_GET(socks_up_bytes), (long long)STAT_GET(socks_down_bytes),
         g_masque_enabled, g_masque_src_ip,
-        m_act, m_syn, m_est, (long long)STAT_GET(mtcp_full));
+        m_act, m_syn, m_est, (long long)STAT_GET(mtcp_full),
+        (long long)STAT_GET(mtcp_unmatched));
     return (*env)->NewStringUTF(env, buf);
 }
 
@@ -1787,6 +1790,41 @@ static void mtcp_snapshot(int *act, int *syn, int *est) {
         if (g_mtcp[i].state == MT_SYN_SENT) (*syn)++; else (*est)++;
     }
     pthread_mutex_unlock(&g_mtcp_lock);
+}
+
+/**
+ * Подробный срез mtcp-сессий для секции [8]: одна строка на сессию,
+ * `ip:port via state age_s srv= app= synR= datR= una= srvW=;`.
+ * Отвечает на вопрос «почему соединение через туннель не поднимается»:
+ * SYN-SENT с растущими synR = ответ сервера не приходит/не распознаётся.
+ * Определение — после mtcp-модуля: нужны MtcpSession/g_mtcp_lock.
+ */
+JNIEXPORT jstring JNICALL
+Java_app_duo_home_data_vpn_DuoVpnNative_nativeMtcpSessions(JNIEnv *env, jobject thiz) {
+    (void)thiz;
+    char buf[4096];
+    size_t off = 0;
+    buf[0] = '\0';
+    int64_t now = now_ms();
+    pthread_mutex_lock(&g_mtcp_lock);
+    for (int i = 0; i < MTCP_MAX && off + 160 < sizeof(buf); i++) {
+        const MtcpSession *s = &g_mtcp[i];
+        if (!s->active) continue;
+        unsigned char b[4];
+        memcpy(b, &s->dst_ip, 4);
+        int w = snprintf(buf + off, sizeof(buf) - off,
+            "%u.%u.%u.%u:%u %s %s age=%lld srv=%d app=%d synR=%d datR=%d una=%zu/%zu srvW=%u; ",
+            b[0], b[1], b[2], b[3], (unsigned)s->dst_port,
+            s->via_tun ? "tun" : "socks",
+            s->state == MT_SYN_SENT ? "syn" : "est",
+            (long long)((now - s->last_rx_ms) / 1000),
+            s->srv_syn_ok, s->app_syn_ok, s->syn_retries, s->data_retries,
+            s->una_len, s->tx_pos, (unsigned)s->srv_wnd);
+        if (w < 0 || (size_t)w >= sizeof(buf) - off) break;
+        off += (size_t)w;
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+    return (*env)->NewStringUTF(env, buf);
 }
 // g_masque_enabled / g_masque_src_ip / g_masque_cls / g_masque_outbound_method
 // объявлены вверху файла (используются в client_worker/startTunnel), здесь — инициализация.
@@ -2137,6 +2175,7 @@ static void mtcp_tunnel_input(const unsigned char *pkt, size_t len) {
     pthread_mutex_lock(&g_mtcp_lock);
     int idx = mtcp_find_north(src_ip, sport, dst_ip, dport);
     if (idx < 0) {
+        STAT_ADD(mtcp_unmatched, 1);
         // нет сессии (закрыта) — RST в ответ, чтобы сервер не ретрансмитил
         if (!(flags & 0x04)) {
             mtcp_emit_north(&(MtcpSession){ .dst_ip = src_ip, .dst_port = sport,

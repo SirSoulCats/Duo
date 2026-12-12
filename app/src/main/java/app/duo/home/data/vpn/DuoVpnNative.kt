@@ -31,6 +31,9 @@ object DuoVpnNative {
     /** Кольцевой журнал соединений (последние ~200): `uptime|origin|ip|port|host|errno|ports|reason|up|down`. */
     external fun nativeJournal(): String
 
+    /** Подробный срез mtcp-сессий MASQUE: `ip:port via state age …; ` (для секции [8]). */
+    external fun nativeMtcpSessions(): String
+
     // ------------------------------------------------- MASQUE (v0.8.5, второй транспорт)
 
     /** H2-туннель доставил IP-пакет от Cloudflare → mtcp-движок. */

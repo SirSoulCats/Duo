@@ -39,6 +39,8 @@ data class NativeStats(
     val mtcpSyn: Int = 0,
     val mtcpEst: Int = 0,
     val mtcpFull: Long = 0,
+    /** Входящие от сервера, для которых не нашлась сессия (ответы теряются/битый4-tuple). */
+    val mtcpUnmatched: Long = 0,
 ) {
     /** Всего байт через движок: tun в обе стороны + SOCKS-пайп. */
     val totalBytes: Long get() = tunRxBytes + tunTxBytes + socksUp + socksDown
@@ -88,6 +90,7 @@ data class NativeStats(
                 mtcpSyn = l("mtcp_syn").toInt(),
                 mtcpEst = l("mtcp_est").toInt(),
                 mtcpFull = l("mtcp_full"),
+                mtcpUnmatched = l("mtcp_unmatched"),
             )
         }
     }
