@@ -208,7 +208,9 @@ internal object MasqueTunnel {
                         }
                         if (pkt == null) {
                             val now = System.currentTimeMillis()
-                            if (now - lastPingAt >= 10_000) {
+                            // 5 с: серверный idle-обрыв видим на ~8-9 с жизни —
+                            // PING через 10 с опаздывал и не спасал соединение.
+                            if (now - lastPingAt >= 5_000) {
                                 runCatching { h2.sendPing() }
                                 lastPingAt = now
                             }
@@ -221,6 +223,9 @@ internal object MasqueTunnel {
                                 bytesUp = _status.value.bytesUp + pkt.size,
                             )
                         } catch (e: Throwable) {
+                            // Первопричина обрыва («окно не растёт»/write) — раньше
+                            // терялась: читатель логировал лишь «Socket closed».
+                            VpnRuntime.log("masque: writer: ${e.message ?: e.javaClass.simpleName}")
                             runCatching { sslSock.close() } // будим читателя → реконнект
                             break
                         }

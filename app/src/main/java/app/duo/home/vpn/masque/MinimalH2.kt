@@ -1,5 +1,6 @@
 package app.duo.home.vpn.masque
 
+import app.duo.home.vpn.VpnRuntime
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -100,9 +101,27 @@ internal class MinimalH2(
         val stream = ((h[5].toInt() and 0x7F) shl 24) or
             ((h[6].toInt() and 0xFF) shl 16) or
             ((h[7].toInt() and 0xFF) shl 8) or (h[8].toInt() and 0xFF)
+        // Диагностика обрывов: все кадры, кроме DATA (шумный). Входящий
+        // WINDOW_UPDATE — редкий (раз в ~64 КБ), показывает, растит ли окно сервер.
+        if (type != FRAME_DATA) {
+            VpnRuntime.log("H2 ← ${frameName(type)} stream=$stream len=${payload.size}")
+        }
         lastActivityMs = System.currentTimeMillis()
         idleTimeouts = 0
         return Frame(type, flags, stream, payload)
+    }
+
+    private fun frameName(type: Int): String = when (type) {
+        FRAME_HEADERS -> "HEADERS"
+        0x2 -> "PRIORITY"
+        FRAME_RST_STREAM -> "RST_STREAM"
+        FRAME_SETTINGS -> "SETTINGS"
+        0x5 -> "PUSH_PROMISE"
+        FRAME_PING -> "PING"
+        FRAME_GOAWAY -> "GOAWAY"
+        FRAME_WINDOW_UPDATE -> "WINDOW_UPDATE"
+        FRAME_CONTINUATION -> "CONTINUATION"
+        else -> "TYPE_$type"
     }
 
     private fun writeFrame(type: Int, flags: Int, stream: Int, payload: ByteArray) {
@@ -121,6 +140,11 @@ internal class MinimalH2(
             out.write(h)
             if (payload.isNotEmpty()) out.write(payload)
             out.flush()
+            // Исходящие control-кадры (кроме DATA и WINDOW_UPDATE — он шумный
+            // в ответ на каждый входящий DATA): видно, что мы шлём серверу.
+            if (type != FRAME_DATA && type != FRAME_WINDOW_UPDATE) {
+                VpnRuntime.log("H2 → ${frameName(type)} stream=$stream len=${payload.size}")
+            }
         } finally {
             writeLock.unlock()
         }
