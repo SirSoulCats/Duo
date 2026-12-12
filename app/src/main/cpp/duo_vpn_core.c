@@ -1951,6 +1951,8 @@ static void mtcp_close_locked(int idx, uint8_t jr_reason) {
     // (origin: tun-сессии — «[tun]», SOCKS — «[SOCKS]»; up/down — байты сессии).
     journal_record(s->via_tun ? 0 : 1, s->dst_ip, s->dst_port, "",
                    jr_reason, 0, 0, s->bytes_up, s->bytes_down);
+    LOGI("duo-mtcp: close idx=%d reason=%u up=%lld down=%lld via_tun=%d",
+         idx, jr_reason, (long long)s->bytes_up, (long long)s->bytes_down, s->via_tun);
     s->active = 0; // SOCKS-фд закрывает владелец-поток
     pthread_cond_broadcast(&g_mtcp_cond);
 }
@@ -2343,6 +2345,10 @@ static int mtcp_send_from_app(int sess, uint32_t app_ip, uint16_t app_port,
     pthread_mutex_lock(&g_mtcp_lock);
     if (sess < 0 || sess >= MTCP_MAX || !g_mtcp[sess].active ||
         g_mtcp[sess].app_ip != app_ip || g_mtcp[sess].app_port != app_port) {
+        LOGI("duo-mtcp: send_from_app sess=%d active=%d ip=%08x≠%08x port=%u≠%u len=%zu",
+             sess, (sess >= 0 && sess < MTCP_MAX) ? g_mtcp[sess].active : -1,
+             (sess >= 0 && sess < MTCP_MAX) ? g_mtcp[sess].app_ip : 0, app_ip,
+             (sess >= 0 && sess < MTCP_MAX) ? g_mtcp[sess].app_port : 0, app_port, len);
         pthread_mutex_unlock(&g_mtcp_lock);
         return -1;
     }
@@ -2392,13 +2398,17 @@ static int mtcp_socks_loop(int fd, int sess) {
     // Direct-ветка читает блокирующим recv и работает (↑253) — берём ту же схему.
     struct timeval rcvto = { .tv_sec = 1, .tv_usec = 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcvto, sizeof(rcvto));
+    int64_t rx_total = 0;
 
     while (g_is_running) {
         pthread_mutex_lock(&g_mtcp_lock);
         int alive = (sess >= 0 && sess < MTCP_MAX && g_mtcp[sess].active &&
                      g_mtcp[sess].app_ip == app_ip && g_mtcp[sess].app_port == app_port);
         pthread_mutex_unlock(&g_mtcp_lock);
-        if (!alive) return -1;
+        if (!alive) {
+            LOGI("duo-mtcp: socks fd=%d сессия мертва, принято %lld", fd, (long long)rx_total);
+            return -1;
+        }
 
         ssize_t n = recv(fd, buf, sizeof(buf), 0);
         if (n < 0) {
@@ -2406,18 +2416,23 @@ static int mtcp_socks_loop(int fd, int sess) {
                 mtcp_tick(); // таймаут 1 с — RTO сессий, пока простаиваем
                 continue;
             }
-            LOGI("duo-mtcp: socks fd=%d recv ошибка errno=%d", fd, errno);
+            LOGI("duo-mtcp: socks fd=%d recv ошибка errno=%d (принято %lld)",
+                 fd, errno, (long long)rx_total);
             return -1;
         }
         if (n == 0) {
-            LOGI("duo-mtcp: socks fd=%d клиент закрыл", fd);
+            LOGI("duo-mtcp: socks fd=%d клиент закрыл, принято %lld", fd, (long long)rx_total);
             return -1;
         }
+        rx_total += n;
         if (first_rx) {
             first_rx = 0;
             LOGI("duo-mtcp: socks fd=%d первый recv=%zd", fd, n);
         }
-        if (mtcp_send_from_app(sess, app_ip, app_port, buf, (size_t)n) < 0) return -1;
+        if (mtcp_send_from_app(sess, app_ip, app_port, buf, (size_t)n) < 0) {
+            LOGI("duo-mtcp: socks fd=%d send_from_app отказал на %zd байт", fd, n);
+            return -1;
+        }
     }
     return -1;
 }
