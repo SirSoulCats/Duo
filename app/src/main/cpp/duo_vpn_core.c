@@ -75,6 +75,7 @@ static int masque_route(uint32_t dst_n);
 static void masque_emit(const unsigned char *pkt, size_t len);
 static void mtcp_client_input(const unsigned char *pkt, size_t len);
 static int mtcp_open_socks(uint32_t dst_n, uint16_t dst_port_host);
+static void mtcp_attach_client_fd(int idx, int fd);
 static void mtcp_snapshot(int *act, int *syn, int *est);
 static int mtcp_socks_loop(int fd, int sess);
 static void mtcp_session_close(int idx, uint8_t jr_reason);
@@ -704,6 +705,7 @@ static void *client_worker(void *arg) {
     if (g_masque_enabled && have_ip && masque_route(dst_n)) {
         int sess = mtcp_open_socks(dst_n, (uint16_t)dest_port);
         if (sess >= 0) {
+            mtcp_attach_client_fd(sess, client_fd);
             // write() из потока туннеля (под локом mtcp) не должен зависнуть
             // на клиенте, который перестал читать: 300 мс → дроп + ретрансмит
             struct timeval sndto = { .tv_sec = 0, .tv_usec = 300000 };
@@ -2323,6 +2325,16 @@ static int mtcp_open_socks(uint32_t dst_n, uint16_t dst_port_host) {
     mtcp_emit_north(s, s->our_cli_isn, 0, 0x02, NULL, 0);
     pthread_mutex_unlock(&g_mtcp_lock);
     return idx;
+}
+
+/** Привязать клиентский SOCKS-фд: южные данные (сервер→клиент) пишутся в него.
+ *  Без этого у socks-сессий оставался client_fd=-1 из alloc и write() в никуда:
+ *  блокчек получал CH, но ответ сервера не доходил (↓0 в [7]). */
+static void mtcp_attach_client_fd(int idx, int fd) {
+    if (idx < 0 || idx >= MTCP_MAX) return;
+    pthread_mutex_lock(&g_mtcp_lock);
+    if (g_mtcp[idx].active) g_mtcp[idx].client_fd = fd;
+    pthread_mutex_unlock(&g_mtcp_lock);
 }
 
 /** Данные SOCKS-клиента → север. Может ждать окно (свой поток). 0/-1. */
