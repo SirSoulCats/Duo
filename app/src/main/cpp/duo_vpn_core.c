@@ -75,6 +75,7 @@ static int masque_route(uint32_t dst_n);
 static void masque_emit(const unsigned char *pkt, size_t len);
 static void mtcp_client_input(const unsigned char *pkt, size_t len);
 static int mtcp_open_socks(uint32_t dst_n, uint16_t dst_port_host);
+static void mtcp_snapshot(int *act, int *syn, int *est);
 static int mtcp_socks_loop(int fd, int sess);
 static void mtcp_session_close(int idx, uint8_t jr_reason);
 static void masque_reset_all(void);
@@ -104,6 +105,7 @@ typedef struct {
     int64_t tg_last_errno;               // последняя причина отказа connect
     int64_t desync_applied;              // применений DPI-desync первого полёта
     int64_t socks_up_bytes, socks_down_bytes; // байты через SOCKS-пайп
+    int64_t mtcp_full;                   // «таблица полна»: masque-маршрут без слота
 } DuoStats;
 static DuoStats g_stats;
 
@@ -115,6 +117,9 @@ static DuoStats g_stats;
 enum { JR_FIN = 0, JR_RST, JR_CONNECT_FAIL, JR_IDLE, JR_STOP, JR_SOCKS_OK, JR_SOCKS_FAIL };
 
 #define DUO_JOURNAL_MAX 200
+// Стол masque-сессий (наверху: nativeStats() делает срез под локом до определений mtcp-модуля)
+#define MTCP_MAX 64
+enum { MT_SYN_SENT = 0, MT_ESTABLISHED };
 typedef struct {
     int64_t ts_ms;        // CLOCK_MONOTONIC (Kotlin пересчитывает в wall-time)
     uint32_t dst_ip;      // network order; 0 — цель была доменом (SOCKS ATYP=03)
@@ -713,6 +718,21 @@ static void *client_worker(void *arg) {
             close(client_fd);
             return NULL;
         }
+        // Masque-маршрут, но слот не получен: direct в чёрную дыру всё равно
+        // упрётся в ETIMEDOUT (минуты ожидания у клиента). Отказываем сразу
+        // с различающим errno в журнале: EPERM — туннель выключен,
+        // EHOSTUNREACH — нет src-IP, ENOSPC — стол mtcp полон.
+        int why = !g_masque_enabled ? EPERM
+                : (g_masque_src_ip == 0 ? EHOSTUNREACH : ENOSPC);
+        STAT_ADD(socks_fail, 1);
+        journal_record(1, dst_n, (uint16_t)dest_port, dest_ip, JR_SOCKS_FAIL, why, 0, 0, 0);
+        if (is_http) {
+            send_all(client_fd, "HTTP/1.1 503 Service Unavailable\r\n\r\n", 36);
+        } else {
+            send_all(client_fd, "\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00", 10);
+        }
+        close(client_fd);
+        return NULL;
     }
 
     // Fail-fast (v0.8.6): цель недавно падала — не пробуем снова (окно до 30 с),
@@ -1628,6 +1648,9 @@ Java_app_duo_home_data_vpn_DuoVpnNative_isTunnelRunning(JNIEnv *env, jobject thi
 JNIEXPORT jstring JNICALL
 Java_app_duo_home_data_vpn_DuoVpnNative_nativeStats(JNIEnv *env, jobject thiz) {
     (void)thiz;
+    // Срез mtcp-стола под локом: живёт ли masque-маршрутизация и не забит ли стол
+    int m_act = 0, m_syn = 0, m_est = 0;
+    mtcp_snapshot(&m_act, &m_syn, &m_est);
     char buf[1024];
     snprintf(buf, sizeof(buf),
         "tun_rx_pkts=%lld tun_rx_bytes=%lld tun_tx_pkts=%lld tun_tx_bytes=%lld "
@@ -1635,7 +1658,8 @@ Java_app_duo_home_data_vpn_DuoVpnNative_nativeStats(JNIEnv *env, jobject thiz) {
         "tcp_cfail=%lld tcp_idle=%lld dns_seen=%lld dns_ok=%lld dns_err=%lld "
         "quic=%lld socks=%lld socks_ok=%lld socks_fail=%lld tg_sess=%lld desync=%lld "
         "tg80=%lld/%lld tg5222=%lld/%lld tg8888=%lld/%lld tg443=%lld/%lld "
-        "tg_errno=%lld socks_up=%lld socks_down=%lld",
+        "tg_errno=%lld socks_up=%lld socks_down=%lld "
+        "masque=%d masque_src=%d mtcp_act=%d mtcp_syn=%d mtcp_est=%d mtcp_full=%lld",
         (long long)STAT_GET(tun_rx_pkts), (long long)STAT_GET(tun_rx_bytes),
         (long long)STAT_GET(tun_tx_pkts), (long long)STAT_GET(tun_tx_bytes),
         (long long)STAT_GET(tcp_created), (long long)STAT_GET(tcp_active),
@@ -1651,7 +1675,9 @@ Java_app_duo_home_data_vpn_DuoVpnNative_nativeStats(JNIEnv *env, jobject thiz) {
         (long long)STAT_GET(tg_tried[2]), (long long)STAT_GET(tg_ok[2]),
         (long long)STAT_GET(tg_tried[3]), (long long)STAT_GET(tg_ok[3]),
         (long long)STAT_GET(tg_last_errno),
-        (long long)STAT_GET(socks_up_bytes), (long long)STAT_GET(socks_down_bytes));
+        (long long)STAT_GET(socks_up_bytes), (long long)STAT_GET(socks_down_bytes),
+        g_masque_enabled, g_masque_src_ip,
+        m_act, m_syn, m_est, (long long)STAT_GET(mtcp_full));
     return (*env)->NewStringUTF(env, buf);
 }
 
@@ -1696,16 +1722,14 @@ Java_app_duo_home_data_vpn_DuoVpnNative_nativeJournal(JNIEnv *env, jobject thiz)
 //   северное — мы «клиент» Cloudflare: una[] ≤32 КБ, RTO 500 мс → 3 с, ≤8 ретраев,
 //           окно сервера учитывается; отдача — masquePacket → Kotlin H2-туннель.
 // Порт/адрес северного источника: g_masque_src_ip:nport (туннельный v4 WARP).
+// MTCP_MAX и enum MT_SYN_SENT объявлены наверху файла (нужны nativeStats).
 
-#define MTCP_MAX 64
 #define MTCP_MSS 1200             // полёт: 40 + 1200 = 1240 ≤ MTU 1280
 #define MTCP_RTO_MS 500
 #define MTCP_RTO_MAX_MS 3000
 #define MTCP_RETRIES 8
 #define MTCP_IDLE_MS 120000       // простой 2 мин → закрытие
 #define MTCP_SND_BUF 32768        // максимум не подтверждённого северного полезного груза
-
-enum { MT_SYN_SENT = 0, MT_ESTABLISHED };
 
 typedef struct {
     int active;
@@ -1752,6 +1776,18 @@ static pthread_cond_t g_mtcp_cond = PTHREAD_COND_INITIALIZER;
 static uint32_t g_mtcp_isn = 0x20000000;
 static uint32_t g_mtcp_gen = 1;
 static int g_mtcp_socks_port = 40000;
+
+/** Срез mtcp-стола под локом — для nativeStats()/секции [8]. */
+static void mtcp_snapshot(int *act, int *syn, int *est) {
+    *act = *syn = *est = 0;
+    pthread_mutex_lock(&g_mtcp_lock);
+    for (int i = 0; i < MTCP_MAX; i++) {
+        if (!g_mtcp[i].active) continue;
+        (*act)++;
+        if (g_mtcp[i].state == MT_SYN_SENT) (*syn)++; else (*est)++;
+    }
+    pthread_mutex_unlock(&g_mtcp_lock);
+}
 // g_masque_enabled / g_masque_src_ip / g_masque_cls / g_masque_outbound_method
 // объявлены вверху файла (используются в client_worker/startTunnel), здесь — инициализация.
 
@@ -1851,6 +1887,7 @@ static int mtcp_alloc_locked(void) {
             return i;
         }
     }
+    STAT_ADD(mtcp_full, 1);
     return -1;
 }
 

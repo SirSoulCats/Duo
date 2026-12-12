@@ -117,6 +117,7 @@ object VpnDiagnostics {
             appendLine("  - QUIC отброшен: ${st.quic}")
             appendLine("  - SOCKS/HTTP-клиенты: ${st.socks} (ok ${st.socksOk} · fail ${st.socksFail}) · desync-применений ${st.desync}")
             appendLine("  - TG-сессий: ${st.tgSessions} · failover 80=${pf(0)} 5222=${pf(1)} 8888=${pf(2)} 443=${pf(3)} · последний errno ${st.tgErrno}")
+            appendLine("  - MASQUE-маршрут: enabled ${st.masqueEnabled} · src ${st.masqueSrc} · mtcp-стол ${st.mtcpAct} (syn ${st.mtcpSyn} · est ${st.mtcpEst}) · «стол полон» ${st.mtcpFull}")
         }
     }
 

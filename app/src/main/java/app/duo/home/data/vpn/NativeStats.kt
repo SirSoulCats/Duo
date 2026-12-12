@@ -31,6 +31,14 @@ data class NativeStats(
     val tgErrno: Int = 0,
     val socksUp: Long = 0,
     val socksDown: Long = 0,
+    /** MASQUE: флаг маршрутизации (0/1), src-IP (network order,0 — не задан). */
+    val masqueEnabled: Int = 0,
+    val masqueSrc: Long = 0,
+    /** Срез mtcp-стола: живые сессии / SYN-SENT / ESTABLISHED / отказов «стол полон». */
+    val mtcpAct: Int = 0,
+    val mtcpSyn: Int = 0,
+    val mtcpEst: Int = 0,
+    val mtcpFull: Long = 0,
 ) {
     /** Всего байт через движок: tun в обе стороны + SOCKS-пайп. */
     val totalBytes: Long get() = tunRxBytes + tunTxBytes + socksUp + socksDown
@@ -74,6 +82,12 @@ data class NativeStats(
                 tgErrno = l("tg_errno").toInt(),
                 socksUp = l("socks_up"),
                 socksDown = l("socks_down"),
+                masqueEnabled = l("masque").toInt(),
+                masqueSrc = l("masque_src"),
+                mtcpAct = l("mtcp_act").toInt(),
+                mtcpSyn = l("mtcp_syn").toInt(),
+                mtcpEst = l("mtcp_est").toInt(),
+                mtcpFull = l("mtcp_full"),
             )
         }
     }
