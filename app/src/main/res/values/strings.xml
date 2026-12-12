@@ -7,5 +7,6 @@
     <string name="tile_status">Статус</string>
     <string name="tile_quick_add">Быстро добавить</string>
     <string name="tile_capture">Захват буфера</string>
+    <string name="tile_vpn">VPN</string>
     <string name="widget_description">Партнёр, задачи, покупки и дом — четыре вкладки в одном виджете.</string>
 </resources>

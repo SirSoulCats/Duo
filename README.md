@@ -200,6 +200,17 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 
 ---
 
+### 🛡 Duo Family Guard VPN (Native C/JNI Engine)
+- **High-Performance Native Core (`libduovpn.so`)**: Built directly in C with POSIX sockets and pthreads for sub-millisecond packet processing with zero GC pauses.
+- **DPI Desynchronization Engine**:
+  - `OOB_URGENT_DESYNC`: Splits TLS ClientHello with Out-Of-Band TCP bytes to bypass Russian TSPU/RKN Deep Packet Inspection.
+  - `TLS_RECORD_SPLIT`: Segments initial TLS record across SNI boundaries.
+  - `TCP_SPLIT`: 2-byte chunk MTProto and TLS fragmentation.
+- **Zero-Drop Architecture**: Hardware QUIC killer (drops UDP 443 to force stable TCP streams), automatic DNS relay to 8.8.8.8, and zero MTU degradation.
+- **One-Click Diagnostics**: Instant self-test reporting latency, port bindings, and SOCKS5 RFC 1928 upstream connectivity.
+
+---
+
 ## 🎨 Два мира оформления
 
 | | **Cozy — Material 3** | **Nothing OS Style** |

@@ -37,6 +37,7 @@ class LocalStatePreferences @Inject constructor(
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
+        val VPN_RUNNING = booleanPreferencesKey("vpn_running")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -113,6 +114,15 @@ class LocalStatePreferences @Inject constructor(
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }
     suspend fun markIntroSeen() {
         context.deviceDataStore.edit { it[Keys.ONBOARDING_INTRO_SEEN] = true }
+    }
+
+    /**
+     * Был ли VPN запущен на момент последнего изменения (для быстрого восстановления UI
+     * раздела «VPN» до прихода живого состояния из [app.duo.home.vpn.VpnRuntime]).
+     */
+    val vpnRunning: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.VPN_RUNNING] ?: false }
+    suspend fun setVpnRunning(running: Boolean) {
+        context.deviceDataStore.edit { it[Keys.VPN_RUNNING] = running }
     }
 
     private companion object {

@@ -31,11 +31,13 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -67,7 +69,7 @@ import app.duo.home.ui.finance.FinanceScreen
 import app.duo.home.ui.tasks.TasksScreen
 
 /**
- * Вкладки нижней навигации (0.8.1): Главная · Задачи · Дом · Финансы · Ещё.
+ * Вкладки нижней навигации (0.8.3): Главная · Задачи · Дом · Финансы · VPN · Ещё.
  * Кухни как отдельной вкладки больше нет — закупки, продукты, рецепты и меню живут внутри «Дома».
  */
 enum class HomeTab(val title: String, val filled: ImageVector, val outlined: ImageVector, val background: BackgroundKind, val readyPhase: Int) {
@@ -75,6 +77,7 @@ enum class HomeTab(val title: String, val filled: ImageVector, val outlined: Ima
     TASKS("Задачи", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, BackgroundKind.TASKS, 2),
     HOUSE("Дом", Icons.Rounded.Home, Icons.Outlined.Home, BackgroundKind.HOME, 9),
     FINANCE("Финансы", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, BackgroundKind.FINANCE, 5),
+    VPN("VPN", Icons.Rounded.VpnLock, Icons.Outlined.VpnLock, BackgroundKind.PLAIN, 10),
     MORE("Ещё", Icons.Rounded.MoreHoriz, Icons.Outlined.MoreHoriz, BackgroundKind.PLAIN, 1),
 }
 
@@ -100,6 +103,7 @@ fun HomeShell(
             "kitchen" -> { houseSection = "shopping"; HomeTab.HOUSE }
             "house" -> HomeTab.HOUSE
             "finance" -> HomeTab.FINANCE
+            "vpn" -> HomeTab.VPN
             "more" -> HomeTab.MORE
             else -> null
         }
@@ -171,6 +175,7 @@ fun HomeShell(
                         onPendingSectionConsumed = { houseSection = null },
                     )
                     HomeTab.FINANCE -> FinanceScreen(contentPadding = padding)
+                    HomeTab.VPN -> app.duo.home.vpn.VpnScreen(contentPadding = padding)
                     HomeTab.MORE -> MoreScreen(
                         contentPadding = padding,
                         onOpenProfile = onOpenProfile,

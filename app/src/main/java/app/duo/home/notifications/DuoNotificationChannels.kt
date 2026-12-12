@@ -20,6 +20,7 @@ object DuoNotificationChannels {
     const val PAYMENTS = "duo_payments"
     const val HOUSE = "duo_house"
     const val QUIET = "duo_quiet"
+    const val VPN = "duo_vpn"
 
     /** Каналы, которые не приглушаются тихими часами (постоянный прогресс и таймеры, которые человек сам запустил). */
     val ALWAYS_LOUD: Set<String> = setOf(SHOPPING_LIVE, TIMERS)
@@ -38,6 +39,7 @@ object DuoNotificationChannels {
         Spec(HOUSE, "Дом: даты и ТО", "Радар дат (за N дней и в день) и дела по дому, которым пора", NotificationManager.IMPORTANCE_DEFAULT, longArrayOf(0, 40, 60, 40)),
         Spec(QUIET, "Тихие часы", "Сюда беззвучно попадают обычные уведомления ночью (настраивается в «Уведомления и забота»)", NotificationManager.IMPORTANCE_LOW, null),
         Spec(POKE_LOVE, "«Тык» — нежности", "«Скучаю», «обними меня», «спокойной ночи»", NotificationManager.IMPORTANCE_HIGH, longArrayOf(0, 35, 120, 35, 120, 90)),
+        Spec(VPN, "Duo VPN", "Системный сервис обхода: Telegram, YouTube, Instagram, Discord", NotificationManager.IMPORTANCE_LOW, null),
     )
 
     /** Канал для «тыка» по его виду: нежности, срочные и обычные — чтобы на Nothing Phone у каждого был свой Glyph-паттерн. */
