@@ -153,6 +153,12 @@ class DashboardRepositoryImpl @Inject constructor(
         col(familyId, FirestorePaths.PROMOCODES).document(id).set(mapOf("used" to used), SetOptions.merge()).await()
     }
 
+    override suspend fun addParcel(familyId: String, parcel: Parcel): Result<Unit> = runCatching {
+        val ref = col(familyId, FirestorePaths.PARCELS).document()
+        ref.set(parcel.copy(id = ref.id, createdAt = if (parcel.createdAt > 0) parcel.createdAt else Dates.now())).await()
+        Unit
+    }
+
     override suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
         val ref = col(familyId, FirestorePaths.LINKS).document()
         ref.set(link.copy(id = ref.id, createdAt = Dates.now())).await()

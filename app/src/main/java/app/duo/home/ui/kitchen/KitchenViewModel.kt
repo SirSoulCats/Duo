@@ -139,7 +139,7 @@ class KitchenViewModel @Inject constructor(
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KitchenUiState())
 
     init {
-        // Живое уведомление в режиме «В магазине».
+        // Живое уведомление в режиме «В магазине» + Glyph Progress (24 диода) на Nothing Phone.
         viewModelScope.launch {
             state.collect { s ->
                 if (s.storeMode) {
@@ -152,6 +152,13 @@ class KitchenViewModel @Inject constructor(
                         progress = s.bought.size,
                         max = total,
                     )
+                    if (total > 0) {
+                        app.duo.home.core.nothing.DuoGlyphManager.setProgress(
+                            (s.bought.size * app.duo.home.core.nothing.DuoGlyphManager.LED_COUNT) / total,
+                        )
+                    }
+                } else {
+                    app.duo.home.core.nothing.DuoGlyphManager.clearProgress()
                 }
             }
         }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
@@ -86,18 +87,22 @@ fun HomeShell(
     onOpenPermissions: () -> Unit,
     onOpenCare: () -> Unit,
     onOpenDev: () -> Unit,
+    onOpenBackup: () -> Unit,
     pendingTab: String? = null,
     onPendingTabConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.TODAY) }
     // Раздел «Дома», который нужно открыть по диплинку (виджет «Покупки» → Закупки).
     var houseSection by rememberSaveable { mutableStateOf<String?>(null) }
-    // Тап по уведомлению («тык» → Главная, «подпихнуть» → Задачи, платёж → Финансы, покупки → Дом/Закупки).
+    // Тап по уведомлению («тык» → Главная, «подпихнуть» → Задачи, платёж → Финансы) или
+    // по кнопке виджета 2.0 (duo://widget_nav/{route} — уникальные URI, см. WidgetNav).
     LaunchedEffect(pendingTab) {
         val target = when (pendingTab) {
             "today" -> HomeTab.TODAY
             "tasks" -> HomeTab.TASKS
-            "kitchen" -> { houseSection = "shopping"; HomeTab.HOUSE }
+            "kitchen", "house/shopping" -> { houseSection = "shopping"; HomeTab.HOUSE }
+            "house/recipes" -> { houseSection = "recipes"; HomeTab.HOUSE }
+            "house/parcels" -> { houseSection = "parcels"; HomeTab.HOUSE }
             "house" -> HomeTab.HOUSE
             "finance" -> HomeTab.FINANCE
             "more" -> HomeTab.MORE
@@ -178,6 +183,7 @@ fun HomeShell(
                         onOpenPermissions = onOpenPermissions,
                         onOpenCare = onOpenCare,
                         onOpenDev = onOpenDev,
+                        onOpenBackup = onOpenBackup,
                     )
                 }
             }
@@ -215,8 +221,10 @@ fun MoreScreen(
     onOpenPermissions: () -> Unit,
     onOpenCare: () -> Unit,
     onOpenDev: () -> Unit,
+    onOpenBackup: () -> Unit,
 ) {
     val accent = DuoTheme.style.accent
+    val localContext = androidx.compose.ui.platform.LocalContext.current
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Column(
             Modifier
@@ -257,6 +265,22 @@ fun MoreScreen(
                     leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenPermissions,
+                )
+                SettingRow(
+                    title = "Настройка виджета",
+                    subtitle = "4 скина: Cozy, Magic Glass, Warm Paper, Nothing Dot-Matrix + прозрачность",
+                    leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = {
+                        localContext.startActivity(android.content.Intent(localContext, app.duo.home.widget.DuoWidgetConfigActivity::class.java))
+                    },
+                )
+                SettingRow(
+                    title = "Бэкап и обновления",
+                    subtitle = "Экспорт/импорт JSON-бэкапа семьи, проверка новых версий",
+                    leading = { Icon(Icons.Filled.Backup, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenBackup,
                 )
                 SettingRow(
                     title = "Разработчику",

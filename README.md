@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SirSoulCats/Duo/releases/tag/v0.8.0"><img alt="Release 0.8.0" src="https://img.shields.io/badge/release-v0.8.0-D71921" /></a>
+  <a href="https://github.com/SirSoulCats/Duo/releases/tag/v0.8.3"><img alt="Release 0.8.3" src="https://img.shields.io/badge/release-v0.8.3-D71921" /></a>
   <a href="https://github.com/SirSoulCats/Duo/releases/tag/test-latest"><img alt="Test build" src="https://img.shields.io/badge/APK-test--latest-444" /></a>
   <a href="https://github.com/SirSoulCats/Duo/actions/workflows/android-ci.yml"><img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" /></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white" />
@@ -23,7 +23,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
 </p>
 
-> **Текущая версия: `0.8.0`** (Фазы 0–6 и 9 из 11 завершены) · package `app.duo.home` · minSdk 26 / targetSdk 35 · Firebase Spark (бесплатно) · 0 ₽ на сторонние сервисы.
+> **Текущая версия: `0.8.3`** (Фазы 0–6 и 9 из 11 завершены) · package `app.duo.home` · minSdk 26 / targetSdk 35 · Firebase Spark (бесплатно) · 0 ₽ на сторонние сервисы.
 > README обновляется вместе с каждым релизом — см. раздел [«Как поддерживается этот файл»](#-как-поддерживается-этот-файл).
 
 ---
@@ -86,8 +86,7 @@ Duo — семейное приложение ровно для **двух** ч�
 
 1. **Вход.** E-mail + пароль. Первый раз — «Зарегистрироваться». Можно включить «Запомнить логин и пароль» (хранятся зашифрованно в Android Keystore).
 2. **Профиль.** Аватарка (круговая обрезка → WebP 256²), имя, как к вам обращаться, любимый цвет, дата рождения.
-3. **Пара.** Один создаёт дом, второй присоединяется:
-   - **автоматически** — если дом с одним участником уже есть, появится карточка «Найдено пространство от {Имя} ❤️ — присоединиться»;
+3. **Пара.** Один создаёт дом, второй присоединяется — **строго по приглашению** (с 0.8.3 семьи изолированы, чужие дома не показываются):
    - **по QR-коду** — первый показывает, второй сканирует;
    - **по 4-значному коду** или ссылке `duo://join`.
    После сопряжения на обоих телефонах — конфетти и двойное «сердцебиение» вибро.
@@ -249,7 +248,7 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 | Без оптимизации батареи | чтобы фоновая проверка уведомлений и синхронизация не засыпали | рекомендуется |
 | Календарь (чтение/запись) | автозапись выполненных задач в личный Google Calendar | нет (opt-in) |
 | Специальные возможности (служба «Duo · аппаратная кнопка») | перехват одной назначенной физической клавиши → быстрое действие; экран не читает, жестов не делает | нет (opt-in, Android 13+ требует «Разрешить настройки с ограниченным доступом») |
-| Плитки шторки (`BIND_QUICK_SETTINGS_TILE`), виджет | «Статус», «Быстро добавить», «Захват буфера»; виджет на рабочем столе и экране блокировки | системное |
+| Плитки шторки (`BIND_QUICK_SETTINGS_TILE`), виджет | «Статус», «Быстро добавить», «Захват буфера», «QR посылки» (снимок экрана); универсальный виджет 2.0 на рабочем столе и экране блокировки | системное |
 | Автозапуск после перезагрузки, wake lock | восстановление фоновых задач WorkManager | системное |
 
 Приложение не запрашивает геолокацию, контакты, СМС и доступ к файлам.
@@ -269,7 +268,7 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 | 4 | Рецепты, импорт по ссылке, каталог, меню и автоменю | 0.5.0 | ✅ [v0.5.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.5.0) |
 | 5 | Финансы, чеки ФНС, регулярные платежи и напоминания, счётчики | 0.6.0 | ✅ [v0.6.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.6.0) (патчи 0.6.1, 0.6.2) |
 | 6 | Статусы заботы: ETA «еду домой», батарея, тихие часы; прямые push-и без сервера; виджет Glance (4 вкладки, 2 скина); плитки шторки; аппаратная кнопка / Essential Key | 0.7.0 | ✅ [v0.7.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.7.0) |
-| 9 | Домашняя вики, аптечка, ТО дома, радар дат; запасы по видам, каталоги 4 987 продуктов / 192 рецепта, задачи ↔ календарь | 0.8.0 | ✅ [v0.8.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.8.0) — текущая |
+| 9 | Домашняя вики, аптечка, ТО дома, радар дат; запасы по видам, каталоги 4 987 продуктов / 192 рецепта, задачи ↔ календарь | 0.8.0 | ✅ [v0.8.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.8.0) (патчи 0.8.1, 0.8.2, 0.8.2.1, **0.8.3 — текущая**) |
 | 7 | Авто-парсер промокодов из уведомлений | 0.9.0 | ⬜ |
 | 8 | Посылки и ПВЗ (трекинг, QR получения) | 0.10.0 | ⬜ |
 | 10 | Сортировщик ссылок и умный голосовой ввод (Gemini) | 0.11.0 | ⬜ |
@@ -354,7 +353,7 @@ app/src/main/java/app/duo/home/
 ├── notifications/ каналы, DuoNotifier (Cozy / Nothing, тихие часы), DuoMessagingService (FCM), FcmDirectSender + PartnerPush (push без сервера)
 ├── sync/          NotificationSync, Poke/Nudge/PaymentReminder/Status-watcher-ы, BatterySync, NotificationPollWorker, DeviceHeartbeatWorker
 ├── quick/         QuickActionActivity (окно поверх приложений), плитки шторки, DuoHardwareKeyService (аппаратная кнопка)
-├── widget/        DuoWidget (Glance: 4 вкладки, 2 скина, keyguard)
+├── widget/        DuoWidget 2.0 (Glance: 4 вкладки, 4 скина + прозрачность, keyguard, deeplinks duo://widget_nav/…)
 └── ui/            navigation, auth, profile, pairing, settings, dev, home, tasks, kitchen, finance
 app/src/test/      unit-тесты логики (темы, даты, коды, буфер, задачи, кухня, рецепты, финансы)
 tools/gen_icons.py генератор adaptive-иконок, PNG-концептов и AnimalFigures.kt
