@@ -111,9 +111,9 @@ object WidgetSkins {
         return base.copy(bg = withAlpha(base.bg, alpha))
     }
 
-    /** ARGB-цвет с новой альфой (percent 0…100). */
+    /** ARGB-цвет с новой альфой (percent 0…100 → байт 0x00…0xFF). */
     fun withAlpha(argb: Long, percent: Int): Long {
-        val a = clampOpacity(percent).toLong()
-        return (a shl 24) or (argb and 0x00FFFFFFL)
+        val a = clampOpacity(percent) * 255 / 100
+        return (a.toLong() shl 24) or (argb and 0x00FFFFFFL)
     }
 }

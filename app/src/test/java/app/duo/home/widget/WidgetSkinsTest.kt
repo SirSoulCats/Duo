@@ -25,7 +25,8 @@ class WidgetSkinsTest {
     fun `opacity applies to background alpha only`() {
         val colors = WidgetSkins.colors(WidgetSkin.COZY, dark = false, opacityPercent = 40)
         val alpha = (colors.bg ushr 24) and 0xFF
-        assertEquals(40L, alpha)
+        // 40 % непрозрачности = байт альфы 40*255/100 = 102.
+        assertEquals(102L, alpha)
         // Карточка и текст остаются непрозрачными — список читаем на любых обоях.
         val cardAlpha = (colors.card ushr 24) and 0xFF
         assertEquals(0xFFL, cardAlpha)
