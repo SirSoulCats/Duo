@@ -81,7 +81,21 @@ class DuoHardwareKeyService : AccessibilityService() {
                         java.util.concurrent.Executors.newSingleThreadExecutor(),
                         object : AccessibilityService.TakeScreenshotCallback {
                             override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                                scope.launch { handleParcelScreenshot(result.bitmap) }
+                                scope.launch {
+                                    // В API 30+ у ScreenshotResult нет getBitmap() — только HardwareBuffer.
+                                    val bitmap = runCatching {
+                                        val buffer = result.hardwareBuffer
+                                        val bmp = android.graphics.Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                                            ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                                        runCatching { buffer.close() }
+                                        bmp
+                                    }.getOrNull()
+                                    if (bitmap != null) {
+                                        handleParcelScreenshot(bitmap)
+                                    } else {
+                                        showToast("Не удалось прочитать снимок экрана")
+                                    }
+                                }
                             }
 
                             override fun onFailure(errorCode: Int) {

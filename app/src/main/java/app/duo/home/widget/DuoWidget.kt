@@ -29,8 +29,6 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
@@ -353,13 +351,16 @@ private suspend fun revertPending(
 
 private enum class Tier { SMALL, MEDIUM, LARGE }
 
-/** Уникальный `intent.data` — чтобы Android не склеивал PendingIntent разных разделов. */
-private fun openRoute(context: Context, route: String): Action =
-    actionStartActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse(WidgetNav.uri(route))).apply {
-            setClass(context, MainActivity::class.java)
-        },
-    )
+/** Ключ deep-link'а — тот же, что читает MainActivity.handleIntent (EXTRA_DEEP_LINK). */
+private val DEEP_LINK_KEY = ActionParameters.Key<String>(MainActivity.EXTRA_DEEP_LINK)
+
+/**
+ * Уникальный deep-link `duo://widget_nav/{route}` через extra — Android не склеивает
+ * PendingIntent разных разделов (баг «открывает только Задачи»), а Uri у нас больше
+ * не нужен: значение уезжает в Intent.getStringExtra(EXTRA_DEEP_LINK).
+ */
+private fun openRoute(route: String): Action =
+    actionStartActivity<MainActivity>(actionParametersOf(DEEP_LINK_KEY to route))
 
 private fun quick(action: QuickAction): Action =
     actionStartActivity<QuickActionActivity>(actionParametersOf(QUICK_KEY to action.id))
@@ -370,7 +371,7 @@ private fun argb(color: Long): Color = Color(color.toInt())
 private fun WidgetContent(s: WidgetSnapshot, config: WidgetConfig, prefs: Preferences) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val skinId = config.skinId ?: WidgetSkins.defaultSkin(DuoApp.isNothingDevice())
+    val skinId = config.skinId ?: WidgetSkins.defaultSkin(DuoApp.isNothingDevice()).id
     val skin = WidgetSkins.colors(WidgetSkin.byId(skinId), s.dark, config.opacityPercent)
     val tier = when {
         size.width < 180.dp -> Tier.SMALL
@@ -399,7 +400,7 @@ private fun WidgetContent(s: WidgetSnapshot, config: WidgetConfig, prefs: Prefer
             },
         )
         .padding(10.dp)
-        .clickable(openRoute(context, if (tier == Tier.SMALL) WidgetTab.SUMMARY.route else tab.route))
+        .clickable(openRoute(if (tier == Tier.SMALL) WidgetTab.SUMMARY.route else tab.route))
 
     if (!s.signedIn || s.me?.familyId.isNullOrBlank()) {
         Column(outerModifier) {
@@ -629,7 +630,7 @@ private fun PartnerTab(s: WidgetSnapshot, skin: WidgetSkinColors, pendingStatus:
         Spacer(GlanceModifier.width(6.dp))
         QuickButton(label = "🚗 Домой", skin = skin, action = actionRunCallback<HomeStatusAction>())
         Spacer(GlanceModifier.width(6.dp))
-        QuickButton(label = "✏️ Рисунок", skin = skin, action = openRoute(LocalContext.current, "today"))
+        QuickButton(label = "✏️ Рисунок", skin = skin, action = openRoute("today"))
     }
 }
 
@@ -638,13 +639,11 @@ private fun ShoppingList(s: WidgetSnapshot, skin: WidgetSkinColors, pendingCheck
     val all = s.shopping
     val visible = all.filter { it.id !in pendingChecked }
     val bought = all.size - visible.size
-    LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.Top) {
+    Column(GlanceModifier.fillMaxWidth()) {
         if (visible.isEmpty() && bought == 0) {
-            item {
-                Text("Список покупок пуст 🧺", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 13.sp, fontWeight = FontWeight.Bold))
-            }
+            Text("Список покупок пуст 🧺", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 13.sp, fontWeight = FontWeight.Bold))
         } else {
-            items(visible, key = { it.id }) { i ->
+            visible.take(8).forEach { i ->
                 ShoppingRow(
                     itemName = i.name,
                     qty = formatQty(i.quantity, i.unit),
@@ -653,9 +652,7 @@ private fun ShoppingList(s: WidgetSnapshot, skin: WidgetSkinColors, pendingCheck
                 )
             }
             if (bought > 0) {
-                item {
-                    Text("✓ уже куплено: $bought", style = TextStyle(color = ColorProvider(argb(skin.muted)), fontSize = 11.sp))
-                }
+                Text("✓ уже куплено: $bought", style = TextStyle(color = ColorProvider(argb(skin.muted)), fontSize = 11.sp))
             }
         }
     }
@@ -683,13 +680,11 @@ private fun TasksList(s: WidgetSnapshot, skin: WidgetSkinColors, pendingDone: Se
     val open = s.tasks.filter { !it.done && it.id !in pendingDone }
     val today = s.todayTasks.filter { it.id !in pendingDone }
     val rows = today + open.filter { it !in today }
-    LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.Top) {
+    Column(GlanceModifier.fillMaxWidth()) {
         if (rows.isEmpty()) {
-            item {
-                Text("Задач нет — отдыхайте 🌿", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 13.sp, fontWeight = FontWeight.Bold))
-            }
+            Text("Задач нет — отдыхайте 🌿", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 13.sp, fontWeight = FontWeight.Bold))
         } else {
-            items(rows, key = { it.id }) { t ->
+            rows.take(8).forEach { t ->
                 val due = t.dueDate?.let { Dates.epochMillisToLocalDate(it) }
                 val overdue = due != null && due.isBefore(now)
                 val who = when (t.assigneeUid) {
@@ -728,10 +723,10 @@ private fun HomeTab(s: WidgetSnapshot, skin: WidgetSkinColors, context: Context)
     // 🍽 Блюдо на сегодня — тап открывает рецепт («Книга рецептов»).
     s.todayDish?.let { dish ->
         Row(
-            GlanceModifier.fillMaxWidth().clickable(openRoute(context, "house/recipes")).padding(vertical = 2.dp),
+            GlanceModifier.fillMaxWidth().clickable(openRoute("house/recipes")).padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("🍽", fontSize = 12.sp, style = TextStyle(color = ColorProvider(argb(skin.text))))
+            Text("🍽", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 12.sp))
             Spacer(GlanceModifier.width(6.dp))
             Text(dish, style = TextStyle(color = ColorProvider(argb(skin.accent)), fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         }
@@ -739,10 +734,10 @@ private fun HomeTab(s: WidgetSnapshot, skin: WidgetSkinColors, context: Context)
     // 📦 Активные посылки ПВЗ — тап ведёт в «Посылки и Промо».
     s.parcels.take(2).forEach { p ->
         Row(
-            GlanceModifier.fillMaxWidth().clickable(openRoute(context, "house/parcels")).padding(vertical = 2.dp),
+            GlanceModifier.fillMaxWidth().clickable(openRoute("house/parcels")).padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("📦", fontSize = 12.sp, style = TextStyle(color = ColorProvider(argb(skin.text))))
+            Text("📦", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 12.sp))
             Spacer(GlanceModifier.width(6.dp))
             Text(
                 "${p.shop.ifBlank { "Посылка" }} · ${p.status}",
@@ -770,7 +765,7 @@ private fun HomeTab(s: WidgetSnapshot, skin: WidgetSkinColors, context: Context)
                 provider = ImageProvider(thumb),
                 contentDescription = if (fromPartner) "Рисунок от ${s.partnerLine}" else "Ваш рисунок",
                 modifier = GlanceModifier.width(96.dp).height(48.dp).cornerRadius(if (skin.mono) 6.dp else 10.dp)
-                    .clickable(openRoute(context, "today")),
+                    .clickable(openRoute("today")),
             )
             Spacer(GlanceModifier.width(8.dp))
             Column {
@@ -839,13 +834,13 @@ private fun HomeSection(s: WidgetSnapshot, skin: WidgetSkinColors, context: Cont
     if (!recipes) {
         ShoppingList(s, skin, pendingChecked)
     } else {
-        Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
+        Column(GlanceModifier.fillMaxWidth()) {
             s.todayDish?.let { dish ->
                 Row(
-                    GlanceModifier.fillMaxWidth().clickable(openRoute(context, "house/recipes")).padding(vertical = 2.dp),
+                    GlanceModifier.fillMaxWidth().clickable(openRoute("house/recipes")).padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("🍽", fontSize = 12.sp, style = TextStyle(color = ColorProvider(argb(skin.text))))
+                    Text("🍽", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 12.sp))
                     Spacer(GlanceModifier.width(6.dp))
                     Text(dish, style = TextStyle(color = ColorProvider(argb(skin.accent)), fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
                 }
@@ -855,19 +850,19 @@ private fun HomeSection(s: WidgetSnapshot, skin: WidgetSkinColors, context: Cont
                 maxLines = 1,
             )
             Row(
-                GlanceModifier.fillMaxWidth().clickable(openRoute(context, "house/recipes")).padding(vertical = 2.dp),
+                GlanceModifier.fillMaxWidth().clickable(openRoute("house/recipes")).padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("📖", fontSize = 12.sp, style = TextStyle(color = ColorProvider(argb(skin.text))))
+                Text("📖", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 12.sp))
                 Spacer(GlanceModifier.width(6.dp))
                 Text("Книга рецептов", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 12.sp), maxLines = 1)
             }
             s.parcels.take(2).forEach { p ->
                 Row(
-                    GlanceModifier.fillMaxWidth().clickable(openRoute(context, "house/parcels")).padding(vertical = 2.dp),
+                    GlanceModifier.fillMaxWidth().clickable(openRoute("house/parcels")).padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("📦", fontSize = 12.sp, style = TextStyle(color = ColorProvider(argb(skin.text))))
+                    Text("📦", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 12.sp))
                     Spacer(GlanceModifier.width(6.dp))
                     Text(
                         "${p.shop.ifBlank { "Посылка" }} · ${p.status}",

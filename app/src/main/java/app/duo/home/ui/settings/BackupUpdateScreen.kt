@@ -49,7 +49,7 @@ import app.duo.home.core.designsystem.DuoScreenContainer
  * «Бэкап и обновления» (v0.8.3): экспорт/импорт JSON-бэкапа семьи + проверка
  * новых версий через GitHub Releases API.
  */
-@androidx.compose.material3.ExperimentalMaterial3Api
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun BackupUpdateScreen(onBack: () -> Unit, viewModel: BackupUpdateViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()

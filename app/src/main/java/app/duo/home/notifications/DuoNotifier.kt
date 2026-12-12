@@ -146,7 +146,9 @@ class DuoNotifier @Inject constructor(
             deepLink?.let { putExtra(MainActivity.EXTRA_DEEP_LINK, it) }
         }
         val pending = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = NotificationCompat.Builder(context, channelId)
+        // Framework-Builder (API 26+): у NotificationCompat нет setChronometerCountdown,
+        // а живому отсчёту ETA/таймера он нужен.
+        val builder = android.app.Notification.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
@@ -160,7 +162,7 @@ class DuoNotifier @Inject constructor(
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
         shortCritical?.let { s ->
-            runCatching { builder.javaClass.getMethod("setShortCriticalText", String::class.java).invoke(builder, s) }
+            runCatching { builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(builder, s) }
         }
         return runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
     }
