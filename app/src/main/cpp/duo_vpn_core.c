@@ -2374,6 +2374,13 @@ static int mtcp_socks_loop(int fd, int sess) {
     }
     pthread_mutex_unlock(&g_mtcp_lock);
 
+    // recv с таймаутом вместо select() (v0.8.6): на принятом SOCKS-фде select
+    // не замечал ClientHello клиента — сессия висела до EOF с ↑0 в [7], хотя
+    // запись блокчека проходила («таймаут TLS 4009мс» = CH ушёл, ответа нет).
+    // Direct-ветка читает блокирующим recv и работает (↑253) — берём ту же схему.
+    struct timeval rcvto = { .tv_sec = 1, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcvto, sizeof(rcvto));
+
     while (g_is_running) {
         pthread_mutex_lock(&g_mtcp_lock);
         int alive = (sess >= 0 && sess < MTCP_MAX && g_mtcp[sess].active &&
@@ -2381,20 +2388,18 @@ static int mtcp_socks_loop(int fd, int sess) {
         pthread_mutex_unlock(&g_mtcp_lock);
         if (!alive) return -1;
 
-        fd_set rf;
-        FD_ZERO(&rf);
-        FD_SET(fd, &rf);
-        struct timeval tv = { .tv_sec = 1, .tv_usec = 0 };
-        int r = select(fd + 1, &rf, NULL, NULL, &tv);
-        if (r < 0) return -1;
-        if (r == 0) {
-            mtcp_tick(); // RTO сессий, пока простаиваем
-            continue;
-        }
         ssize_t n = recv(fd, buf, sizeof(buf), 0);
-        if (n <= 0) {
-            LOGI("duo-mtcp: socks fd=%d закрыт: recv=%zd errno=%d", fd, n, n < 0 ? errno : 0);
-            return -1; // клиент закрыл
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+                mtcp_tick(); // таймаут 1 с — RTO сессий, пока простаиваем
+                continue;
+            }
+            LOGI("duo-mtcp: socks fd=%d recv ошибка errno=%d", fd, errno);
+            return -1;
+        }
+        if (n == 0) {
+            LOGI("duo-mtcp: socks fd=%d клиент закрыл", fd);
+            return -1;
         }
         if (first_rx) {
             first_rx = 0;
