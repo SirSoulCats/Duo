@@ -336,7 +336,7 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 git clone https://github.com/SirSoulCats/Duo.git && cd Duo
 cp ~/Downloads/google-services.json app/google-services.json   # если его ещё нет
 
-./gradlew testDebugUnitTest        # 124 unit-теста чистой логики
+./gradlew testDebugUnitTest        # 150 unit-тестов чистой логики
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
