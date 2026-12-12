@@ -269,7 +269,7 @@ fun MoreScreen(
                 SettingRow(
                     title = "Настройка виджета",
                     subtitle = "4 скина: Cozy, Magic Glass, Warm Paper, Nothing Dot-Matrix + прозрачность",
-                    leading = { Icon(Icons.Filled.Settings, contentDescription = null, tint = accent) },
+                    leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = {
                         localContext.startActivity(android.content.Intent(localContext, app.duo.home.widget.DuoWidgetConfigActivity::class.java))

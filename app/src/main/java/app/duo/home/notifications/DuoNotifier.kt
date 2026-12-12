@@ -157,12 +157,16 @@ class DuoNotifier @Inject constructor(
             .setShowWhen(true)
             .setWhen(whenMillis)
             .setUsesChronometer(true)
-            .setChronometerCountdown(countdown)
+            .setChronometerCountDown(countdown)
             .setCategory(category)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
         shortCritical?.let { s ->
-            runCatching { builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(builder, s) }
+            runCatching {
+                android.app.Notification.Builder::class.java
+                    .getMethod("setShortCriticalText", String::class.java)
+                    .invoke(builder, s)
+            }
         }
         return runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
     }
