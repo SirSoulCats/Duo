@@ -1771,6 +1771,7 @@ typedef struct {
 
     int syn_retries, data_retries, rto_ms;
     int64_t last_tx_ms, last_rx_ms;
+    int64_t bytes_up, bytes_down;        // полезная нагрузка сессии (для журнала)
 } MtcpSession;
 
 static MtcpSession g_mtcp[MTCP_MAX];
@@ -1944,9 +1945,12 @@ static void mtcp_close_locked(int idx, uint8_t jr_reason) {
     if (g_masque_enabled && g_masque_src_ip != 0) {
         mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos, s->c2s_rcv, 0x04, NULL, 0);
     }
+    // Журнал masque-сессий: раньше судьба mtcp-соединений была невидима в [7]
+    // (origin: tun-сессии — «[tun]», SOCKS — «[SOCKS]»; up/down — байты сессии).
+    journal_record(s->via_tun ? 0 : 1, s->dst_ip, s->dst_port, "",
+                   jr_reason, 0, 0, s->bytes_up, s->bytes_down);
     s->active = 0; // SOCKS-фд закрывает владелец-поток
     pthread_cond_broadcast(&g_mtcp_cond);
-    (void)jr_reason; // mtcp-сессии в журнал не пишем (счётчики — на стороне Kotlin)
 }
 
 static void mtcp_session_close(int idx, uint8_t jr_reason) {
@@ -1998,6 +2002,7 @@ static int mtcp_queue_north_locked(MtcpSession *s, const unsigned char *data, si
     if (s->una_len + len > MTCP_SND_BUF) return -1;
     memcpy(s->una + s->una_len, data, len);
     s->una_len += len;
+    s->bytes_up += (int64_t)len;
     s->last_tx_ms = now_ms();
     mtcp_tx_north_locked(s);
     return 0;
@@ -2257,6 +2262,7 @@ static void mtcp_tunnel_input(const unsigned char *pkt, size_t len) {
                 // w <= 0 (таймаут SO_SNDTIMEO): не приняли, ждём ретрансмита
             }
             if (delivered) {
+                s->bytes_down += (int64_t)payload_len;
                 mtcp_emit_north(s, s->data_seq + (uint32_t)s->tx_pos,
                                 s->c2s_rcv, 0x10, NULL, 0);
             }
