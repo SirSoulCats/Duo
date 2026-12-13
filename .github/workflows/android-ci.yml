@@ -266,7 +266,7 @@ jobs:
   instrumented:
     name: Instrumented tests (emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -305,6 +305,8 @@ jobs:
           api-level: 30
           arch: x86_64
           disable-animations: true
+          # push-прогоны на медленных раннерах упирались в дефолт 600 с («Timeout waiting for emulator to boot»)
+          emulator-boot-timeout: 900
           script: set -o pipefail && ./gradlew :app:connectedDebugAndroidTest :benchmark:connectedBenchmarkAndroidTest --console=plain 2>&1 | tee instrumented.log
 
       - name: Report instrumented test failures as annotations
