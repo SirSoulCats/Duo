@@ -120,6 +120,14 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        // Текстовый отчёт + baseline: накопленные находки зафиксированы в
+        // app/lint-baseline.xml и не блокируют CI, новые — блокируют.
+        // Обновление baseline: удалить файл и перезапустить ./gradlew lintDebug.
+        textReport = true
+        baseline = file("lint-baseline.xml")
+    }
 }
 
 kotlin {
