@@ -1,0 +1,14 @@
+{
+  "name": "duo-rules-tests",
+  "private": true,
+  "type": "module",
+  "description": "Эмуляторные тесты firestore.rules (запуск: npx firebase-tools emulators:exec --only firestore --project demo-duo-rules \"npm test\")",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^15.39.0"
+  }
+}

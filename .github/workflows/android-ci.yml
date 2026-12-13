@@ -74,6 +74,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  firestore-rules:
+    name: Firestore rules tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Firestore emulator требует Java)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rules-tests/package-lock.json
+
+      - name: Cache Firestore emulator binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ hashFiles('rules-tests/package-lock.json') }}
+
+      - name: Install test dependencies
+        working-directory: rules-tests
+        run: npm ci
+
+      # Проект demo-duo-rules — префикс demo-, реальный проект Firebase не используется.
+      - name: Run firestore.rules tests against emulator
+        working-directory: rules-tests
+        run: npx firebase-tools emulators:exec --only firestore --project demo-duo-rules "npm test"
+
   build:
     name: Debug APK + unit tests
     runs-on: ubuntu-latest
