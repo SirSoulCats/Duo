@@ -29,13 +29,10 @@ abstract class DuoTileService(private val action: QuickAction) : TileService() {
     override fun onClick() {
         super.onClick()
         val intent = action.intent(this)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val pi = PendingIntent.getActivity(this, action.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            startActivityAndCollapse(pi)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
-        }
+        // PendingIntent-перегрузка startActivityAndCollapse доступна с API 26 (= minSdk) —
+        // deprecated Intent-вариант больше не нужен (lint: StartActivityAndCollapseDeprecated).
+        val pi = PendingIntent.getActivity(this, action.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        startActivityAndCollapse(pi)
     }
 }
 
@@ -73,12 +70,8 @@ class DuoParcelQrTileService : TileService() {
             .setAction(Intent.ACTION_VIEW)
             .setData(android.net.Uri.parse(WidgetNav.uri("house/parcels")))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val pi = PendingIntent.getActivity(this, 42, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            startActivityAndCollapse(pi)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
-        }
+        // PendingIntent-перегрузка доступна с API 26 (= minSdk), см. DuoTileService.onClick.
+        val pi = PendingIntent.getActivity(this, 42, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        startActivityAndCollapse(pi)
     }
 }
