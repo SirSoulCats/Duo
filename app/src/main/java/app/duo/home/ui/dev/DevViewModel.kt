@@ -108,7 +108,9 @@ class DevViewModel @Inject constructor(
     /** 🔄 Очистить офлайн-кэш Firestore и перезапуститься — данные подтянутся с сервера заново. */
     fun resyncFromServer() = DevResetGuard.scheduleCacheClearAndRestart(context)
 
-    fun signOut() = viewModelScope.launch { auth.signOut() }
+    fun signOut() {
+        viewModelScope.launch { auth.signOut() }
+    }
 
     /** Простое тестовое уведомление в выбранный канал (проверка разрешений, звука, стиля Nothing/Cozy). */
     fun showTestNotification(channelId: String) {

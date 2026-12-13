@@ -19,7 +19,7 @@ inline fun <reified T : Any> DocumentSnapshot.toObjectOrNull(): T? = try {
  * Путь документа для лога (Q11): длинные сегменты — uid, familyId, id документов —
  * маскируются, структура коллекций остаётся читаемой для отладки.
  */
-private fun maskPath(path: String): String =
+fun maskPath(path: String): String =
     path.split('/').joinToString("/") { seg -> if (seg.length >= 16) seg.take(4) + "…" else seg }
 
 /** Участник: uid всегда совпадает с id документа, даже если поле в данных отсутствует. */
