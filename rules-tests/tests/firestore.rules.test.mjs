@@ -73,7 +73,7 @@ describe('users/{uid} — профили', () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx, 'users', 'alice'), { name: 'Алиса' });
     });
-    assertFails(getDoc(doc(env.unauthenticatedContext(), 'users', 'alice')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext(), 'users', 'alice')));
   });
 
   it('владелец читает и пишет свой профиль', async () => {
@@ -90,18 +90,18 @@ describe('users/{uid} — профили', () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx, 'users', 'alice'), { name: 'Алиса' });
     });
-    assertFails(getDoc(doc(env.context(bob), 'users', 'alice')));
+    await assertFails(getDoc(doc(env.context(bob), 'users', 'alice')));
   });
 
   it('профиль нельзя удалить', async () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx, 'users', 'alice'), { name: 'Алиса' });
     });
-    assertFails(deleteDoc(doc(env.context(alice), 'users', 'alice')));
+    await assertFails(deleteDoc(doc(env.context(alice), 'users', 'alice')));
   });
 
   it('посторонний не может создать документ профиля за другого', async () => {
-    assertFails(setDoc(doc(env.context(mallory), 'users', 'alice'), { name: 'x' }));
+    await assertFails(setDoc(doc(env.context(mallory), 'users', 'alice'), { name: 'x' }));
   });
 });
 
@@ -111,20 +111,21 @@ describe('families/{id} — карточка семьи', () => {
       setDoc(doc(env.context(alice), 'families', 'famCreate'), familyData()),
     );
     // Нельзя создать семью, записав туда сразу двоих или чужой uid
-    assertFails(
+    await assertFails(
       setDoc(
         doc(env.context(alice), 'families', 'famBad1'),
         familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }),
       ),
     );
-    assertFails(
+    await assertFails(
       setDoc(
         doc(env.context(alice), 'families', 'famBad2'),
         familyData({ createdByUid: 'bob' }),
       ),
     );
-    assertFails(
-      setDoc(doc(env.context(mallory), 'families', 'famBad3'), familyData({ createdByUid: 'mallory', memberUids: ['mallory'] })),
+    // …а создать СВОЮ семью (себя единственным участником) — можно
+    await assertSucceeds(
+      setDoc(doc(env.context(mallory), 'families', 'famMallorySolo'), familyData({ createdByUid: 'mallory', memberUids: ['mallory'] })),
     );
   });
 
@@ -135,7 +136,7 @@ describe('families/{id} — карточка семьи', () => {
     await assertSucceeds(getDoc(doc(env.context(bob), 'families', 'famSolo')));
     await assertSucceeds(getDoc(doc(env.context(mallory), 'families', 'famSolo')));
     // …но не без входа
-    assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famSolo')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famSolo')));
   });
 
   it('чтение семьи с двумя участниками — только для участников', async () => {
@@ -147,8 +148,8 @@ describe('families/{id} — карточка семьи', () => {
     });
     await assertSucceeds(getDoc(doc(env.context(alice), 'families', 'famDuo')));
     await assertSucceeds(getDoc(doc(env.context(bob), 'families', 'famDuo')));
-    assertFails(getDoc(doc(env.context(mallory), 'families', 'famDuo')));
-    assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famDuo')));
+    await assertFails(getDoc(doc(env.context(mallory), 'families', 'famDuo')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famDuo')));
   });
 
   it('присоединение вторым: 1 → 2 со своим uid, inviteCode не менять', async () => {
@@ -169,7 +170,7 @@ describe('families/{id} — карточка семьи', () => {
         familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }),
       );
     });
-    assertFails(
+    await assertFails(
       updateDoc(doc(env.context(mallory), 'families', 'famDuo2'), {
         memberUids: ['alice', 'bob', 'mallory'],
         memberCount: 3,
@@ -179,7 +180,7 @@ describe('families/{id} — карточка семьи', () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx, 'families', 'famJoin2'), familyData());
     });
-    assertFails(
+    await assertFails(
       updateDoc(doc(env.context(bob), 'families', 'famJoin2'), {
         memberUids: ['alice', 'bob'],
         memberCount: 2,
@@ -187,7 +188,7 @@ describe('families/{id} — карточка семьи', () => {
       }),
     );
     // Без входа — никак
-    assertFails(
+    await assertFails(
       updateDoc(doc(env.unauthenticatedContext(), 'families', 'famJoin2'), {
         memberUids: ['alice', 'bob'],
         memberCount: 2,
@@ -205,10 +206,10 @@ describe('families/{id} — карточка семьи', () => {
     await assertSucceeds(
       updateDoc(doc(env.context(bob), 'families', 'famUpd'), { name: 'Дом 2' }),
     );
-    assertFails(
+    await assertFails(
       updateDoc(doc(env.context(mallory), 'families', 'famUpd'), { name: 'x' }),
     );
-    assertFails(
+    await assertFails(
       updateDoc(doc(env.unauthenticatedContext(), 'families', 'famUpd'), { name: 'x' }),
     );
   });
@@ -220,9 +221,9 @@ describe('families/{id} — карточка семьи', () => {
         familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }),
       );
     });
-    assertFails(deleteDoc(doc(env.context(alice), 'families', 'famDel')));
-    assertFails(deleteDoc(doc(env.context(bob), 'families', 'famDel')));
-    assertFails(deleteDoc(doc(env.context(mallory), 'families', 'famDel')));
+    await assertFails(deleteDoc(doc(env.context(alice), 'families', 'famDel')));
+    await assertFails(deleteDoc(doc(env.context(bob), 'families', 'famDel')));
+    await assertFails(deleteDoc(doc(env.context(mallory), 'families', 'famDel')));
   });
 });
 
@@ -239,16 +240,24 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
     await assertSucceeds(
       setDoc(doc(env.context(bob), 'families', 'famM1', 'members', 'bob'), { nickname: 'Б' }),
     );
-    // Посторонний — нет
-    assertFails(
+    // Правила разрешают посадить СВОЁ зеркало в одиночную семью (это precondition
+    // присоединения; до join документ — фантом, чистит FamilyDataSanitizer).
+    await assertSucceeds(
       setDoc(doc(env.context(mallory), 'families', 'famM1', 'members', 'mallory'), { nickname: 'М' }),
     );
+    // А в семье с двумя участниками посторонний своё зеркало создать не может
+    await seed(async (ctx) => {
+      await setDoc(doc(ctx, 'families', 'famMpair'), familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }));
+    });
+    await assertFails(
+      setDoc(doc(env.context(mallory), 'families', 'famMpair', 'members', 'mallory'), { nickname: 'М' }),
+    );
     // Нельзя создать зеркало за чужого uid
-    assertFails(
+    await assertFails(
       setDoc(doc(env.context(bob), 'families', 'famM1', 'members', 'alice'), { nickname: 'x' }),
     );
     // Нельзя создать зеркало в несуществующей семье (get() в правилах упадёт)
-    assertFails(
+    await assertFails(
       setDoc(doc(env.context(alice), 'families', 'famNoSuch', 'members', 'alice'), { nickname: 'x' }),
     );
   });
@@ -264,8 +273,8 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
     });
     await assertSucceeds(getDoc(doc(env.context(bob), 'families', 'famM2', 'members', 'alice')));
     await assertSucceeds(getDoc(doc(env.context(alice), 'families', 'famM2', 'members', 'bob')));
-    assertFails(getDoc(doc(env.context(mallory), 'families', 'famM2', 'members', 'alice')));
-    assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famM2', 'members', 'alice')));
+    await assertFails(getDoc(doc(env.context(mallory), 'families', 'famM2', 'members', 'alice')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famM2', 'members', 'alice')));
   });
 
   it('обновление зеркала — участникам (customNicknameByPartner)', async () => {
@@ -279,7 +288,7 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
     await assertSucceeds(
       updateDoc(doc(env.context(bob), 'families', 'famM3', 'members', 'alice'), { customNicknameByPartner: 'Мой' }),
     );
-    assertFails(
+    await assertFails(
       updateDoc(doc(env.context(mallory), 'families', 'famM3', 'members', 'alice'), { customNicknameByPartner: 'x' }),
     );
   });
@@ -298,11 +307,11 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
     // Фантома можно удалить
     await assertSucceeds(deleteDoc(doc(env.context(alice), 'families', 'famM4', 'members', 'phantom')));
     // Настоящего участника — нельзя
-    assertFails(deleteDoc(doc(env.context(alice), 'families', 'famM4', 'members', 'bob')));
+    await assertFails(deleteDoc(doc(env.context(alice), 'families', 'famM4', 'members', 'bob')));
     // Свой собственный профиль — нельзя
-    assertFails(deleteDoc(doc(env.context(alice), 'families', 'famM4', 'members', 'alice')));
+    await assertFails(deleteDoc(doc(env.context(alice), 'families', 'famM4', 'members', 'alice')));
     // Посторонний не может ничего удалить
-    assertFails(deleteDoc(doc(env.context(mallory), 'families', 'famM4', 'members', 'phantom')));
+    await assertFails(deleteDoc(doc(env.context(mallory), 'families', 'famM4', 'members', 'phantom')));
   });
 });
 
@@ -320,13 +329,13 @@ describe('Всё остальное внутри семьи (задачи, по�
     await assertSucceeds(
       setDoc(doc(env.context(bob), 'families', 'famDocs', 'tasks', 't2'), { title: 'Новая' }),
     );
-    assertFails(getDoc(doc(env.context(mallory), 'families', 'famDocs', 'tasks', 't1')));
-    assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famDocs', 'tasks', 't1')));
-    assertFails(
+    await assertFails(getDoc(doc(env.context(mallory), 'families', 'famDocs', 'tasks', 't1')));
+    await assertFails(getDoc(doc(env.unauthenticatedContext(), 'families', 'famDocs', 'tasks', 't1')));
+    await assertFails(
       setDoc(doc(env.context(mallory), 'families', 'famDocs', 'tasks', 't3'), { title: 'x' }),
     );
     // Семьи без участия mallory — в её «чужих» поддокументах тоже пусто
-    assertFails(getDocs(query(collection(env.context(mallory), 'families', 'famDocs', 'tasks'))));
+    await assertFails(getDocs(query(collection(env.context(mallory), 'families', 'famDocs', 'tasks'))));
   });
 
   it('вложенная глубина (статусы/документы) — те же правила участников', async () => {
@@ -340,7 +349,7 @@ describe('Всё остальное внутри семьи (задачи, по�
     await assertSucceeds(
       getDoc(doc(env.context(bob), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1')),
     );
-    assertFails(
+    await assertFails(
       getDoc(doc(env.context(mallory), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1')),
     );
   });
@@ -348,8 +357,8 @@ describe('Всё остальное внутри семьи (задачи, по�
 
 describe('Вне схемы — запрещено по умолчанию', () => {
   it('несуществующая верхнеуровневая коллекция недоступна даже залогиненному', async () => {
-    assertFails(getDoc(doc(env.context(alice), 'secrets', 's1')));
-    assertFails(setDoc(doc(env.context(alice), 'secrets', 's1'), { v: 1 }));
-    assertFails(getDoc(doc(env.unauthenticatedContext(), 'secrets', 's1')));
+    await assertFails(getDoc(doc(env.context(alice), 'secrets', 's1')));
+    await assertFails(setDoc(doc(env.context(alice), 'secrets', 's1'), { v: 1 }));
+    await assertFails(getDoc(doc(env.unauthenticatedContext(), 'secrets', 's1')));
   });
 });

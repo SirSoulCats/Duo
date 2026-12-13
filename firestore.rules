@@ -52,7 +52,22 @@ service cloud.firestore {
 
       // ВСЁ остальное внутри семьи (статусы, задачи, покупки, рецепты, финансы, вики, документы, рисунки…),
       // на любой глубине — только для двоих участников. Посторонний аккаунт не прочитает чужой дом.
-      match /{document=**} {
+      // ВАЖНО: паттерн требует минимум два сегмента после familyId (документ семьи сюда не попадает —
+      // иначе OR-семантика правил обошла бы `allow delete: if false`), а `members` исключён явно:
+      // участники живут по своим правилам выше (удаление — только фантомное). Тесты: rules-tests/.
+      match /{sub}/{doc} {
+        allow read, write: if sub != 'members' && isFamilyMember(familyId);
+      }
+      match /{sub}/{doc}/{more=**} {
+        allow read, write: if sub != 'members' && isFamilyMember(familyId);
+      }
+      // Вложенные документы ВНУТРИ зеркала участника (глубже members/{memberId}) —
+      // только для участников. Паттерн требует ≥2 сегмента после {memberId}, чтобы
+      // {**} не накрыл сам документ зеркала и не обошёл правила фантомов выше.
+      match /members/{memberId}/{sub}/{doc} {
+        allow read, write: if isFamilyMember(familyId);
+      }
+      match /members/{memberId}/{sub}/{doc}/{more=**} {
         allow read, write: if isFamilyMember(familyId);
       }
     }
