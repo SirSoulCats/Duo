@@ -37,6 +37,7 @@ class LocalStatePreferences @Inject constructor(
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
+        val PANTRY_SORT = stringPreferencesKey("pantry_sort")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -80,6 +81,12 @@ class LocalStatePreferences @Inject constructor(
     val calendarLogEnabled: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.CALENDAR_LOG] ?: false }
     suspend fun setCalendarLogEnabled(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.CALENDAR_LOG] = enabled }
+    }
+
+    /** Сортировка «Запасов» (По сроку / По названию / По отделу) — настройка на устройство. */
+    val pantrySort: Flow<String?> = context.deviceDataStore.data.map { it[Keys.PANTRY_SORT] }
+    suspend fun setPantrySort(value: String) {
+        context.deviceDataStore.edit { it[Keys.PANTRY_SORT] = value }
     }
 
     /**

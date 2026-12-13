@@ -556,6 +556,17 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item(key = "sort", contentType = KitchenContent.HEADER) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PantrySort.entries.forEach { sort ->
+                    FilterChip(
+                        selected = s.pantrySort == sort,
+                        onClick = { viewModel.setPantrySort(sort) },
+                        label = { Text(sort.title, maxLines = 1) },
+                    )
+                }
+            }
+        }
         if (s.pantrySections.isEmpty()) {
             item(key = "empty", contentType = KitchenContent.EMPTY) {
                 when (s.stockKind) {
