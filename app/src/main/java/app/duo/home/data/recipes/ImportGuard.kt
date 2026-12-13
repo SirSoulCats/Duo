@@ -80,14 +80,17 @@ class ImportThrottle(
     private val windowMs: Long = 10 * 60_000L,
     private val maxPerWindow: Int = 10,
 ) {
-    private var lastAt = 0L
+    // null = ещё не было успешных запросов: первый всегда разрешён
+    // (sentinel 0L блокировал бы первый запрос при часах, равных 0).
+    private var lastAt: Long? = null
     private val stamps = ArrayDeque<Long>()
 
     /** @return true — запрос разрешён и засчитан; false — слишком часто. */
     @Synchronized
     fun tryAcquire(): Boolean {
         val now = clock()
-        if (now - lastAt < minIntervalMs) return false
+        val prev = lastAt
+        if (prev != null && now - prev < minIntervalMs) return false
         while (stamps.isNotEmpty() && now - stamps.first() >= windowMs) stamps.removeFirst()
         if (stamps.size >= maxPerWindow) return false
         lastAt = now

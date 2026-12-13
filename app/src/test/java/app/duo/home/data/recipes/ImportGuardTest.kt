@@ -92,8 +92,8 @@ class ImportGuardTest {
         assertTrue(throttle.tryAcquire())
         now += 1_000
         assertFalse("вторая попытка через 1 с — нет", throttle.tryAcquire())
-        now += 4_999
-        assertFalse("через 5 с 999 мс — ещё нет", throttle.tryAcquire())
+        now += 3_999
+        assertFalse("через 4 с 999 мс — ещё нет", throttle.tryAcquire())
         now += 1
         assertTrue("ровно через 5 с — да", throttle.tryAcquire())
     }
