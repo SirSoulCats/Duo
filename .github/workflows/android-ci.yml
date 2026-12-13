@@ -305,7 +305,7 @@ jobs:
           api-level: 30
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest :benchmark:connectedBenchmarkAndroidTest --console=plain 2>&1 | tee instrumented.log
+          script: set -o pipefail && ./gradlew :app:connectedDebugAndroidTest :benchmark:connectedBenchmarkAndroidTest --console=plain 2>&1 | tee instrumented.log
 
       - name: Report instrumented test failures as annotations
         if: failure()
