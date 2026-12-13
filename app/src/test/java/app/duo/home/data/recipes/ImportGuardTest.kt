@@ -85,7 +85,7 @@ class ImportGuardTest {
     // ------------------------------------------------------------ ImportThrottle
 
     @Test
-    fun `троттлинг: минимальный интервал между импортами`() {
+    fun `троттлинг — минимальный интервал между импортами`() {
         var now = 1_000_000L
         val throttle = ImportThrottle(clock = { now })
 
@@ -99,7 +99,7 @@ class ImportGuardTest {
     }
 
     @Test
-    fun `троттлинг: потолок запросов в окне 10 минут`() {
+    fun `троттлинг — потолок запросов в окне 10 минут`() {
         var now = 0L
         val throttle = ImportThrottle(clock = { now })
 
