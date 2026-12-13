@@ -82,11 +82,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17 (Firestore emulator требует Java)
+      # firebase-tools 15.x не работает на Java < 21 (падение в CI: «no longer
+      # supports Java version before 21»), рекомендуемый рантайм — 25+.
+      # Сборка и lint используют JDK 17 отдельными job'ами.
+      - name: Set up JDK 25 (firebase-tools требует Java 21+)
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 25
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -110,7 +113,7 @@ jobs:
         working-directory: rules-tests
         run: |
           set +e
-          npx firebase-tools emulators:exec --only firestore --project demo-duo-rules "npm test" 2>&1 | tee /tmp/rules-test.log
+          npx firebase-tools emulators:exec --only firestore --project demo-duo-rules "npm test" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' | tee /tmp/rules-test.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             # Полные логи Actions из этой среды не скачиваются — дублируем суть в аннотации.
