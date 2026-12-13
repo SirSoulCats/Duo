@@ -90,6 +90,13 @@ android {
             versionNameSuffix = "-debug"
             resValue("string", "app_name", "Duo Debug")
         }
+        // Macrobenchmark (R9): копия release для замеров — R8 как в проде,
+        // подпись debug (CI без release-ключей), fallback зависимостей на release.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -199,6 +206,9 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.jsoup)
+
+    // Macrobenchmark (R9): профилировщик профилей — нужен библиотеке замеров
+    implementation(libs.androidx.profileinstaller)
 
     // Тесты
     testImplementation(libs.junit)

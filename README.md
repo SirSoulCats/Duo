@@ -337,6 +337,7 @@ git clone https://github.com/SirSoulCats/Duo.git && cd Duo
 cp ~/Downloads/google-services.json app/google-services.json   # если его ещё нет
 
 ./gradlew testDebugUnitTest        # 157 unit-тестов чистой логики
+./gradlew :benchmark:connectedBenchmarkAndroidTest  # macrobenchmark (эмулятор/устройство, R9)
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -357,9 +358,10 @@ app/src/main/java/app/duo/home/
 └── ui/            navigation, auth, profile, pairing, settings, dev, home, tasks, kitchen, finance
 app/src/test/      unit-тесты логики (темы, даты, коды, буфер, задачи, кухня, рецепты, финансы)
 app/src/androidTest/ instrumented-тесты на эмуляторе CI (5): DataStore-ключи Q6, FamilyCrypto на Android-провайдере
+benchmark/         macrobenchmark-модуль (холодный старт против варианта app:benchmark, R9)
 tools/gen_icons.py генератор adaptive-иконок, PNG-концептов и AnimalFigures.kt
 docs/              SETUP (Firebase с нуля), RELEASING (версии), DESIGN (концепты), design/ (превью), licenses/ (OFL шрифты)
-.github/workflows/ android-ci.yml (unit + lint + правила Firestore + instrumented на эмуляторе + debug APK + test-latest), release.yml (release APK + GitHub Release по тегу v*)
+.github/workflows/ android-ci.yml (unit + lint + правила Firestore + instrumented + macrobenchmark на эмуляторе + debug APK + test-latest), release.yml (release APK + GitHub Release по тегу v*)
 firestore.rules    правила безопасности Firestore
 ```
 

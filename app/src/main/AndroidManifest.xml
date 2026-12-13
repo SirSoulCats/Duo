@@ -31,6 +31,12 @@
         android:theme="@style/Theme.Duo"
         tools:targetApi="35">
 
+        <!-- Macrobenchmark (R9): библиотека меряет запуск только профилируемого
+             приложения; shell=true — доступ для adb/shell-замеров. -->
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
+
         <!-- Главная Activity. Намеренно БЕЗ фильтра LAUNCHER: его несут activity-alias с иконками. -->
         <activity
             android:name=".MainActivity"
