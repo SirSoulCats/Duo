@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Требование Android Studio-шаблона Benchmark: библиотека теста может
+             подключаться к androidx.test.benchmark, если доступна. -->
+        <uses-library
+            android:name="androidx.test.benchmark"
+            android:required="false" />
+    </application>
+</manifest>

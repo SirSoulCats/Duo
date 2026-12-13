@@ -305,7 +305,7 @@ jobs:
           api-level: 30
           arch: x86_64
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --console=plain 2>&1 | tee instrumented.log
+          script: ./gradlew :app:connectedDebugAndroidTest :benchmark:connectedBenchmarkAndroidTest --console=plain 2>&1 | tee instrumented.log
 
       - name: Report instrumented test failures as annotations
         if: failure()
@@ -323,11 +323,41 @@ jobs:
           done
           rm -f chunk_* errors_cut.txt
 
+      - name: Benchmark results → job summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, glob, os, io
+          out = io.StringIO()
+          files = glob.glob('benchmark/build/outputs/connected_android_test_additional_output/**/*.json', recursive=True)
+          print(f'### \U0001f4ca Macrobenchmark (R9, \u0447\u0438\u0441\u043b\u0430 \u044d\u043c\u0443\u043b\u044f\u0442\u043e\u0440\u0430 \u2014 \u0442\u0440\u0435\u043d\u0434, \u043d\u0435 \u043f\u0440\u043e\u0434\u0430): {len(files)} JSON', file=out)
+          if not files:
+              print('_\u041e\u0442\u0447\u0451\u0442\u044b \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u044b \u2014 \u0441\u043c. artifact instrumented-test-reports._', file=out)
+          for f in sorted(files):
+              try:
+                  data = json.load(open(f))
+              except Exception as e:
+                  print(f'- `{os.path.basename(f)}`: \u043d\u0435 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043d ({e})', file=out)
+                  continue
+              for r in (data if isinstance(data, list) else [data]):
+                  name = r.get('name') or r.get('className') or os.path.basename(f)
+                  for mname, mval in (r.get('metrics') or {}).items():
+                      med = mval.get('median')
+                      if med is not None:
+                          print(f'- **{name}** \u00b7 {mname}: {med} {mval.get("unit", "")}', file=out)
+          path = os.environ.get('GITHUB_STEP_SUMMARY')
+          if path:
+              with open(path, 'a') as fh:
+                  fh.write(out.getvalue() + '\n')
+          PY
+
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: instrumented-test-reports
-          path: app/build/reports/androidTests/connected/
+          path: |
+            app/build/reports/androidTests/connected/
+            benchmark/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore
           retention-days: 7
