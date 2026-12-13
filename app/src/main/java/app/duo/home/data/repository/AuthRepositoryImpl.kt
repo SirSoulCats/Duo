@@ -1,7 +1,13 @@
 package app.duo.home.data.repository
 
+import android.content.Context
 import app.duo.home.core.security.CredentialVault
 import app.duo.home.core.security.FamilyCrypto
+import app.duo.home.core.util.Dates
+import app.duo.home.core.util.DevResetGuard
+import app.duo.home.data.firestore.FirestorePaths
+import app.duo.home.data.firestore.toMemberOrNull
+import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.AuthRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -9,6 +15,10 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -22,6 +32,9 @@ class AuthRepositoryImpl @Inject constructor(
     private val auth: FirebaseAuth,
     private val vault: CredentialVault,
     private val familyCrypto: FamilyCrypto,
+    @ApplicationContext private val context: Context,
+    private val db: FirebaseFirestore,
+    private val localState: LocalStatePreferences,
 ) : AuthRepository {
 
     override val currentUid: String? get() = auth.currentUser?.uid
@@ -48,11 +61,38 @@ class AuthRepositoryImpl @Inject constructor(
         Unit
     }.mapError()
 
-    /** Ручной выход: сохранённую пару не трогаем, но автоматически входить обратно не будем; ключи шифрования семьи забываем. */
-    override fun signOut() {
+    /**
+     * Ручной выход с очисткой (решения владельца Q5/Q6 от 12.12.2026):
+     * 1) пока ещё вошли — снимаем запись этого устройства (вместе с FCM-токеном) с профиля;
+     * 2) локально сбрасываем FCM-токен (`deleteToken`);
+     * 3) чистим локальные данные аккаунта (ключи DataStore);
+     * 4) сохранённую пару не трогаем, но автоматически входить обратно не будем,
+     *    ключи шифрования семьи забываем;
+     * 5) офлайн-кэш Firestore — через флаг + рестарт (DevResetGuard): `clearPersistence()`
+     *    невозможен при активных слушателях, а они ещё живут в момент выхода; кэш
+     *    чистится при следующем старте, до запуска Firestore SDK.
+     */
+    override suspend fun signOut() {
+        val uid = auth.currentUser?.uid
+        if (uid != null) runCatching { unregisterDevice(uid) }
+        runCatching { FirebaseMessaging.getInstance().deleteToken().await() }
+        runCatching { localState.clearAccountScopedState() }
         vault.markManualSignOut()
         familyCrypto.reset()
         auth.signOut()
+        DevResetGuard.scheduleCacheClearAndRestart(context)
+    }
+
+    /** Убирает запись текущего устройства (вместе с FCM-токеном) из `users/{uid}.devices`. */
+    private suspend fun unregisterDevice(uid: String) {
+        val deviceId = localState.deviceId()
+        val snapshot = db.collection(FirestorePaths.USERS).document(uid).get().await()
+        val member = snapshot.toMemberOrNull() ?: return
+        val kept = member.devices.filterNot { it.deviceId == deviceId }
+        if (kept.size == member.devices.size) return
+        db.collection(FirestorePaths.USERS).document(uid)
+            .set(mapOf("devices" to kept, "updatedAt" to Dates.now()), SetOptions.merge())
+            .await()
     }
 
     /** Переводим ошибки Firebase в тёплые понятные сообщения. */
