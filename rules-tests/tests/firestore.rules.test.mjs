@@ -80,9 +80,9 @@ describe('users/{uid} — профили', () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'users', 'alice'), { name: 'Алиса' });
     });
-    await assertSucceeds(getDoc(doc(env.context(alice).firestore(), 'users', 'alice')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('alice').firestore(), 'users', 'alice')));
     await assertSucceeds(
-      setDoc(doc(env.context(alice).firestore(), 'users', 'alice'), { name: 'Алиса 2' }),
+      setDoc(doc(env.authenticatedContext('alice').firestore(), 'users', 'alice'), { name: 'Алиса 2' }),
     );
   });
 
@@ -90,42 +90,42 @@ describe('users/{uid} — профили', () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'users', 'alice'), { name: 'Алиса' });
     });
-    await assertFails(getDoc(doc(env.context(bob).firestore(), 'users', 'alice')));
+    await assertFails(getDoc(doc(env.authenticatedContext('bob').firestore(), 'users', 'alice')));
   });
 
   it('профиль нельзя удалить', async () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'users', 'alice'), { name: 'Алиса' });
     });
-    await assertFails(deleteDoc(doc(env.context(alice).firestore(), 'users', 'alice')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), 'users', 'alice')));
   });
 
   it('посторонний не может создать документ профиля за другого', async () => {
-    await assertFails(setDoc(doc(env.context(mallory).firestore(), 'users', 'alice'), { name: 'x' }));
+    await assertFails(setDoc(doc(env.authenticatedContext('mallory').firestore(), 'users', 'alice'), { name: 'x' }));
   });
 });
 
 describe('families/{id} — карточка семьи', () => {
   it('создание: только себя единственным участником, memberCount = 1', async () => {
     await assertSucceeds(
-      setDoc(doc(env.context(alice).firestore(), 'families', 'famCreate'), familyData()),
+      setDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famCreate'), familyData()),
     );
     // Нельзя создать семью, записав туда сразу двоих или чужой uid
     await assertFails(
       setDoc(
-        doc(env.context(alice).firestore(), 'families', 'famBad1'),
+        doc(env.authenticatedContext('alice').firestore(), 'families', 'famBad1'),
         familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }),
       ),
     );
     await assertFails(
       setDoc(
-        doc(env.context(alice).firestore(), 'families', 'famBad2'),
+        doc(env.authenticatedContext('alice').firestore(), 'families', 'famBad2'),
         familyData({ createdByUid: 'bob' }),
       ),
     );
     // …а создать СВОЮ семью (себя единственным участником) — можно
     await assertSucceeds(
-      setDoc(doc(env.context(mallory).firestore(), 'families', 'famMallorySolo'), familyData({ createdByUid: 'mallory', memberUids: ['mallory'] })),
+      setDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famMallorySolo'), familyData({ createdByUid: 'mallory', memberUids: ['mallory'] })),
     );
   });
 
@@ -133,8 +133,8 @@ describe('families/{id} — карточка семьи', () => {
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'families', 'famSolo'), familyData());
     });
-    await assertSucceeds(getDoc(doc(env.context(bob).firestore(), 'families', 'famSolo')));
-    await assertSucceeds(getDoc(doc(env.context(mallory).firestore(), 'families', 'famSolo')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famSolo')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famSolo')));
     // …но не без входа
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'families', 'famSolo')));
   });
@@ -146,9 +146,9 @@ describe('families/{id} — карточка семьи', () => {
         familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }),
       );
     });
-    await assertSucceeds(getDoc(doc(env.context(alice).firestore(), 'families', 'famDuo')));
-    await assertSucceeds(getDoc(doc(env.context(bob).firestore(), 'families', 'famDuo')));
-    await assertFails(getDoc(doc(env.context(mallory).firestore(), 'families', 'famDuo')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famDuo')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famDuo')));
+    await assertFails(getDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famDuo')));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'families', 'famDuo')));
   });
 
@@ -158,7 +158,7 @@ describe('families/{id} — карточка семьи', () => {
     });
     // Валидный join
     await assertSucceeds(
-      updateDoc(doc(env.context(bob).firestore(), 'families', 'famJoin'), {
+      updateDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famJoin'), {
         memberUids: ['alice', 'bob'],
         memberCount: 2,
       }),
@@ -171,7 +171,7 @@ describe('families/{id} — карточка семьи', () => {
       );
     });
     await assertFails(
-      updateDoc(doc(env.context(mallory).firestore(), 'families', 'famDuo2'), {
+      updateDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famDuo2'), {
         memberUids: ['alice', 'bob', 'mallory'],
         memberCount: 3,
       }),
@@ -181,7 +181,7 @@ describe('families/{id} — карточка семьи', () => {
       await setDoc(doc(ctx.firestore(), 'families', 'famJoin2'), familyData());
     });
     await assertFails(
-      updateDoc(doc(env.context(bob).firestore(), 'families', 'famJoin2'), {
+      updateDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famJoin2'), {
         memberUids: ['alice', 'bob'],
         memberCount: 2,
         inviteCode: 'HACKED',
@@ -204,10 +204,10 @@ describe('families/{id} — карточка семьи', () => {
       );
     });
     await assertSucceeds(
-      updateDoc(doc(env.context(bob).firestore(), 'families', 'famUpd'), { name: 'Дом 2' }),
+      updateDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famUpd'), { name: 'Дом 2' }),
     );
     await assertFails(
-      updateDoc(doc(env.context(mallory).firestore(), 'families', 'famUpd'), { name: 'x' }),
+      updateDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famUpd'), { name: 'x' }),
     );
     await assertFails(
       updateDoc(doc(env.unauthenticatedContext().firestore(), 'families', 'famUpd'), { name: 'x' }),
@@ -221,9 +221,9 @@ describe('families/{id} — карточка семьи', () => {
         familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }),
       );
     });
-    await assertFails(deleteDoc(doc(env.context(alice).firestore(), 'families', 'famDel')));
-    await assertFails(deleteDoc(doc(env.context(bob).firestore(), 'families', 'famDel')));
-    await assertFails(deleteDoc(doc(env.context(mallory).firestore(), 'families', 'famDel')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famDel')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famDel')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famDel')));
   });
 });
 
@@ -234,31 +234,31 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
     });
     // Основатель создаёт своё зеркало
     await assertSucceeds(
-      setDoc(doc(env.context(alice).firestore(), 'families', 'famM1', 'members', 'alice'), { nickname: 'А' }),
+      setDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famM1', 'members', 'alice'), { nickname: 'А' }),
     );
     // Присоединяющийся (ещё не участник) создаёт своё зеркало при memberCount == 1
     await assertSucceeds(
-      setDoc(doc(env.context(bob).firestore(), 'families', 'famM1', 'members', 'bob'), { nickname: 'Б' }),
+      setDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famM1', 'members', 'bob'), { nickname: 'Б' }),
     );
     // Правила разрешают посадить СВОЁ зеркало в одиночную семью (это precondition
     // присоединения; до join документ — фантом, чистит FamilyDataSanitizer).
     await assertSucceeds(
-      setDoc(doc(env.context(mallory).firestore(), 'families', 'famM1', 'members', 'mallory'), { nickname: 'М' }),
+      setDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famM1', 'members', 'mallory'), { nickname: 'М' }),
     );
     // А в семье с двумя участниками посторонний своё зеркало создать не может
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'families', 'famMpair'), familyData({ memberUids: ['alice', 'bob'], memberCount: 2 }));
     });
     await assertFails(
-      setDoc(doc(env.context(mallory).firestore(), 'families', 'famMpair', 'members', 'mallory'), { nickname: 'М' }),
+      setDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famMpair', 'members', 'mallory'), { nickname: 'М' }),
     );
     // Нельзя создать зеркало за чужого uid
     await assertFails(
-      setDoc(doc(env.context(bob).firestore(), 'families', 'famM1', 'members', 'alice'), { nickname: 'x' }),
+      setDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famM1', 'members', 'alice'), { nickname: 'x' }),
     );
     // Нельзя создать зеркало в несуществующей семье (get() в правилах упадёт)
     await assertFails(
-      setDoc(doc(env.context(alice).firestore(), 'families', 'famNoSuch', 'members', 'alice'), { nickname: 'x' }),
+      setDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famNoSuch', 'members', 'alice'), { nickname: 'x' }),
     );
   });
 
@@ -271,9 +271,9 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
       await setDoc(doc(ctx.firestore(), 'families', 'famM2', 'members', 'alice'), { nickname: 'А' });
       await setDoc(doc(ctx.firestore(), 'families', 'famM2', 'members', 'bob'), { nickname: 'Б' });
     });
-    await assertSucceeds(getDoc(doc(env.context(bob).firestore(), 'families', 'famM2', 'members', 'alice')));
-    await assertSucceeds(getDoc(doc(env.context(alice).firestore(), 'families', 'famM2', 'members', 'bob')));
-    await assertFails(getDoc(doc(env.context(mallory).firestore(), 'families', 'famM2', 'members', 'alice')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famM2', 'members', 'alice')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famM2', 'members', 'bob')));
+    await assertFails(getDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famM2', 'members', 'alice')));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'families', 'famM2', 'members', 'alice')));
   });
 
@@ -286,10 +286,10 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
       await setDoc(doc(ctx.firestore(), 'families', 'famM3', 'members', 'alice'), { nickname: 'А' });
     });
     await assertSucceeds(
-      updateDoc(doc(env.context(bob).firestore(), 'families', 'famM3', 'members', 'alice'), { customNicknameByPartner: 'Мой' }),
+      updateDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famM3', 'members', 'alice'), { customNicknameByPartner: 'Мой' }),
     );
     await assertFails(
-      updateDoc(doc(env.context(mallory).firestore(), 'families', 'famM3', 'members', 'alice'), { customNicknameByPartner: 'x' }),
+      updateDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famM3', 'members', 'alice'), { customNicknameByPartner: 'x' }),
     );
   });
 
@@ -305,13 +305,13 @@ describe('families/{id}/members/{memberId} — зеркала профилей',
       await setDoc(doc(ctx.firestore(), 'families', 'famM4', 'members', 'phantom'), { nickname: 'Ф' });
     });
     // Фантома можно удалить
-    await assertSucceeds(deleteDoc(doc(env.context(alice).firestore(), 'families', 'famM4', 'members', 'phantom')));
+    await assertSucceeds(deleteDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famM4', 'members', 'phantom')));
     // Настоящего участника — нельзя
-    await assertFails(deleteDoc(doc(env.context(alice).firestore(), 'families', 'famM4', 'members', 'bob')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famM4', 'members', 'bob')));
     // Свой собственный профиль — нельзя
-    await assertFails(deleteDoc(doc(env.context(alice).firestore(), 'families', 'famM4', 'members', 'alice')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famM4', 'members', 'alice')));
     // Посторонний не может ничего удалить
-    await assertFails(deleteDoc(doc(env.context(mallory).firestore(), 'families', 'famM4', 'members', 'phantom')));
+    await assertFails(deleteDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famM4', 'members', 'phantom')));
   });
 });
 
@@ -324,18 +324,18 @@ describe('Всё остальное внутри семьи (задачи, по�
       );
       await setDoc(doc(ctx.firestore(), 'families', 'famDocs', 'tasks', 't1'), { title: 'Купить' });
     });
-    await assertSucceeds(getDoc(doc(env.context(alice).firestore(), 'families', 'famDocs', 'tasks', 't1')));
-    await assertSucceeds(getDoc(doc(env.context(bob).firestore(), 'families', 'famDocs', 'tasks', 't1')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('alice').firestore(), 'families', 'famDocs', 'tasks', 't1')));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famDocs', 'tasks', 't1')));
     await assertSucceeds(
-      setDoc(doc(env.context(bob).firestore(), 'families', 'famDocs', 'tasks', 't2'), { title: 'Новая' }),
+      setDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famDocs', 'tasks', 't2'), { title: 'Новая' }),
     );
-    await assertFails(getDoc(doc(env.context(mallory).firestore(), 'families', 'famDocs', 'tasks', 't1')));
+    await assertFails(getDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famDocs', 'tasks', 't1')));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'families', 'famDocs', 'tasks', 't1')));
     await assertFails(
-      setDoc(doc(env.context(mallory).firestore(), 'families', 'famDocs', 'tasks', 't3'), { title: 'x' }),
+      setDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famDocs', 'tasks', 't3'), { title: 'x' }),
     );
     // Семьи без участия mallory — в её «чужих» поддокументах тоже пусто
-    await assertFails(getDocs(query(collection(env.context(mallory).firestore(), 'families', 'famDocs', 'tasks'))));
+    await assertFails(getDocs(query(collection(env.authenticatedContext('mallory').firestore(), 'families', 'famDocs', 'tasks'))));
   });
 
   it('вложенная глубина (статусы/документы) — те же правила участников', async () => {
@@ -347,18 +347,18 @@ describe('Всё остальное внутри семьи (задачи, по�
       await setDoc(doc(ctx.firestore(), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1'), { v: 1 });
     });
     await assertSucceeds(
-      getDoc(doc(env.context(bob).firestore(), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1')),
+      getDoc(doc(env.authenticatedContext('bob').firestore(), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1')),
     );
     await assertFails(
-      getDoc(doc(env.context(mallory).firestore(), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1')),
+      getDoc(doc(env.authenticatedContext('mallory').firestore(), 'families', 'famDeep', 'members', 'alice', 'extras', 'e1')),
     );
   });
 });
 
 describe('Вне схемы — запрещено по умолчанию', () => {
   it('несуществующая верхнеуровневая коллекция недоступна даже залогиненному', async () => {
-    await assertFails(getDoc(doc(env.context(alice).firestore(), 'secrets', 's1')));
-    await assertFails(setDoc(doc(env.context(alice).firestore(), 'secrets', 's1'), { v: 1 }));
+    await assertFails(getDoc(doc(env.authenticatedContext('alice').firestore(), 'secrets', 's1')));
+    await assertFails(setDoc(doc(env.authenticatedContext('alice').firestore(), 'secrets', 's1'), { v: 1 }));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'secrets', 's1')));
   });
 });
