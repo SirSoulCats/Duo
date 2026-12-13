@@ -1,5 +1,6 @@
 package app.duo.home.quick
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -26,13 +27,19 @@ abstract class DuoTileService(private val action: QuickAction) : TileService() {
         }
     }
 
+    // PendingIntent-перегрузка startActivityAndCollapse есть только с API 34; на 26…33
+    // доступна лишь Intent-версия, поэтому deprecated-ветка неизбежна (lint подавлен явно).
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val intent = action.intent(this)
-        // PendingIntent-перегрузка startActivityAndCollapse доступна с API 26 (= minSdk) —
-        // deprecated Intent-вариант больше не нужен (lint: StartActivityAndCollapseDeprecated).
-        val pi = PendingIntent.getActivity(this, action.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        startActivityAndCollapse(pi)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pi = PendingIntent.getActivity(this, action.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            startActivityAndCollapse(pi)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
+        }
     }
 }
 
@@ -57,6 +64,8 @@ class DuoParcelQrTileService : TileService() {
         }
     }
 
+    // См. DuoTileService.onClick: Intent-версия неизбежна ниже API 34.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val captured = DuoHardwareKeyService.requestParcelQrCapture()
@@ -70,8 +79,12 @@ class DuoParcelQrTileService : TileService() {
             .setAction(Intent.ACTION_VIEW)
             .setData(android.net.Uri.parse(WidgetNav.uri("house/parcels")))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // PendingIntent-перегрузка доступна с API 26 (= minSdk), см. DuoTileService.onClick.
-        val pi = PendingIntent.getActivity(this, 42, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        startActivityAndCollapse(pi)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pi = PendingIntent.getActivity(this, 42, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            startActivityAndCollapse(pi)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
+        }
     }
 }
