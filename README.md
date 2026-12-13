@@ -336,7 +336,7 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 git clone https://github.com/SirSoulCats/Duo.git && cd Duo
 cp ~/Downloads/google-services.json app/google-services.json   # если его ещё нет
 
-./gradlew testDebugUnitTest        # 150 unit-тестов чистой логики
+./gradlew testDebugUnitTest        # 157 unit-тестов чистой логики
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -356,9 +356,10 @@ app/src/main/java/app/duo/home/
 ├── widget/        DuoWidget 2.0 (Glance: 4 вкладки, 4 скина + прозрачность, keyguard, deeplinks duo://widget_nav/…)
 └── ui/            navigation, auth, profile, pairing, settings, dev, home, tasks, kitchen, finance
 app/src/test/      unit-тесты логики (темы, даты, коды, буфер, задачи, кухня, рецепты, финансы)
+app/src/androidTest/ instrumented-тесты на эмуляторе CI (5): DataStore-ключи Q6, FamilyCrypto на Android-провайдере
 tools/gen_icons.py генератор adaptive-иконок, PNG-концептов и AnimalFigures.kt
 docs/              SETUP (Firebase с нуля), RELEASING (версии), DESIGN (концепты), design/ (превью), licenses/ (OFL шрифты)
-.github/workflows/ android-ci.yml (тесты + debug APK + test-latest), release.yml (release APK + GitHub Release по тегу v*)
+.github/workflows/ android-ci.yml (unit + lint + правила Firestore + instrumented на эмуляторе + debug APK + test-latest), release.yml (release APK + GitHub Release по тегу v*)
 firestore.rules    правила безопасности Firestore
 ```
 
