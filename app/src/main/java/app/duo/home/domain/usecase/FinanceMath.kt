@@ -149,5 +149,64 @@ object FinanceMath {
     /** Разбор суммы из поля ввода: «1 234,50» → 1234.5. */
     fun parseAmount(s: String): Double? = s.replace(" ", "").replace("\u00a0", "").replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
 
+    /**
+     * Арифметическое выражение для калькулятора: «150+30×2» → 210 (знаки ×, ÷, − принимаются).
+     * Поддерживает + − * /, скобки, запятую как десятичный разделитель.
+     * null — пусто, мусор, незакрытая скобка или нечисловой результат (деление на 0).
+     */
+    fun evalExpression(input: String): Double? {
+        val src = input.replace('−', '-').replace('×', '*').replace('÷', '/')
+            .replace('\u00a0', ' ').replace(',', '.').filter { !it.isWhitespace() }
+        if (src.isEmpty()) return null
+        val pos = IntArray(1)
+        val value = parseTerm(src, pos) ?: return null
+        if (pos[0] != src.length) return null
+        return value.takeIf { it.isFinite() }
+    }
+
+    private fun parseTerm(s: String, pos: IntArray): Double? {
+        var v = parseFactor(s, pos) ?: return null
+        while (pos[0] < s.length && (s[pos[0]] == '+' || s[pos[0]] == '-')) {
+            val op = s[pos[0]++]
+            val r = parseFactor(s, pos) ?: return null
+            v = if (op == '+') v + r else v - r
+        }
+        return v
+    }
+
+    private fun parseFactor(s: String, pos: IntArray): Double? {
+        var v = parseUnary(s, pos) ?: return null
+        while (pos[0] < s.length && (s[pos[0]] == '*' || s[pos[0]] == '/')) {
+            val op = s[pos[0]++]
+            val r = parseUnary(s, pos) ?: return null
+            v = if (op == '*') v * r else v / r
+        }
+        return v
+    }
+
+    private fun parseUnary(s: String, pos: IntArray): Double? {
+        if (pos[0] < s.length && (s[pos[0]] == '-' || s[pos[0]] == '+')) {
+            val neg = s[pos[0]] == '-'
+            pos[0]++
+            val v = parseUnary(s, pos) ?: return null
+            return if (neg) -v else v
+        }
+        return parsePrimary(s, pos)
+    }
+
+    private fun parsePrimary(s: String, pos: IntArray): Double? {
+        if (pos[0] < s.length && s[pos[0]] == '(') {
+            pos[0]++
+            val v = parseTerm(s, pos) ?: return null
+            if (pos[0] >= s.length || s[pos[0]] != ')') return null
+            pos[0]++
+            return v
+        }
+        val start = pos[0]
+        while (pos[0] < s.length && (s[pos[0]].isDigit() || s[pos[0]] == '.')) pos[0]++
+        if (start == pos[0]) return null
+        return s.substring(start, pos[0]).toDoubleOrNull()
+    }
+
     fun startOfDayMillis(date: LocalDate): Long = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

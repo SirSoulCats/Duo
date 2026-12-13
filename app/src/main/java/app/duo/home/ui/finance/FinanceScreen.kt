@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -166,17 +168,34 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 }
                 TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
             }
-            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary) else NoDebtsCard()
+            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary, viewModel) else NoDebtsCard()
+            if (s.filterCategory != null) {
+                Spacer(Modifier.height(2.dp))
+                FilterChip(
+                    selected = true,
+                    onClick = { viewModel.setCategoryFilter(null) },
+                    label = { Text("📂 ${s.filterCategory} — только эти траты") },
+                    trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр", modifier = Modifier.size(14.dp)) },
+                )
+            }
         }
         if (s.days.isEmpty()) {
             item {
-                EmptyState(
-                    emoji = "💸",
-                    title = if (s.isCurrentMonth) "В этом месяце трат пока нет" else "Трат не было",
-                    hint = "Нажмите «+», чтобы записать трату, или «Чек» — отсканировать QR с кассового чека: сумма и дата подставятся сами.",
-                    actionText = if (s.isCurrentMonth) "Записать трату" else null,
-                    onAction = if (s.isCurrentMonth) ({ viewModel.newExpense() }) else null,
-                )
+                if (s.filterCategory != null) {
+                    EmptyState(
+                        emoji = "🔍",
+                        title = "В категории «${s.filterCategory}» пусто",
+                        hint = "За этот месяц таких трат нет. Нажмите чип сверху, чтобы снять фильтр и увидеть все траты.",
+                    )
+                } else {
+                    EmptyState(
+                        emoji = "💸",
+                        title = if (s.isCurrentMonth) "В этом месяце трат пока нет" else "Трат не было",
+                        hint = "Нажмите «+», чтобы записать трату, или «Чек» — отсканировать QR с кассового чека: сумма и дата подставятся сами.",
+                        actionText = if (s.isCurrentMonth) "Записать трату" else null,
+                        onAction = if (s.isCurrentMonth) ({ viewModel.newExpense() }) else null,
+                    )
+                }
             }
         }
         s.days.forEach { day ->
@@ -210,7 +229,7 @@ private fun ExpenseRow(e: Expense, s: FinanceUiState, onClick: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Text(e.emoji, fontSize = 20.sp)
+                Text(if (e.isSettle) "🤝" else s.categoryEmoji(e.category), fontSize = 20.sp)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -252,7 +271,7 @@ private fun NoDebtsCard() {
 }
 
 @Composable
-private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.usecase.MonthSummary) {
+private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.usecase.MonthSummary, viewModel: FinanceViewModel) {
     DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
@@ -288,9 +307,18 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
         }
         if (summary.byCategory.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            summary.byCategory.take(6).forEach { c ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                    Text(app.duo.home.data.model.ExpenseCategories.emojiFor(c.category), fontSize = 16.sp)
+            summary.byCategory.forEach { c ->
+                val selected = s.filterCategory == c.category
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) DuoTheme.style.accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .clickable { viewModel.setCategoryFilter(c.category) }
+                        .padding(vertical = 3.dp, horizontal = 4.dp),
+                ) {
+                    Text(s.categoryEmoji(c.category), fontSize = 16.sp)
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Row {

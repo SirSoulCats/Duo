@@ -402,6 +402,8 @@ data class FinanceSettings(
     val meters: List<String> = emptyList(),
     /** Месячный бюджет на общие траты (0 — не задан). */
     val monthlyBudget: Double = 0.0,
+    /** Пользовательские категории трат семьи (добавляются в редакторе траты). */
+    val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
     val updatedAt: Long = 0L,
 )
 

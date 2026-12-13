@@ -48,6 +48,8 @@ data class FinanceUiState(
     val month: YearMonth = YearMonth.now(),
     val expenses: List<Expense> = emptyList(),
     val days: List<ExpenseDay> = emptyList(),
+    /** Фильтр списка трат по категории (тап по строке статистики); null — показываем всё. */
+    val filterCategory: String? = null,
     val summary: MonthSummary? = null,
     val recurring: List<RecurringStatus> = emptyList(),
     val readings: List<MeterReading> = emptyList(),
@@ -79,6 +81,9 @@ data class FinanceUiState(
             else -> "?"
         }
     }
+
+    /** Эмодзи категории с учётом пользовательских категорий семьи. */
+    fun categoryEmoji(name: String): String = ExpenseCategories.emojiFor(name, settings.customCategories)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -109,7 +114,8 @@ class FinanceViewModel @Inject constructor(
         val partner = memberList.firstOrNull { it.uid != m?.uid }
         val today = LocalDate.now()
         val monthList = FinanceMath.inMonth(exp, u.month).sortedByDescending { it.date }
-        val days = monthList.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
+        val visible = u.filterCategory?.let { f -> monthList.filter { (it.category.ifBlank { "Другое" }) == f } } ?: monthList
+        val days = visible.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
             .map { (d, l) -> ExpenseDay(d, l, l.sumOf { it.amount }) }
         val types = st.meters.mapNotNull { MeterType.of(it) }.ifEmpty { MeterType.DEFAULT }
         u.copy(
@@ -135,6 +141,27 @@ class FinanceViewModel @Inject constructor(
     fun shiftMonth(delta: Int) = ui.update { it.copy(month = it.month.plusMonths(delta.toLong())) }
     fun toToday() = ui.update { it.copy(month = YearMonth.now()) }
 
+    /** Тап по категории в статистике: показать только её траты (повторный тап — снять фильтр). */
+    fun setCategoryFilter(category: String?) = ui.update { it.copy(filterCategory = if (it.filterCategory == category) null else category) }
+
+    /** Своя категория трат — в настройки семьи; дубликаты (в т.ч. встроенные) отклоняются. */
+    fun addCustomCategory(name: String, emoji: String) {
+        val fid = familyId ?: return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val settingsNow = state.value.settings
+        val exists = ExpenseCategories.ALL.any { it.name.equals(clean, true) } ||
+            settingsNow.customCategories.any { it.name.equals(clean, true) }
+        if (exists) { ui.update { it.copy(message = "Категория «$clean» уже есть") }; return }
+        val updated = settingsNow.copy(customCategories = settingsNow.customCategories + ExpenseCategories.CustomCategory(clean, emoji))
+        viewModelScope.launch {
+            finance.saveSettings(fid, updated).fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(message = "Категория «$clean» добавлена") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
     // ---------------------------------------------------------------- траты
 
     fun newExpense(prefill: Expense? = null) = ui.update {
@@ -148,7 +175,7 @@ class FinanceViewModel @Inject constructor(
         val fid = familyId ?: return
         if (e.amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
         val clean = e.copy(
-            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category) + " " + e.category.ifBlank { "Трата" } }.trim(),
+            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings.customCategories) + " " + e.category.ifBlank { "Трата" } }.trim(),
             category = e.category.ifBlank { ExpenseCategories.guess(e.title) },
             paidByUid = e.paidByUid.ifBlank { uid },
             createdByUid = e.createdByUid.ifBlank { uid },
