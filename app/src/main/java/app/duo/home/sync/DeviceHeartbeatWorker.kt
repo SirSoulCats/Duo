@@ -28,7 +28,13 @@ class DeviceHeartbeatWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        if (auth.currentUid == null) return Result.success()
+        if (auth.currentUid == null) {
+            // Вышли (или не входили) — локально сбрасываем FCM-токен (план Q5):
+            // при штатном выходе запись устройства уже удалена, здесь добиваем случай,
+            // когда приложение было убито до завершения очистки.
+            runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken() }
+            return Result.success()
+        }
         return userRepository.registerCurrentDevice().fold(
             onSuccess = { Result.success() },
             onFailure = { Result.retry() },

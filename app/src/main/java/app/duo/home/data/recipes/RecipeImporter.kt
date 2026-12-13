@@ -21,9 +21,16 @@ import javax.inject.Singleton
 @Singleton
 class RecipeImporter @Inject constructor() {
 
+    /** Анти-спам импорта (Q9): общий на процесс троттлинг, см. [ImportThrottle]. */
+    private val throttle = ImportThrottle()
+
     suspend fun import(url: String): Result<Recipe> = withContext(Dispatchers.IO) {
         runCatching {
-            val normalized = url.trim().let { if (it.startsWith("http")) it else "https://$it" }
+            val normalized = ImportGuard.normalize(url)
+            if (!throttle.tryAcquire()) {
+                throw ImportException("Слишком часто — сделайте паузу: не чаще одного импорта в 5 секунд.")
+            }
+            ImportGuard.rejectReason(normalized)?.let { throw ImportException(it) }
             val doc = Jsoup.connect(normalized)
                 .userAgent("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")

@@ -103,5 +103,5 @@ class PairingViewModel @Inject constructor(
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    fun signOut() = auth.signOut()
+    fun signOut() = viewModelScope.launch { auth.signOut() }
 }

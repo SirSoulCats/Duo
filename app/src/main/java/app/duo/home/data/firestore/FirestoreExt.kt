@@ -11,9 +11,16 @@ import com.google.firebase.firestore.DocumentSnapshot
 inline fun <reified T : Any> DocumentSnapshot.toObjectOrNull(): T? = try {
     toObject(T::class.java)
 } catch (e: Exception) {
-    Log.e("DuoFirestore", "Не удалось прочитать документ ${reference.path} как ${T::class.simpleName}", e)
+    Log.e("DuoFirestore", "Не удалось прочитать документ ${maskPath(reference.path)} как ${T::class.simpleName}", e)
     null
 }
+
+/**
+ * Путь документа для лога (Q11): длинные сегменты — uid, familyId, id документов —
+ * маскируются, структура коллекций остаётся читаемой для отладки.
+ */
+private fun maskPath(path: String): String =
+    path.split('/').joinToString("/") { seg -> if (seg.length >= 16) seg.take(4) + "…" else seg }
 
 /** Участник: uid всегда совпадает с id документа, даже если поле в данных отсутствует. */
 fun DocumentSnapshot.toMemberOrNull(): Member? = toObjectOrNull<Member>()?.let { m ->

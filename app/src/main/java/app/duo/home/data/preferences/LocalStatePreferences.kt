@@ -115,6 +115,20 @@ class LocalStatePreferences @Inject constructor(
         context.deviceDataStore.edit { it[Keys.ONBOARDING_INTRO_SEEN] = true }
     }
 
+    /**
+     * Данные, принадлежащие АККАУНТУ, а не устройству: чистим при выходе / смене
+     * аккаунта (решение владельца Q6, 12.12.2026). Идентификатор устройства,
+     * онбординг, календарь и биометрическая блокировка — настройки устройства, остаются.
+     */
+    suspend fun clearAccountScopedState() {
+        context.deviceDataStore.edit { prefs ->
+            prefs.remove(Keys.CELEBRATED_FAMILY_ID)
+            prefs.remove(Keys.NEW_DEVICE_DIALOG_SHOWN_FOR_UID)
+            prefs.remove(Keys.LAST_CLIPBOARD_HASH)
+            prefs.remove(Keys.SEEN_NOTIFICATIONS)
+        }
+    }
+
     private companion object {
         const val SEEN_LIMIT = 300
     }
