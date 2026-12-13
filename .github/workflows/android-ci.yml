@@ -108,7 +108,20 @@ jobs:
       # Проект demo-duo-rules — префикс demo-, реальный проект Firebase не используется.
       - name: Run firestore.rules tests against emulator
         working-directory: rules-tests
-        run: npx firebase-tools emulators:exec --only firestore --project demo-duo-rules "npm test"
+        run: |
+          set +e
+          npx firebase-tools emulators:exec --only firestore --project demo-duo-rules "npm test" 2>&1 | tee /tmp/rules-test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # Полные логи Actions из этой среды не скачиваются — дублируем суть в аннотации.
+            grep -E '^(not ok|ok [0-9]+|# (pass|fail|tests))' /tmp/rules-test.log | tail -40 | while IFS= read -r line; do
+              echo "::error::${line:0:300}"
+            done
+            grep -E 'Error|error|failed' /tmp/rules-test.log | tail -15 | while IFS= read -r line; do
+              echo "::error::${line:0:300}"
+            done
+          fi
+          exit $status
 
   build:
     name: Debug APK + unit tests
