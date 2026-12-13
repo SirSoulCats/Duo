@@ -120,6 +120,13 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        // Текстовый отчёт для CI-аннотаций. Baseline не используется: на момент
+        // внедрения (12.12.2026) — 0 ошибок (79 предупреждений не блокируют build);
+        // любая новая ошибка уровня Error будет красным job'ом «Lint».
+        textReport = true
+    }
 }
 
 kotlin {

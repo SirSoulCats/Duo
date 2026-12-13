@@ -1,5 +1,6 @@
 package app.duo.home.quick
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -26,6 +27,9 @@ abstract class DuoTileService(private val action: QuickAction) : TileService() {
         }
     }
 
+    // PendingIntent-перегрузка startActivityAndCollapse есть только с API 34; на 26…33
+    // доступна лишь Intent-версия, поэтому deprecated-ветка неизбежна (lint подавлен явно).
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val intent = action.intent(this)
@@ -60,6 +64,8 @@ class DuoParcelQrTileService : TileService() {
         }
     }
 
+    // См. DuoTileService.onClick: Intent-версия неизбежна ниже API 34.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val captured = DuoHardwareKeyService.requestParcelQrCapture()

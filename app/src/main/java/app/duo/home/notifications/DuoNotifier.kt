@@ -1,6 +1,7 @@
 package app.duo.home.notifications
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -47,6 +48,8 @@ class DuoNotifier @Inject constructor(
      * Показать уведомление. Возвращает true, если оно реально отправлено системе — вызывающие
      * помечают событие «показанным» только в этом случае, иначе оно дождётся разрешения.
      */
+    // canPost() в начале функции проверяет POST_NOTIFICATIONS (API 33+) и areNotificationsEnabled().
+    @SuppressLint("MissingPermission")
     fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null): Boolean {
         if (!canPost()) return false
         val nothingMode = runBlocking { runCatching { appearance.current().nothingMode }.getOrDefault(false) }
@@ -100,6 +103,8 @@ class DuoNotifier @Inject constructor(
      * Постоянное уведомление с прогрессом (режим «В магазине»): тихое, не смахивается,
      * обновляется без повторного сигнала. На Android 16 показывается как Live Update, где поддерживается.
      */
+    // canPost() в начале функции проверяет POST_NOTIFICATIONS (API 33+) и areNotificationsEnabled().
+    @SuppressLint("MissingPermission")
     fun showProgress(id: Int, channelId: String, title: String, text: String, progress: Int, max: Int) {
         if (!canPost()) return
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -128,6 +133,7 @@ class DuoNotifier @Inject constructor(
      * `setShortCriticalText` появился в Android 16 — вызываем через рефлексию, на старых
      * версиях молча пропускаем.
      */
+    @SuppressLint("MissingPermission")
     fun showLive(
         id: Int,
         channelId: String,
@@ -139,6 +145,7 @@ class DuoNotifier @Inject constructor(
         shortCritical: String? = null,
         deepLink: String? = null,
     ): Boolean {
+        // canPost() в начале функции проверяет POST_NOTIFICATIONS (API 33+) и areNotificationsEnabled().
         if (!canPost()) return false
         if (!channelEnabled(channelId)) return false
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -160,7 +167,7 @@ class DuoNotifier @Inject constructor(
             .setChronometerCountDown(countdown)
             .setCategory(category)
             .setContentIntent(pending)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(android.app.Notification.PRIORITY_HIGH)
         shortCritical?.let { s ->
             runCatching {
                 android.app.Notification.Builder::class.java
