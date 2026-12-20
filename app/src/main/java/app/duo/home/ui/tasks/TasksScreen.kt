@@ -122,7 +122,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                     Spacer(Modifier.height(8.dp))
                     if (s.mode == TasksMode.LIST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TaskFilter.entries.forEach { f ->
+                            TaskFilter.CHIPS.forEach { f ->
                                 if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
                                 val n = s.counts[f] ?: 0
                                 FilterChip(
@@ -204,6 +204,51 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                                 onClick = { viewModel.openEditor(task) },
                                 onSubtask = { i -> viewModel.toggleSubtask(task, i) },
                             )
+                        }
+                    }
+
+                    // «Выполнено» — внизу вкладки, свёрнуто (0.8.4): бывшая вкладка стала секцией.
+                    if (s.doneCount > 0) {
+                        item(key = "done_toggle", contentType = "header") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.toggleShowDone() }
+                                    .padding(top = 10.dp, bottom = 2.dp),
+                            ) {
+                                DuoLabel(
+                                    "✅ Выполнено · ${s.doneCount}",
+                                    modifier = Modifier.weight(1f),
+                                    color = DuoTheme.style.accent,
+                                )
+                                Text(
+                                    if (s.showDone) "▲ свернуть" else "▼ показать",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (s.showDone) {
+                        s.doneSections.forEach { section ->
+                            item(key = "dh_" + section.title, contentType = "header") {
+                                DuoLabel(
+                                    "${section.title} · ${section.tasks.size}",
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                    color = DuoTheme.style.accent,
+                                )
+                            }
+                            items(section.tasks, key = { "d_" + it.id }, contentType = { "task" }) { task ->
+                                TaskRow(
+                                    task = task,
+                                    me = s.me,
+                                    partner = s.partner,
+                                    onToggle = { viewModel.toggleDone(task) },
+                                    onClick = { viewModel.openEditor(task) },
+                                    onSubtask = { i -> viewModel.toggleSubtask(task, i) },
+                                )
+                            }
                         }
                     }
                 }
@@ -394,7 +439,12 @@ fun TaskRow(
                     }
                 }
                 val pills = buildList<Pair<String, Boolean>> {
-                    due?.let { add((if (task.dueTime.isNotBlank()) "${dueLabel(it, today)} ${task.dueTime}" else dueLabel(it, today)) to overdue) }
+                    // У закрытой задачи — дата ВЫПОЛНЕНИЯ и кто закрыл (срок её уже не интересует).
+                    donePill(task, today, me?.uid, partner?.uid, partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } })
+                        ?.let { add(it to false) }
+                    if (!task.done) {
+                        due?.let { add((if (task.dueTime.isNotBlank()) "${dueLabel(it, today)} ${task.dueTime}" else dueLabel(it, today)) to overdue) }
+                    }
                     if (task.isRepeating) add(("↻ " + repeatLabel(task.repeatRule) + if (task.rotate) " · по очереди" else "") to false)
                     if (task.subtasks.isNotEmpty()) add("☑ ${task.subtasksDone}/${task.subtasks.size}" to false)
                     task.tags.forEach { add("#$it" to false) }
@@ -473,6 +523,30 @@ fun dueLabel(due: LocalDate, today: LocalDate): String = when (due) {
     else -> {
         val f = java.time.format.DateTimeFormatter.ofPattern(if (due.year == today.year) "d MMM" else "d MMM yyyy", java.util.Locale("ru", "RU"))
         due.format(f).replace(".", "")
+    }
+}
+
+/**
+ * Чип для закрытой задачи: «✓ вчера · Нюта» — когда ВЫПОЛНЕНИЛИ и кто (дата из `doneAt`, не из срока).
+ * null — не закрыта или данных нет. Существующая группировка «Выполнено» (Сегодня/Вчера/Ранее)
+ * покрыта тестом `done sections split today, yesterday and earlier`.
+ */
+fun donePill(task: Task, today: LocalDate, myUid: String?, partnerUid: String?, partnerName: String?): String? {
+    if (!task.done) return null
+    val who = when {
+        task.doneByUid.isBlank() -> null
+        task.doneByUid == myUid -> "я"
+        partnerUid != null && task.doneByUid == partnerUid -> partnerName?.takeIf { it.isNotBlank() } ?: "партнёр"
+        else -> null
+    }
+    val day = task.doneAt?.let { Dates.epochMillisToLocalDate(it) }
+    return when {
+        day != null -> buildString {
+            append("✓ ").append(dueLabel(day, today))
+            who?.let { append(" · ").append(it) }
+        }
+        who != null -> "✓ $who"
+        else -> null
     }
 }
 

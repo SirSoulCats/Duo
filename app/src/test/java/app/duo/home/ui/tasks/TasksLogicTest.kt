@@ -138,6 +138,39 @@ class TasksLogicTest {
     }
 
     @Test
+    fun `done pill shows completion date and who closed it, not the due date`() {
+        val partnerName = "Нюта"
+        // срок был 3 дня назад, закрыли вчера партнёром → чип про ВЫПОЛНЕНИЕ
+        val closedByPartner = Task(
+            done = true, doneAt = millis(today.minusDays(1)) + 1000, doneByUid = partner,
+            dueDate = millis(today.minusDays(3)),
+        )
+        assertEquals("✓ вчера · Нюта", donePill(closedByPartner, today, me, partner, partnerName))
+        // закрыто мной сегодня
+        val mine = Task(done = true, doneAt = millis(today) + 1000, doneByUid = me)
+        assertEquals("✓ сегодня · я", donePill(mine, today, me, partner, partnerName))
+        // старые записи без doneAt — только кто
+        assertEquals("✓ я", donePill(Task(done = true, doneByUid = me), today, me, partner, partnerName))
+        // без данных о ком — только дата
+        assertEquals("✓ 5 дек", donePill(Task(done = true, doneAt = millis(today.minusDays(4)) + 1000), today, me, partner, partnerName))
+        // у открытой задачи чипа нет
+        assertNull(donePill(Task(title = "открыта"), today, me, partner, partnerName))
+    }
+
+    @Test
+    fun `scope filter applies to closed tasks too`() {
+        val mineDone = Task(done = true, assigneeUid = me, doneAt = millis(today))
+        val herDone = Task(done = true, assigneeUid = partner, doneAt = millis(today))
+        val togetherDone = Task(done = true, assigneeUid = "", doneAt = millis(today))
+        assertTrue(TasksViewModel.matchesScope(mineDone, TaskFilter.MINE, me, partner))
+        assertFalse(TasksViewModel.matchesScope(herDone, TaskFilter.MINE, me, partner))
+        assertTrue(TasksViewModel.matchesScope(herDone, TaskFilter.PARTNER, me, partner))
+        assertTrue(TasksViewModel.matchesScope(togetherDone, TaskFilter.TOGETHER, me, partner))
+        assertTrue(TasksViewModel.matchesScope(mineDone, TaskFilter.ALL, me, partner))
+        assertFalse(TasksViewModel.matchesScope(Task(assigneeUid = me), TaskFilter.PARTNER, me, partner))
+    }
+
+    @Test
     fun `task helpers`() {
         assertTrue(Task(repeatRule = "weekly").isRepeating)
         assertFalse(Task(repeatRule = "none").isRepeating)

@@ -31,7 +31,15 @@ import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
 enum class TaskFilter(val title: String) {
-    ALL("Все"), MINE("Мои"), PARTNER("Партнёра"), TOGETHER("Вместе"), TODAY("Сегодня"), OVERDUE("Просрочено"), DONE("Выполнено")
+    ALL("Все"), MINE("Мои"), PARTNER("Партнёра"), TOGETHER("Вместе"), TODAY("Сегодня"), OVERDUE("Просрочено"), DONE("Выполнено");
+
+    companion object {
+        /**
+         * Чипы-вкладки списка (0.8.4): только чьи-то задачи. «Сегодня»/«Просрочено» — секции сверху,
+         * «Выполнено» — свёрнутая секция внизу соответствующей вкладки (бывшие вкладки убраны).
+         */
+        val CHIPS: List<TaskFilter> = listOf(ALL, MINE, PARTNER, TOGETHER)
+    }
 }
 
 data class TaskSection(val title: String, val tasks: List<Task>)
@@ -57,6 +65,10 @@ data class TasksUiState(
     val allTags: List<String> = emptyList(),
     val sections: List<TaskSection> = emptyList(),
     val counts: Map<TaskFilter, Int> = emptyMap(),
+    /** Свёрнутая секция «Выполнено · N» внизу вкладки. */
+    val showDone: Boolean = false,
+    val doneCount: Int = 0,
+    val doneSections: List<TaskSection> = emptyList(),
     /** null — редактор закрыт; Task() с пустым id — создание. */
     val editing: Task? = null,
     /** Шаблон, из которого открыт редактор (для счётчика использований и подписи). */
@@ -100,6 +112,8 @@ class TasksViewModel @Inject constructor(
         val today = LocalDate.now()
         val tagFiltered = if (u.tag != null) all.filter { u.tag in it.tags } else all
         val filtered = tagFiltered.filter { t -> matches(t, u.filter, myUid, partner?.uid, today) }
+        // Закрытые — по тому же правилу «чьи» (вкладки), независимо от срока.
+        val doneScoped = tagFiltered.filter { t -> t.done && matchesScope(t, u.filter, myUid, partner?.uid) }
         u.copy(
             loading = m == null,
             me = m,
@@ -114,10 +128,13 @@ class TasksViewModel @Inject constructor(
             tasksByDay = byDay(tagFiltered, u.month),
             dayTasks = tasksOn(tagFiltered, u.selectedDay),
             counts = TaskFilter.entries.associateWith { f2 -> tagFiltered.count { matches(it, f2, myUid, partner?.uid, today) } },
+            doneCount = doneScoped.size,
+            doneSections = if (u.showDone) doneSections(doneScoped, today) else emptyList(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     fun setFilter(f: TaskFilter) = ui.update { it.copy(filter = f) }
+    fun toggleShowDone() = ui.update { it.copy(showDone = !it.showDone) }
     fun setTag(tag: String?) = ui.update { it.copy(tag = if (it.tag == tag) null else tag) }
     fun setMode(mode: TasksMode) = ui.update { it.copy(mode = mode) }
     fun shiftMonth(delta: Long) = ui.update { it.copy(month = it.month.plusMonths(delta).withDayOfMonth(1)) }
@@ -300,6 +317,15 @@ class TasksViewModel @Inject constructor(
             val days = first.lengthOfMonth()
             val cells = ((lead + days + 6) / 7) * 7
             return (0 until cells).map { i -> val d = i - lead; if (d in 0 until days) first.plusDays(d.toLong()) else null }
+        }
+
+        /** Правило «чьи задачи» для вкладки — действует и для закрытых задач (секция «Выполнено»). */
+        fun matchesScope(t: Task, f: TaskFilter, myUid: String, partnerUid: String?): Boolean = when (f) {
+            TaskFilter.ALL -> true
+            TaskFilter.MINE -> t.assigneeUid == myUid
+            TaskFilter.PARTNER -> partnerUid != null && t.assigneeUid == partnerUid
+            TaskFilter.TOGETHER -> t.assigneeUid.isBlank()
+            else -> true
         }
 
         fun matches(t: Task, f: TaskFilter, myUid: String, partnerUid: String?, today: LocalDate): Boolean {
