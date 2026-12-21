@@ -3,10 +3,18 @@ package app.duo.home.core.util
 import android.content.ClipboardManager
 import android.content.Context
 import java.net.URI
+import java.net.URLDecoder
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
- * «Умный буфер обмена»: распознаём в скопированном тексте ссылку или промокод и предлагаем сохранить в 1 тап.
- * Чтение буфера возможно только когда окно приложения в фокусе (ограничение Android 10+).
+ * «Умный буфер обмена»: распознаём в скопированном тексте ссылку или промокод
+ * и предлагаем сохранить в 1 тап. Фаза 7 — авто-парсер промокодов:
+ * код достаётся и из промо-ссылок (query/path), вместе с магазином (по хосту),
+ * скидкой («−20 %», «скидка 500 ₽») и сроком («до 31.12.2026», «до 31 декабря»).
+ *
+ * Чтение буфера возможно только когда окно приложения в фокусе (ограничение Android 10+);
+ * текст из «Поделиться → Duo» приходит напрямую через ACTION_SEND и этим ограничением не ограничен.
  */
 object SmartClipboard {
 
@@ -15,7 +23,16 @@ object SmartClipboard {
         val hash: String get() = raw.hashCode().toUInt().toString(16)
 
         data class Link(override val raw: String, val url: String, val host: String, val category: String) : Insight
-        data class Promo(override val raw: String, val code: String) : Insight
+
+        /** Промокод + всё, что парсер вытащил: для префилла диалога сохранения. */
+        data class Promo(
+            override val raw: String,
+            val code: String,
+            val shop: String = "",
+            val discount: String = "",
+            /** Конец срока (эпоха, 23:59 локального дня), если дата была в тексте. */
+            val expiresAt: Long? = null,
+        ) : Insight
     }
 
     fun readText(context: Context): String? {
@@ -27,16 +44,31 @@ object SmartClipboard {
         return text.takeIf { it.isNotBlank() && it.length <= 2000 }
     }
 
-    fun analyze(text: String?): Insight? {
+    /**
+     * Разбор текста. [today] — опорная дата для срока действия (в тестах подставляется фиксированная).
+     * Приоритет: промо-ссылка → обычная ссылка → промокод в тексте.
+     */
+    fun analyze(text: String?, today: LocalDate = LocalDate.now()): Insight? {
         val t = text?.trim().orEmpty()
         if (t.isEmpty()) return null
         extractUrl(t)?.let { url ->
-            val host = runCatching { URI(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+            val host = hostOf(url)
+            promoCodeInUrl(url)?.let { code -> return promoInsight(t, code, host) }
             return Insight.Link(raw = t, url = url, host = host, category = guessLinkCategory(host, url))
         }
-        extractPromo(t)?.let { return Insight.Promo(raw = t, code = it) }
+        extractPromo(t)?.let { code -> return promoInsight(t, code, host = "") }
         return null
     }
+
+    private fun promoInsight(raw: String, code: String, host: String): Insight.Promo = Insight.Promo(
+        raw = raw,
+        code = code.uppercase(),
+        shop = guessShop(host),
+        discount = extractDiscount(raw),
+        expiresAt = extractExpiry(raw),
+    )
+
+    // ---- Ссылки -----------------------------------------------------------------
 
     private val urlRegex = Regex("""(?i)\b((?:https?://|www\.)[^\s<>"'«»]+)""")
 
@@ -44,6 +76,11 @@ object SmartClipboard {
         val candidate = urlRegex.find(t)?.groupValues?.getOrNull(1)?.trimEnd('.', ',', ')', '!', '?') ?: return null
         return if (candidate.startsWith("www.", ignoreCase = true)) "https://$candidate" else candidate
     }
+
+    private fun hostOf(url: String): String =
+        runCatching { URI(url).host.orEmpty().removePrefix("www.") }.getOrDefault("")
+
+    // ---- Промокоды --------------------------------------------------------------
 
     private val promoKeyword = Regex("""(?:промокод|promo ?code|код|code)\s*[:\-—]?\s*([A-ZА-Я0-9][A-ZА-Я0-9\-_]{2,23})""", RegexOption.IGNORE_CASE)
     private val bareCode = Regex("""^[A-Z0-9][A-Z0-9\-_]{3,23}$""")
@@ -58,6 +95,119 @@ object SmartClipboard {
         }
         return null
     }
+
+    /** Параметры и пути, в которых код прячут промо-ссылки. */
+    private val promoParams = setOf(
+        "promo", "promocode", "promokod", "promo_code", "code",
+        "invite", "invite_code", "ref", "referral", "referral_code",
+    )
+    private val promoPath = Regex("""/(?:promo|promocode|promo-code|invite|ref)/([A-Za-z0-9][A-Za-z0-9\-_]{2,23})(?=[/?#]|$)""", RegexOption.IGNORE_CASE)
+
+    /** Код внутри URL; `null` если похоже не на промокод (например, числовый `?code=`). */
+    internal fun promoCodeInUrl(url: String): String? {
+        promoPath.find(url)?.groupValues?.getOrNull(1)?.let { if (isPlausibleCode(it)) return it }
+        val query = runCatching { URI(url).query }.getOrNull() ?: return null
+        for (pair in query.split('&')) {
+            val parts = pair.split('=', limit = 2)
+            val name = parts.getOrNull(0)?.lowercase() ?: continue
+            if (name !in promoParams) continue
+            val value = runCatching { URLDecoder.decode(parts.getOrNull(1).orEmpty(), "UTF-8") }.getOrDefault("")
+                .trim()
+            if (isPlausibleCode(value)) return value
+        }
+        return null
+    }
+
+    private fun isPlausibleCode(code: String): Boolean {
+        val c = code.trim().uppercase()
+        if (!bareCode.matches(c)) return false
+        val hasLetter = c.any { it.isLetter() }
+        val hasDigit = c.any { it.isDigit() }
+        return hasLetter && (hasDigit || c.length >= 6)
+    }
+
+    // ---- Скидка -----------------------------------------------------------------
+
+    private val percentDiscount = Regex("""(?:скидк\w*\s*(?:до\s*)?|[-−]\s?)(\d{1,3})\s?%""", RegexOption.IGNORE_CASE)
+    private val rubleDiscount = Regex("""(\d[\d\s]{0,4}\d)\s?(?:₽|руб(?:лей|ля)?)\.?""", RegexOption.IGNORE_CASE)
+
+    /** «−20 %» / «500 ₽» из текста, пустая строка если скидки нет. */
+    internal fun extractDiscount(t: String): String {
+        percentDiscount.find(t)?.let { return "−${it.groupValues[1]} %" }
+        rubleDiscount.find(t)?.let { return "${it.groupValues[1].replace(Regex("\\s+"), "")} ₽" }
+        return ""
+    }
+
+    // ---- Срок действия ----------------------------------------------------------
+
+    private val numericDate = Regex("""до\s+(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?""")
+    private val monthNames = listOf(
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря",
+    )
+    private val namedDate = Regex(
+        """до\s+(\d{1,2})\s+(${monthNames.joinToString("|")})(?:\s+(\d{4}))?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Срок из «до 31.12.2026» / «до 31.12» / «до 31 декабря 2026» → эпоха 23:59 этого дня.
+     * Без года — ближайшая будущая дата; прошедшие даты игнорируются (промо уже истекло).
+     */
+    internal fun extractExpiry(t: String, today: LocalDate): Long? {
+        numericDate.find(t)?.let { m ->
+            val day = m.groupValues[1].toIntOrNull()
+            val month = m.groupValues[2].toIntOrNull()
+            val yearRaw = m.groupValues[3].ifBlank { null }
+            val year = yearRaw?.toIntOrNull()?.let { if (it < 100) 2000 + it else it }
+            if (day != null && month != null) resolveDate(day, month, year, today)?.let { return endOfDay(it) }
+        }
+        namedDate.find(t)?.let { m ->
+            val day = m.groupValues[1].toIntOrNull() ?: return@let
+            val month = monthNames.indexOfFirst { it.equals(m.groupValues[2], ignoreCase = true) } + 1
+            val year = m.groupValues[3].toIntOrNull()
+            if (month in 1..12) resolveDate(day, month, year, today)?.let { return endOfDay(it) }
+        }
+        return null
+    }
+
+    private fun resolveDate(day: Int, month: Int, year: Int?, today: LocalDate): LocalDate? {
+        val y = year ?: run {
+            val thisYear = runCatching { LocalDate.of(today.year, month, day) }.getOrNull()
+            if (thisYear != null && !thisYear.isBefore(today)) today.year else today.year + 1
+        }
+        return runCatching { LocalDate.of(y, month, day) }.getOrNull()?.takeIf { !it.isBefore(today) }
+    }
+
+    private fun endOfDay(d: LocalDate): Long =
+        d.atTime(23, 59).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    // ---- Магазин по хосту -------------------------------------------------------
+
+    /** Имя магазина для префилла; пустая строка, если хост неизвестен. */
+    internal fun guessShop(host: String): String {
+        val h = host.lowercase()
+        return when {
+            "ozon" in h -> "Ozon"
+            "wildberries" in h || h.startsWith("wb.") -> "Wildberries"
+            "market.yandex" in h || "ya.market" in h -> "Яндекс Маркет"
+            "lamoda" in h -> "Lamoda"
+            "dns-shop" in h -> "DNS"
+            "mvideo" in h -> "М.Видео"
+            "eldorado" in h -> "Eldorado"
+            "megamarket" in h -> "Мегамаркет"
+            "avito" in h -> "Авито"
+            "aliexpress" in h -> "AliExpress"
+            "citilink" in h -> "Ситилинк"
+            "sportmaster" in h -> "Спортмастер"
+            "letu" in h -> "Л'Этуаль"
+            "rendezvous" in h -> "Ренессанс"
+            "techport" in h -> "Технопарк"
+            else -> ""
+        }
+    }
+
+    // ---- Категории ссылок -------------------------------------------------------
 
     fun guessLinkCategory(host: String, url: String): String {
         val h = host.lowercase()

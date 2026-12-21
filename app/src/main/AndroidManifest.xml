@@ -434,7 +434,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- ===== Фаза 6: быстрые действия вне приложения ===== -->
+        <!-- ===== Фаза 6: быстрые действия вне приложения; Фаза 7: «Поделиться → Duo» ===== -->
         <activity
             android:name=".quick.QuickActionActivity"
             android:excludeFromRecents="true"
@@ -444,7 +444,15 @@
             android:showWhenLocked="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Duo.Quick"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- Общий текст из любого приложения: авто-парсер промокодов/ссылок
+                 (читать буфер из фона Android 10+ не даёт — ACTION_SEND даёт). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".quick.DuoStatusTileService"
