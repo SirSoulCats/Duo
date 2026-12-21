@@ -143,7 +143,7 @@ fun BackupUpdateScreen(onBack: () -> Unit, viewModel: BackupUpdateViewModel = hi
                     when (val u = update) {
                         is BackupUpdateViewModel.UpdateCheck.Found -> {
                             Text(
-                                "Доступна новая версия ${u.latest.tagName} 🎉",
+                                "Доступна новая ${u.latest.label} 🎉",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
