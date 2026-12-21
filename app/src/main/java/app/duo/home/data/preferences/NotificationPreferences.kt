@@ -41,6 +41,8 @@ data class NotificationSettings(
     val volumeLongPressQuickAdd: Boolean = false,
     /** При закрытии задачи спрашивать «Кто выполнил?» (диалог Я / партнёр / вместе). false — владелец = отметивший. */
     val completionOwnerAsk: Boolean = false,
+    /** Glyph-подсветка на уведомления и прогресс (Nothing Phone). */
+    val glyphEnabled: Boolean = false,
 ) {
     fun isQuietNow(now: LocalTime = LocalTime.now()): Boolean {
         if (!quietEnabled) return false
@@ -71,6 +73,7 @@ class NotificationPreferences @Inject constructor(
         val HW_ACTION = stringPreferencesKey("hardware_key_action")
         val VOL_QUICK = booleanPreferencesKey("volume_long_press_quick_add")
         val OWNER_ASK = booleanPreferencesKey("completion_owner_ask")
+        val GLYPH = booleanPreferencesKey("glyph_enabled")
         val LAST_BATTERY = intPreferencesKey("last_battery_sent")
         val LAST_LOW_BATTERY_DAY = stringPreferencesKey("last_low_battery_day")
     }
@@ -89,6 +92,7 @@ class NotificationPreferences @Inject constructor(
             hardwareKeyAction = p[Keys.HW_ACTION] ?: d.hardwareKeyAction,
             volumeLongPressQuickAdd = p[Keys.VOL_QUICK] ?: d.volumeLongPressQuickAdd,
             completionOwnerAsk = p[Keys.OWNER_ASK] ?: d.completionOwnerAsk,
+            glyphEnabled = p[Keys.GLYPH] ?: d.glyphEnabled,
         )
     }
 
@@ -108,6 +112,7 @@ class NotificationPreferences @Inject constructor(
             p[Keys.HW_ACTION] = next.hardwareKeyAction
             p[Keys.VOL_QUICK] = next.volumeLongPressQuickAdd
             p[Keys.OWNER_ASK] = next.completionOwnerAsk
+            p[Keys.GLYPH] = next.glyphEnabled
         }
     }
 

@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Glyph SDK (Glyph Developer Kit): световые паттерны на Nothing Phone (3a) Pro. -->
+    <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -17,6 +19,11 @@
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+
+    <!-- Glyph SDK объявляет minSdk 33, у Duo — 26: форсируем слияние манифестов.
+         Безопасно, потому что вызовы SDK изолированы: только Nothing-устройства
+         (Glyph Interface есть на Android 13/14+) и всё обёрнуто в runCatching. -->
+    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
 
     <application
         android:name=".DuoApp"
@@ -30,6 +37,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Duo"
         tools:targetApi="35">
+
+        <!-- Glyph SDK: ключ API Nothing. «test» — для отладки (adb:
+             settings put global nt_glyph_interface_debug_enable 1, авто-сброс 48 ч).
+             Для релиза нужен настоящий ключ (с targetSdk 36+ ключ не требуется);
+             как получить — раздел «Глифы» в docs/SETUP.md. -->
+        <meta-data
+            android:name="NothingKey"
+            android:value="test" />
 
         <!-- Macrobenchmark (R9): библиотека меряет запуск только профилируемого
              приложения; shell=true — доступ для adb/shell-замеров. -->

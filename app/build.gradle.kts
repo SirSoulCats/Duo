@@ -145,6 +145,8 @@ kotlin {
 
 dependencies {
     // AndroidX core
+    // Glyph SDK (Glyph Developer Kit, com.nothing.ketchum) — световые паттерны Nothing Phone.
+    implementation(files("libs/glyph-matrix-sdk-2.0.aar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)

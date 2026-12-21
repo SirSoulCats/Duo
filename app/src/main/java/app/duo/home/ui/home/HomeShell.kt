@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
@@ -88,6 +89,7 @@ fun HomeShell(
     onOpenCare: () -> Unit,
     onOpenDev: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenGlyph: () -> Unit = {},
     pendingTab: String? = null,
     onPendingTabConsumed: () -> Unit = {},
 ) {
@@ -184,6 +186,7 @@ fun HomeShell(
                         onOpenCare = onOpenCare,
                         onOpenDev = onOpenDev,
                         onOpenBackup = onOpenBackup,
+                        onOpenGlyph = onOpenGlyph,
                     )
                 }
             }
@@ -222,6 +225,7 @@ fun MoreScreen(
     onOpenCare: () -> Unit,
     onOpenDev: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenGlyph: () -> Unit = {},
 ) {
     val accent = DuoTheme.style.accent
     val localContext = androidx.compose.ui.platform.LocalContext.current
@@ -258,6 +262,13 @@ fun MoreScreen(
                     leading = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenCare,
+                )
+                SettingRow(
+                    title = "Глифы",
+                    subtitle = "Световые паттерны на уведомления и прогресс (Nothing Phone)",
+                    leading = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenGlyph,
                 )
                 SettingRow(
                     title = "Разрешения и фон",

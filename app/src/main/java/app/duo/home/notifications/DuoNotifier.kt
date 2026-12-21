@@ -12,6 +12,8 @@ import androidx.core.content.ContextCompat
 import app.duo.home.MainActivity
 import app.duo.home.R
 import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.nothing.DuoGlyphManager
+import app.duo.home.core.nothing.GlyphPatterns
 import app.duo.home.data.preferences.AppearancePreferences
 import app.duo.home.data.preferences.NotificationPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -97,6 +99,22 @@ class DuoNotifier @Inject constructor(
         }
 
         return runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
+            .also { posted -> if (posted) fireGlyphPattern(effectiveChannel) }
+    }
+
+    /** Glyph-паттерн канала уведомления (настройки «Глифы»; тихие часы и живой прогресс — null). */
+    private fun fireGlyphPattern(channelId: String) {
+        if (!glyphEnabledNow()) return
+        val pattern = GlyphPatterns.patternForChannel(channelId) ?: return
+        DuoGlyphManager.playPattern(pattern)
+    }
+
+    /**
+     * Тумблер «Глифы» из DataStore — читаем напрямую, а не из кэша: пуш может прийти в
+     * фоновый процесс, где MainActivity ещё не стартовал и кэш [DuoGlyphManager.enabled] пуст.
+     */
+    private fun glyphEnabledNow(): Boolean = runBlocking {
+        runCatching { notificationPrefs.current().glyphEnabled }.getOrDefault(false)
     }
 
     /**
@@ -124,6 +142,10 @@ class DuoNotifier @Inject constructor(
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_LOW)
         runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
+        // Glyph-прогресс «В магазине» / ETA: живая полоса на кольце C (24-светодиодная шкала Duo).
+        if (glyphEnabledNow() && max > 0) {
+            DuoGlyphManager.setProgress(GlyphPatterns.progressLeds(progress, max))
+        }
     }
 
     /**
