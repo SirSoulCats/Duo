@@ -60,10 +60,16 @@ class MainActivity : FragmentActivity() {
         splash.setKeepOnScreenCondition { viewModel.settings.value == null }
         handleIntent(intent)
 
+        // Glyph SDK (Nothing Phone): менеджер инициализируется один раз; тумблер — из настроек.
+        DuoGlyphManager.init(this)
+
         // «Долгое зажатие громкости → быстрая шторка Duo» (настраивается в «Уведомления и забота»).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                notificationPrefs.settings.collect { volumeQuickAddEnabled = it.volumeLongPressQuickAdd }
+                notificationPrefs.settings.collect {
+                    volumeQuickAddEnabled = it.volumeLongPressQuickAdd
+                    DuoGlyphManager.enabled = it.glyphEnabled
+                }
             }
         }
 
