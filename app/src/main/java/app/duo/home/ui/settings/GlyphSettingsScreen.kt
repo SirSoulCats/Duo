@@ -24,10 +24,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,7 +56,20 @@ import app.duo.home.core.nothing.GlyphPattern
 fun GlyphSettingsScreen(onBack: () -> Unit, viewModel: GlyphSettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val glyphOn = settings?.glyphEnabled == true
-    val available = DuoGlyphManager.isAvailable()
+    val deviceOk = DuoGlyphManager.isNothingDevice
+
+    // Статус SDK живёт отдельно: сервис подключается и register() отвечает асинхронно.
+    var available by remember { mutableStateOf(DuoGlyphManager.isAvailable()) }
+    var registered by remember { mutableStateOf(DuoGlyphManager.isRegistered()) }
+    var serviceOk by remember { mutableStateOf(DuoGlyphManager.isServiceConnected()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            available = DuoGlyphManager.isAvailable()
+            registered = DuoGlyphManager.isRegistered()
+            serviceOk = DuoGlyphManager.isServiceConnected()
+            delay(1_000)
+        }
+    }
 
     var progress by remember { mutableFloatStateOf(12f) }
 
@@ -83,14 +99,28 @@ fun GlyphSettingsScreen(onBack: () -> Unit, viewModel: GlyphSettingsViewModel = 
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         DuoLabel("СТАТУС")
-                        StatusRow("Устройство Nothing (Android 14+)", DuoGlyphManager.isNothingDevice)
-                        StatusRow("Glyph SDK зарегистрирован", available)
-                        StatusRow("Сервис подключён", DuoGlyphManager.isServiceConnected())
+                        StatusRow("Устройство Nothing (Android 14+)", deviceOk)
+                        StatusRow("Glyph SDK зарегистрирован", registered)
+                        StatusRow("Сервис подключён", serviceOk)
                         Text(
-                            text = if (available) "Готово к работе" else "Нужен Nothing Phone (3a / 3a Pro и др.) с Glyph Interface",
+                            text = when {
+                                available -> "Готово к работе"
+                                !deviceOk -> "Нужен Nothing Phone (3a / 3a Pro и др.) с Glyph Interface"
+                                !serviceOk -> "Сервис Glyph подключается…"
+                                else -> "SDK не зарегистрирован: включите отладку (adb ниже) и нажмите «Повторить регистрацию»"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                         )
+                        if (deviceOk && serviceOk && !registered) {
+                            OutlinedButton(onClick = {
+                                DuoGlyphManager.tryRegister()
+                                available = DuoGlyphManager.isAvailable()
+                                registered = DuoGlyphManager.isRegistered()
+                            }) {
+                                Text("Повторить регистрацию")
+                            }
+                        }
                     }
                 }
 
