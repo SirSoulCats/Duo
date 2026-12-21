@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Функциональная иконка Duo «Пара» (№38): белый диск, чёрный глиф, красная точка (сгенерировано tools/gen_nothing_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M94,54 C94,76.09 76.09,94 54,94 C31.91,94 14,76.09 14,54 C14,31.91 31.91,14 54,14 C76.09,14 94,31.91 94,54 Z" />
+    <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M61,60 C61,68.84 53.84,76 45,76 C36.16,76 29,68.84 29,60 C29,51.16 36.16,44 45,44 C53.84,44 61,51.16 61,60 Z M54,60 C54,55.03 49.97,51 45,51 C40.03,51 36,55.03 36,60 C36,64.97 40.03,69 45,69 C49.97,69 54,64.97 54,60 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M77,56 C77,64.84 69.84,72 61,72 C52.16,72 45,64.84 45,56 C45,47.16 52.16,40 61,40 C69.84,40 77,47.16 77,56 Z" />
+    <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M77,56 C77,64.84 69.84,72 61,72 C52.16,72 45,64.84 45,56 C45,47.16 52.16,40 61,40 C69.84,40 77,47.16 77,56 Z M70,56 C70,51.03 65.97,47 61,47 C56.03,47 52,51.03 52,56 C52,60.97 56.03,65 61,65 C65.97,65 70,60.97 70,56 Z" />
+    <path android:fillColor="#D71921" android:pathData="M78.5,28 C78.5,30.49 76.49,32.5 74,32.5 C71.51,32.5 69.5,30.49 69.5,28 C69.5,25.51 71.51,23.5 74,23.5 C76.49,23.5 78.5,25.51 78.5,28 Z" />
+</vector>
