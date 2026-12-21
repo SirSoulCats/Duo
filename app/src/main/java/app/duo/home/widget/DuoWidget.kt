@@ -3,6 +3,7 @@ package app.duo.home.widget
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.duo.home.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -145,11 +146,11 @@ class DuoWidgetReceiver : GlanceAppWidgetReceiver() {
  * Вкладки виджета 2.0 (спецификация): 📅 Сегодня · 🏠 Дом (покупки + список · рецепты) ·
  * ✅ Задачи · ❤️ Сводка с партнёром. Маршрут — уникальный `duo://widget_nav/…`.
  */
-enum class WidgetTab(val id: String, val emoji: String, val title: String, val route: String) {
-    TODAY("today", "📅", "Сегодня", "today"),
-    HOME("home", "🏠", "Дом", "house"),
-    TASKS("tasks", "✅", "Задачи", "tasks"),
-    SUMMARY("summary", "❤️", "Сводка", "today"),
+enum class WidgetTab(val id: String, val icon: Int, val title: String, val route: String) {
+    TODAY("today", R.drawable.ic_feat_calendar, "Сегодня", "today"),
+    HOME("home", R.drawable.ic_feat_home, "Дом", "house"),
+    TASKS("tasks", R.drawable.ic_feat_tasks, "Задачи", "tasks"),
+    SUMMARY("summary", R.drawable.ic_feat_pair, "Сводка", "today"),
     ;
 
     companion object {
@@ -404,7 +405,15 @@ private fun WidgetContent(s: WidgetSnapshot, config: WidgetConfig, prefs: Prefer
 
     if (!s.signedIn || s.me?.familyId.isNullOrBlank()) {
         Column(outerModifier) {
-            Text("Duo", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_fg_nothing),
+                    contentDescription = "Duo",
+                    modifier = GlanceModifier.width(22.dp).height(22.dp),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                Text("Duo", style = TextStyle(color = ColorProvider(argb(skin.text)), fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            }
             Text(
                 if (!s.signedIn) "Войдите в приложение" else "Создайте пару в Duo по коду или QR",
                 style = TextStyle(color = ColorProvider(argb(skin.muted)), fontSize = 12.sp),
@@ -526,16 +535,26 @@ private fun TabBar(current: WidgetTab, skin: WidgetSkinColors, context: Context)
                         .cornerRadius(if (skin.mono) 6.dp else 12.dp)
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
-                    Text(
-                        if (selected) "${t.emoji} ${t.title}" else t.emoji,
-                        style = TextStyle(
-                            color = ColorProvider(argb(if (selected) skin.bg else skin.text)),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = if (skin.mono) FontFamily.Monospace else null,
-                        ),
-                        maxLines = 1,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            provider = ImageProvider(t.icon),
+                            contentDescription = t.title,
+                            modifier = GlanceModifier.width(14.dp).height(14.dp),
+                        )
+                        if (selected) {
+                            Spacer(GlanceModifier.width(4.dp))
+                            Text(
+                                t.title,
+                                style = TextStyle(
+                                    color = ColorProvider(argb(skin.bg)),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = if (skin.mono) FontFamily.Monospace else null,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -557,14 +576,22 @@ private fun TabBar(current: WidgetTab, skin: WidgetSkinColors, context: Context)
 @Composable
 private fun PartnerHeader(s: WidgetSnapshot, skin: WidgetSkinColors, pendingStatus: List<String>?, withDoodle: Boolean) {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        s.avatarThumb?.let { bmp ->
+        val avatar = s.avatarThumb
+        if (avatar != null) {
             Image(
-                provider = ImageProvider(bmp),
+                provider = ImageProvider(avatar),
                 contentDescription = "Партнёр",
                 modifier = GlanceModifier.width(36.dp).height(36.dp).cornerRadius(if (skin.mono) 8.dp else 18.dp),
             )
-            Spacer(GlanceModifier.width(8.dp))
+        } else {
+            // Мотив нового знака: белый диск + две фигуры + красная точка.
+            Image(
+                provider = ImageProvider(R.drawable.ic_fg_nothing),
+                contentDescription = "Duo",
+                modifier = GlanceModifier.width(36.dp).height(36.dp),
+            )
         }
+        Spacer(GlanceModifier.width(8.dp))
         Column {
             Text(
                 s.partnerLine,
@@ -810,9 +837,9 @@ private fun HomeSection(s: WidgetSnapshot, skin: WidgetSkinColors, context: Cont
     val next = if (recipes) "shopping" else "recipes"
 
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SectionPill(label = "🛒 Покупки", selected = !recipes, skin = skin, section = "shopping")
+        SectionPill(label = "Покупки", selected = !recipes, skin = skin, section = "shopping", icon = R.drawable.ic_feat_shopping)
         Spacer(GlanceModifier.width(5.dp))
-        SectionPill(label = "🍽 Рецепты", selected = recipes, skin = skin, section = "recipes")
+        SectionPill(label = "Рецепты", selected = recipes, skin = skin, section = "recipes", icon = R.drawable.ic_feat_recipes)
         Spacer(GlanceModifier.defaultWeight())
         Box(
             GlanceModifier.clickable(
@@ -876,7 +903,7 @@ private fun HomeSection(s: WidgetSnapshot, skin: WidgetSkinColors, context: Cont
 }
 
 @Composable
-private fun SectionPill(label: String, selected: Boolean, skin: WidgetSkinColors, section: String) {
+private fun SectionPill(label: String, selected: Boolean, skin: WidgetSkinColors, section: String, icon: Int? = null) {
     Box(
         GlanceModifier.clickable(
             actionRunCallback<SwitchSectionAction>(actionParametersOf(SwitchSectionAction.SECTION_KEY to section)),
@@ -888,16 +915,26 @@ private fun SectionPill(label: String, selected: Boolean, skin: WidgetSkinColors
                 .cornerRadius(if (skin.mono) 6.dp else 12.dp)
                 .padding(horizontal = 7.dp, vertical = 3.dp),
         ) {
-            Text(
-                label,
-                style = TextStyle(
-                    color = ColorProvider(argb(if (selected) skin.bg else skin.text)),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = if (skin.mono) FontFamily.Monospace else null,
-                ),
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Image(
+                        provider = ImageProvider(icon),
+                        contentDescription = label,
+                        modifier = GlanceModifier.width(12.dp).height(12.dp),
+                    )
+                    Spacer(GlanceModifier.width(4.dp))
+                }
+                Text(
+                    label,
+                    style = TextStyle(
+                        color = ColorProvider(argb(if (selected) skin.bg else skin.text)),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = if (skin.mono) FontFamily.Monospace else null,
+                    ),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
