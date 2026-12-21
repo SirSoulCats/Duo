@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Функциональная иконка Duo «Дом» (№31): белый диск, чёрный глиф, красная точка (сгенерировано tools/gen_nothing_icons.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M94,54 C94,76.09 76.09,94 54,94 C31.91,94 14,76.09 14,54 C14,31.91 31.91,14 54,14 C76.09,14 94,31.91 94,54 Z" />
+    <path android:fillColor="#000000" android:pathData="M52,34 L78,56 L26,56 Z" />
+    <path android:fillColor="#000000" android:pathData="M68,55 L69.04,55.14 L70,55.54 L70.83,56.17 L71.46,57 L71.86,57.96 L72,59 L72,77 L71.86,78.04 L71.46,79 L70.83,79.83 L70,80.46 L69.04,80.86 L68,81 L36,81 L34.96,80.86 L34,80.46 L33.17,79.83 L32.54,79 L32.14,78.04 L32,77 L32,59 L32.14,57.96 L32.54,57 L33.17,56.17 L34,55.54 L34.96,55.14 L36,55 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M52.5,64 L54.05,64.2 L55.5,64.8 L56.74,65.76 L57.7,67 L58.3,68.45 L58.5,70 L58.5,75 L58.3,76.55 L57.7,78 L56.74,79.24 L55.5,80.2 L54.05,80.8 L52.5,81 L51.5,81 L49.95,80.8 L48.5,80.2 L47.26,79.24 L46.3,78 L45.7,76.55 L45.5,75 L45.5,70 L45.7,68.45 L46.3,67 L47.26,65.76 L48.5,64.8 L49.95,64.2 L51.5,64 Z" />
+    <path android:fillColor="#D71921" android:pathData="M78.5,28 C78.5,30.49 76.49,32.5 74,32.5 C71.51,32.5 69.5,30.49 69.5,28 C69.5,25.51 71.51,23.5 74,23.5 C76.49,23.5 78.5,25.51 78.5,28 Z" />
+</vector>
