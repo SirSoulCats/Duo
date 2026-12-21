@@ -53,19 +53,19 @@ object SmartClipboard {
         if (t.isEmpty()) return null
         extractUrl(t)?.let { url ->
             val host = hostOf(url)
-            promoCodeInUrl(url)?.let { code -> return promoInsight(t, code, host) }
+            promoCodeInUrl(url)?.let { code -> return promoInsight(t, code, host, today) }
             return Insight.Link(raw = t, url = url, host = host, category = guessLinkCategory(host, url))
         }
-        extractPromo(t)?.let { code -> return promoInsight(t, code, host = "") }
+        extractPromo(t)?.let { code -> return promoInsight(t, code, host = "", today = today) }
         return null
     }
 
-    private fun promoInsight(raw: String, code: String, host: String): Insight.Promo = Insight.Promo(
+    private fun promoInsight(raw: String, code: String, host: String, today: LocalDate): Insight.Promo = Insight.Promo(
         raw = raw,
         code = code.uppercase(),
         shop = guessShop(host),
         discount = extractDiscount(raw),
-        expiresAt = extractExpiry(raw),
+        expiresAt = extractExpiry(raw, today),
     )
 
     // ---- Ссылки -----------------------------------------------------------------
