@@ -118,6 +118,25 @@ class SmartClipboardTest {
     }
 
     @Test
+    fun `grocery chains and yandex services are recognized as shops`() {
+        assertEquals("Магнит", SmartClipboard.guessShop("magnit.ru"))
+        assertEquals("Перекрёсток", SmartClipboard.guessShop("perekrestok.ru"))
+        assertEquals("Пятёрочка", SmartClipboard.guessShop("5ka.ru"))
+        assertEquals("Лента", SmartClipboard.guessShop("lenta.com"))
+        assertEquals("новости, не магазин", "", SmartClipboard.guessShop("lenta.ru"))
+        assertEquals("Метро", SmartClipboard.guessShop("metro-cc.ru"))
+        assertEquals("Самокат", SmartClipboard.guessShop("samokat.ru"))
+        assertEquals("Купер", SmartClipboard.guessShop("kuper.ru"))
+        assertEquals("Ашан", SmartClipboard.guessShop("auchan.ru"))
+        assertEquals("ВкусВилл", SmartClipboard.guessShop("vkusvill.ru"))
+        assertEquals("Яндекс Маркет", SmartClipboard.guessShop("market.yandex.ru"))
+        assertEquals("Яндекс Лавка", SmartClipboard.guessShop("lavka.yandex.ru"))
+        assertEquals("Яндекс Го", SmartClipboard.guessShop("go.yandex.ru"))
+        assertEquals("Яндекс Доставка", SmartClipboard.guessShop("delivery.yandex.ru"))
+        assertEquals("Яндекс Еда", SmartClipboard.guessShop("eda.yandex.ru"))
+    }
+
+    @Test
     fun `plain numbers are not promos from urls and categories survive`() {
         assertNull(SmartClipboard.analyze("123456", today))
         val link = SmartClipboard.analyze("https://eda.ru/recipe/123", today)
