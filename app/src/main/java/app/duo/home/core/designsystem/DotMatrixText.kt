@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.duo.home.core.theme.DuoFonts
 import app.duo.home.core.theme.DuoTheme
@@ -72,8 +73,9 @@ fun DotMatrixText(
 }
 
 /**
- * Заголовок раздела: в Nothing-режиме — точечный шрифт Handjet в верхнем регистре
- * (размер берём из [style], семейство — из NothingTypography), иначе — обычный уютный заголовок.
+ * Заголовок. Nothing-режим 1 в 1 с Nothing OS 5: заголовки экранов (<30sp) — **Geist**
+ * в обычном регистре (как системные заголовки OS 5); крупные акценты (≥30sp: секции,
+ * поздравления, бренд-моменты) — точечный Handjet в верхнем регистре.
  * Параметр [rows] оставлен для совместимости и влияет только на [DotMatrixText].
  */
 @Composable
@@ -86,10 +88,17 @@ fun DuoHeadline(
     maxLines: Int = 2,
 ) {
     val nothing = DuoTheme.style.nothingMode
+    val keepDots = nothing &&
+        style.fontSize != TextUnit.Unspecified &&
+        style.fontSize.value >= 30f
     Text(
-        text = if (nothing) text.uppercase() else text,
+        text = if (keepDots) text.uppercase() else text,
         modifier = modifier,
-        style = if (nothing) style.copy(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold) else style,
+        style = when {
+            keepDots -> style.copy(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold)
+            nothing -> style.copy(fontFamily = DuoFonts.Geist, fontWeight = FontWeight.SemiBold)
+            else -> style
+        },
         color = color,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
