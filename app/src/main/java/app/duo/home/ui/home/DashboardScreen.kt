@@ -164,7 +164,12 @@ fun DashboardScreen(
                             onSave = {
                                 dialog = when (insight) {
                                     is SmartClipboard.Insight.Link -> DashboardDialog.SaveLink(insight)
-                                    is SmartClipboard.Insight.Promo -> DashboardDialog.SavePromo(insight.code)
+                                    is SmartClipboard.Insight.Promo -> DashboardDialog.SavePromo(
+                                        code = insight.code,
+                                        shop = insight.shop,
+                                        discount = insight.discount,
+                                        expiresAt = insight.expiresAt,
+                                    )
                                 }
                             },
                             onDismiss = { viewModel.dismissClipboard() },
@@ -365,7 +370,16 @@ private fun ClipboardCard(insight: SmartClipboard.Insight, onSave: () -> Unit, o
                 Text(
                     when (insight) {
                         is SmartClipboard.Insight.Link -> "В буфере ссылка: ${insight.host.ifBlank { "сайт" }}"
-                        is SmartClipboard.Insight.Promo -> "Похоже на промокод: ${insight.code}"
+                        is SmartClipboard.Insight.Promo -> buildString {
+                            append("Похоже на промокод: ${insight.code}")
+                            if (insight.shop.isNotBlank()) append(" · ${insight.shop}")
+                            if (insight.discount.isNotBlank()) append(" · ${insight.discount}")
+                            insight.expiresAt?.let {
+                                val d = java.time.Instant.ofEpochMilli(it)
+                                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                                append(" · до %02d.%02d".format(d.monthValue, d.dayOfMonth))
+                            }
+                        }
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,

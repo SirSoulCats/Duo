@@ -36,6 +36,8 @@ data class QuickUiState(
     val myStatus: PartnerStatus? = null,
     val clipboard: SmartClipboard.Insight? = null,
     val clipboardEmpty: Boolean = false,
+    /** Текст пришёл из «Поделиться → Duo» (ACTION_SEND), а не из буфера обмена. */
+    val fromShare: Boolean = false,
     val busy: Boolean = false,
     /** Сообщение об итоге; после него окно закрывается. */
     val done: String? = null,
@@ -71,10 +73,12 @@ class QuickActionViewModel @Inject constructor(
         }
     }
 
-    fun readClipboard() {
-        val text = SmartClipboard.readText(context)
+    fun readClipboard() = analyzeText(SmartClipboard.readText(context), fromShare = false)
+
+    /** Разобрать произвольный текст: буфер обмена или общий текст из «Поделиться → Duo». */
+    fun analyzeText(text: String?, fromShare: Boolean = false) {
         val insight = SmartClipboard.analyze(text)
-        ui.update { it.copy(clipboard = insight, clipboardEmpty = insight == null) }
+        ui.update { it.copy(clipboard = insight, clipboardEmpty = insight == null, fromShare = fromShare) }
     }
 
     fun setStatus(emoji: String, text: String, etaMinutes: Int? = null) = run("Статус обновлён: $emoji $text") { me, partner ->
@@ -105,7 +109,17 @@ class QuickActionViewModel @Inject constructor(
     }
 
     fun savePromo(promo: SmartClipboard.Insight.Promo, shop: String) = run("Промокод сохранён 🎟️") { me, _ ->
-        dashboard.savePromocode(me.familyId, Promocode(shop = shop.trim().ifBlank { "Магазин" }, code = promo.code.uppercase(), sourcePackage = "tile", createdAt = Dates.now()))
+        dashboard.savePromocode(
+            me.familyId,
+            Promocode(
+                shop = shop.trim().ifBlank { promo.shop.ifBlank { "Магазин" } },
+                code = promo.code.uppercase(),
+                discount = promo.discount,
+                expiresAt = promo.expiresAt,
+                sourcePackage = "tile",
+                createdAt = Dates.now(),
+            ),
+        )
     }
 
     fun saveAsTask(text: String) = addTask(text.take(120), forPartner = false, today = false)
