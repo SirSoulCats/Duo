@@ -20,6 +20,11 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
+    <!-- Glyph SDK объявляет minSdk 33, у Duo — 26: форсируем слияние манифестов.
+         Безопасно, потому что вызовы SDK изолированы: только Nothing-устройства
+         (Glyph Interface есть на Android 13/14+) и всё обёрнуто в runCatching. -->
+    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
+
     <application
         android:name=".DuoApp"
         android:allowBackup="true"
