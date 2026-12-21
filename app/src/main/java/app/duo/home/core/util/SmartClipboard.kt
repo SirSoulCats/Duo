@@ -170,31 +170,37 @@ object SmartClipboard {
     /**
      * Срок из «до 31.12.2026» / «до 31.12» / «до 31 декабря 2026» → эпоха 23:59 этого дня.
      * Без года — ближайшая будущая дата; прошедшие даты игнорируются (промо уже истекло).
+     * [allowPast] — для посылок: просроченный срок хранения в ПВЗ тоже важен.
      */
-    internal fun extractExpiry(t: String, today: LocalDate): Long? {
+    internal fun extractExpiry(t: String, today: LocalDate, allowPast: Boolean = false): Long? {
         val low = t.lowercase()
         numericDate.find(low)?.let { m ->
             val day = m.groupValues[1].toIntOrNull()
             val month = m.groupValues[2].toIntOrNull()
             val yearRaw = m.groupValues[3].ifBlank { null }
             val year = yearRaw?.toIntOrNull()?.let { if (it < 100) 2000 + it else it }
-            if (day != null && month != null) resolveDate(day, month, year, today)?.let { return endOfDay(it) }
+            if (day != null && month != null) resolveDate(day, month, year, today, allowPast)?.let { return endOfDay(it) }
         }
         namedDate.find(low)?.let { m ->
             val day = m.groupValues[1].toIntOrNull() ?: return@let
             val month = monthNames.indexOfFirst { it.equals(m.groupValues[2], ignoreCase = true) } + 1
             val year = m.groupValues[3].toIntOrNull()
-            if (month in 1..12) resolveDate(day, month, year, today)?.let { return endOfDay(it) }
+            if (month in 1..12) resolveDate(day, month, year, today, allowPast)?.let { return endOfDay(it) }
         }
         return null
     }
 
-    private fun resolveDate(day: Int, month: Int, year: Int?, today: LocalDate): LocalDate? {
+    private fun resolveDate(day: Int, month: Int, year: Int?, today: LocalDate, allowPast: Boolean = false): LocalDate? {
         val y = year ?: run {
             val thisYear = runCatching { LocalDate.of(today.year, month, day) }.getOrNull()
-            if (thisYear != null && !thisYear.isBefore(today)) today.year else today.year + 1
+            when {
+                thisYear == null -> today.year + 1
+                allowPast || !thisYear.isBefore(today) -> today.year
+                else -> today.year + 1
+            }
         }
-        return runCatching { LocalDate.of(y, month, day) }.getOrNull()?.takeIf { !it.isBefore(today) }
+        return runCatching { LocalDate.of(y, month, day) }.getOrNull()
+            ?.takeIf { allowPast || !it.isBefore(today) }
     }
 
     private fun endOfDay(d: LocalDate): Long =

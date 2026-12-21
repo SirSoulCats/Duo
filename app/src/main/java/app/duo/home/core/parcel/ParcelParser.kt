@@ -72,7 +72,8 @@ object ParcelParser {
                 .trim()
         }.orEmpty().takeIf { it.length >= 5 } ?: ""
 
-        val deadline = SmartClipboard.extractExpiry(t, today)
+        // allowPast: просроченный срок хранения в ПВЗ — тоже сигнал, а не «истекло, молчим».
+        val deadline = SmartClipboard.extractExpiry(t, today, allowPast = true)
         val arrival = arrivalHint.containsMatchIn(low)
 
         if (track == null && code.isNullOrBlank() && address.isBlank() && !arrival) return null
