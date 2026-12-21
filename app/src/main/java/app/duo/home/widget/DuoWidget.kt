@@ -584,7 +584,7 @@ private fun PartnerHeader(s: WidgetSnapshot, skin: WidgetSkinColors, pendingStat
                 modifier = GlanceModifier.width(36.dp).height(36.dp).cornerRadius(if (skin.mono) 8.dp else 18.dp),
             )
         } else {
-            // Мотив нового знака: белый диск + две фигуры + красная точка.
+            // Мотив нового знака: белый диск + две фигуры + красное сердечко.
             Image(
                 provider = ImageProvider(R.drawable.ic_fg_nothing),
                 contentDescription = "Duo",
