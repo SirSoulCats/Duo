@@ -101,6 +101,11 @@ fun CareSettingsScreen(onBack: () -> Unit, viewModel: CareSettingsViewModel = hi
                     ToggleRow("Делиться зарядом", "Партнёр видит 🔋 % рядом с моим статусом — только с основного телефона (обновляется при открытии и раз в 15 минут)", s.shareBattery) { v -> viewModel.update { it.copy(shareBattery = v) } }
                     ToggleRow("«Телефон садится»", "Когда заряд ≤ ${NotificationSettings.LOW_BATTERY_THRESHOLD}% не на зарядке — партнёру придёт уведомление (раз в день)", s.lowBatteryAlerts && s.shareBattery, enabled = s.shareBattery) { v -> viewModel.update { it.copy(lowBatteryAlerts = v) } }
                     ToggleRow("Любая смена статуса", "Уведомлять не только о «Еду домой», но и о других статусах партнёра", s.statusChangeAlerts) { v -> viewModel.update { it.copy(statusChangeAlerts = v) } }
+                    ToggleRow(
+                        "Спрашивать, кто выполнил",
+                        "При закрытии задачи Duo спросит, на кого её назначить: на отметившего (по умолчанию), на партнёра или «вместе». Без переключателя задача сразу достаётся отметившему",
+                        s.completionOwnerAsk,
+                    ) { v -> viewModel.update { it.copy(completionOwnerAsk = v) } }
                 }
 
                 // ---------------- Push

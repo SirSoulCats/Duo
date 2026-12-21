@@ -19,10 +19,12 @@ interface TaskRepository {
     /**
      * Закрыть/открыть задачу. При закрытии повторяющейся задачи создаётся следующая копия
      * (с учётом «чья очередь»); результат — созданная копия, если была.
+     * @param assigneeOnDone кому назначить задачу при закрытии (null — не менять; «» — «вместе»).
      */
-    suspend fun setDone(familyId: String, task: Task, done: Boolean, byUid: String, memberUids: List<String>): Result<Task?>
+    suspend fun setDone(familyId: String, task: Task, done: Boolean, byUid: String, memberUids: List<String>, assigneeOnDone: String? = null): Result<Task?>
 
-    suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean): Result<Unit>
+    /** Отметить один шаг; у циклического шага при закрытии проставляется ключ текущей эпохи цикла. */
+    suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean, byUid: String = ""): Result<Unit>
 
     /** Привязка к событию личного календаря (null — отвязать). */
     suspend fun setCalendarEvent(familyId: String, taskId: String, eventId: Long?, ownerUid: String): Result<Unit>

@@ -7,8 +7,10 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
+import app.duo.home.data.preferences.NotificationPreferences
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -69,6 +72,8 @@ data class TasksUiState(
     val showDone: Boolean = false,
     val doneCount: Int = 0,
     val doneSections: List<TaskSection> = emptyList(),
+    /** Диалог «Кто выполнил?» при закрытии (настройка «Спрашивать, кто выполнил»). */
+    val completingTask: Task? = null,
     /** null — редактор закрыт; Task() с пустым id — создание. */
     val editing: Task? = null,
     /** Шаблон, из которого открыт редактор (для счётчика использований и подписи). */
@@ -92,7 +97,13 @@ class TasksViewModel @Inject constructor(
     private val calendarSync: TaskCalendarSync,
     private val haptics: DuoHaptics,
     private val partnerPush: app.duo.home.notifications.PartnerPush,
+    private val notificationPrefs: NotificationPreferences,
 ) : ViewModel() {
+
+    /** Спрашивать «кто выполнил?» при закрытии — настройка устройства («Забота»), по умолчанию выключено. */
+    private val ownerAsk: StateFlow<Boolean> = notificationPrefs.settings
+        .map { it.completionOwnerAsk }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private val family = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(m!!.familyId) }
@@ -110,7 +121,13 @@ class TasksViewModel @Inject constructor(
         val partner = list.firstOrNull { it.uid != m?.uid }
         val myUid = m?.uid.orEmpty()
         val today = LocalDate.now()
-        val tagFiltered = if (u.tag != null) all.filter { u.tag in it.tags } else all
+        val byTag = if (u.tag != null) all.filter { u.tag in it.tags } else all
+        // Ленивый сброс циклических подзадач — при каждой отрисовке, независимо от родителя.
+        val tagFiltered = if (byTag.any { t -> t.subtasks.any { it.hasCycle } }) {
+            byTag.map { t -> t.copy(subtasks = TaskRepeats.resetCycles(t.subtasks, today)) }
+        } else {
+            byTag
+        }
         val filtered = tagFiltered.filter { t -> matches(t, u.filter, myUid, partner?.uid, today) }
         // Закрытые — по тому же правилу «чьи» (вкладки), независимо от срока.
         val doneScoped = tagFiltered.filter { t -> t.done && matchesScope(t, u.filter, myUid, partner?.uid) }
@@ -126,7 +143,8 @@ class TasksViewModel @Inject constructor(
                 .let { used -> used + TaskTags.BASE.filter { it !in used } },
             sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
             tasksByDay = byDay(tagFiltered, u.month),
-            dayTasks = tasksOn(tagFiltered, u.selectedDay),
+            // Календарь фильтруется теми же чипами, что и список («свой / партнёра / все»).
+            dayTasks = tasksOn(tagFiltered, u.selectedDay).filter { matchesScope(it, u.filter, myUid, partner?.uid) },
             counts = TaskFilter.entries.associateWith { f2 -> tagFiltered.count { matches(it, f2, myUid, partner?.uid, today) } },
             doneCount = doneScoped.size,
             doneSections = if (u.showDone) doneSections(doneScoped, today) else emptyList(),
@@ -226,8 +244,26 @@ class TasksViewModel @Inject constructor(
 
     fun toggleDone(task: Task) {
         val m = me.value ?: return
+        // Закрытие при включённом «Спрашивать, кто выполнил» — сначала диалог; открытие — сразу.
+        if (!task.done && ownerAsk.value) {
+            ui.update { it.copy(completingTask = task) }
+            return
+        }
+        runComplete(task, ownerUid = if (!task.done) m.uid else null)
+    }
+
+    /** Выбор в диалоге «Кто выполнил?»: на отметившего / на партнёра / «вместе». */
+    fun confirmComplete(task: Task, ownerUid: String) {
+        ui.update { it.copy(completingTask = null) }
+        runComplete(task, ownerUid = ownerUid)
+    }
+
+    fun cancelComplete() = ui.update { it.copy(completingTask = null) }
+
+    private fun runComplete(task: Task, ownerUid: String?) {
+        val m = me.value ?: return
         viewModelScope.launch {
-            completer.setDone(m.familyId, task, !task.done, m.uid, state.value.memberUids).fold(
+            completer.setDone(m.familyId, task, !task.done, m.uid, state.value.memberUids, ownerUid).fold(
                 onSuccess = { out ->
                     val msg = buildList {
                         if (out.next != null) add(if (task.rotate) "Повтор создан — теперь очередь ${assigneeName(out.next.assigneeUid)}" else "Повтор создан на ${Dates.human(out.next.dueDate?.let { Dates.toIso(Dates.epochMillisToLocalDate(it)) })}")
@@ -246,9 +282,10 @@ class TasksViewModel @Inject constructor(
         val done = !task.subtasks[index].done
         val updated = task.copy(subtasks = task.subtasks.mapIndexed { i, st -> if (i == index) st.copy(done = done) else st })
         viewModelScope.launch {
-            tasks.setSubtaskDone(m.familyId, task, index, done).onSuccess {
+            tasks.setSubtaskDone(m.familyId, task, index, done, m.uid).onSuccess {
                 if (updated.allSubtasksDone && !task.done) {
-                    completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids).onSuccess { out ->
+                    // Владелец закрытия — отметивший последний шаг.
+                    completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids, m.uid).onSuccess { out ->
                         ui.update { it.copy(message = "Все подзадачи готовы — задача закрыта ✅" + if (out.next != null) " · повтор создан" else "") }
                     }
                 } else {

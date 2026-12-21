@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +62,7 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Subtask
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.ui.home.DuoDatePickerDialog
@@ -99,8 +101,25 @@ fun TaskEditorSheet(
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Маска дней недели для days: (бит d = 1 shl d, 1 = пн … 7 = вс).
+    var daysMask by rememberSaveable(task.id) {
+        mutableStateOf(
+            if (task.repeatRule.startsWith("days:")) {
+                TaskRepeats.parseDays(task.repeatRule).fold(0) { acc, d -> acc or (1 shl d) }
+            } else {
+                (1 shl 1) or (1 shl 3) // пн + ср по умолчанию
+            },
+        )
+    }
 
     val today = remember { LocalDate.now() }
+    // «Свой…» — производный режим от самого правила: пока repeat = every:/days:, блок настройки открыт.
+    val customRepeat = repeat.startsWith("every:") || repeat.startsWith("days:")
+    val curEvery: Pair<Int, String> = if (repeat.startsWith("every:")) TaskRepeats.parseEvery(repeat) else 3 to "d"
+    fun daysRule(mask: Int): String? {
+        val days = (1..7).filter { mask and (1 shl it) != 0 }
+        return if (days.isEmpty()) null else days.joinToString(",", prefix = "days:")
+    }
 
     fun build(): Task = task.copy(
         title = title.trim(),
@@ -206,7 +225,62 @@ fun TaskEditorSheet(
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("none" to "Нет", "daily" to "Каждый день", "weekly" to "Каждую неделю", "monthly" to "Каждый месяц").forEach { (rule, label) ->
-                    FilterChip(selected = repeat == rule, onClick = { repeat = rule }, label = { Text(label, maxLines = 1) })
+                    FilterChip(
+                        selected = repeat == rule,
+                        onClick = { repeat = rule },
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+                FilterChip(
+                    selected = customRepeat,
+                    onClick = { if (!customRepeat) repeat = "every:${curEvery.first}d" },
+                    label = { Text("Свой…", maxLines = 1) },
+                )
+            }
+            if (customRepeat) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    Text("Каждые", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = { repeat = "every:${(curEvery.first - 1).coerceAtLeast(1)}${curEvery.second}" }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("−") }
+                    Text("${curEvery.first}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    OutlinedButton(onClick = { repeat = "every:${(curEvery.first + 1).coerceAtMost(90)}${curEvery.second}" }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("+") }
+                    listOf("d" to "дн.", "w" to "нед.", "m" to "мес.").forEach { (u, l) ->
+                        FilterChip(
+                            selected = repeat.startsWith("every:") && curEvery.second == u,
+                            onClick = { repeat = "every:${curEvery.first}$u" },
+                            label = { Text(l, maxLines = 1) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    val onDays = repeat.startsWith("days:")
+                    FilterChip(
+                        selected = onDays,
+                        onClick = {
+                            if (onDays) repeat = "every:${curEvery.first}d"
+                            else daysRule(daysMask)?.let { repeat = it }
+                        },
+                        label = { Text("По дням недели", maxLines = 1) },
+                    )
+                    if (onDays) {
+                        listOf(1 to "Пн", 2 to "Вт", 3 to "Ср", 4 to "Чт", 5 to "Пт", 6 to "Сб", 7 to "Вс").forEach { (d, l) ->
+                            val bit = 1 shl d
+                            FilterChip(
+                                selected = daysMask and bit != 0,
+                                onClick = {
+                                    val next = daysMask xor bit
+                                    daysMask = next
+                                    daysRule(next)?.let { r -> repeat = r }
+                                },
+                                label = { Text(l, maxLines = 1) },
+                            )
+                        }
+                    }
                 }
             }
             if (repeat != "none" && partner != null) {
@@ -312,11 +386,67 @@ fun TaskEditorSheet(
             Spacer(Modifier.height(10.dp))
             DuoLabel("Подзадачи" + if (subtasks.isNotEmpty()) " · ${subtasks.count { it.done }}/${subtasks.size}" else "")
             subtasks.forEachIndexed { i, st ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Checkbox(checked = st.done, onCheckedChange = { c -> subtasks = subtasks.mapIndexed { j, x -> if (j == i) x.copy(done = c) else x } })
-                    Text(st.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { subtasks = subtasks.filterIndexed { j, _ -> j != i } }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
+                Column(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Checkbox(checked = st.done, onCheckedChange = { c -> subtasks = subtasks.mapIndexed { j, x -> if (j == i) x.copy(done = c) else x } })
+                        Text(st.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2)
+                        IconButton(onClick = { subtasks = subtasks.filterIndexed { j, _ -> j != i } }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    // Кто делает шаг и его цикл — независимо от родительской задачи.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 44.dp).horizontalScroll(rememberScrollState()),
+                    ) {
+                        val assigneeLabel = when {
+                            st.assigneeUid.isBlank() -> "вместе"
+                            st.assigneeUid == me?.uid -> "Я"
+                            partner != null && st.assigneeUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+                            else -> "вместе"
+                        }
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val next = when {
+                                    st.assigneeUid.isBlank() -> me?.uid.orEmpty()
+                                    st.assigneeUid == me?.uid && partner != null -> partner.uid
+                                    else -> ""
+                                }
+                                subtasks = subtasks.mapIndexed { j, x -> if (j == i) x.copy(assigneeUid = next) else x }
+                            },
+                            label = { Text("👤 $assigneeLabel", maxLines = 1) },
+                        )
+                        val cycleLabel = if (st.repeatRule == "none" || st.repeatRule.isBlank()) "цикла нет" else TaskRepeats.label(st.repeatRule)
+                        FilterChip(
+                            selected = st.hasCycle,
+                            onClick = {
+                                val next = when (st.repeatRule) {
+                                    "none", "" -> "daily"
+                                    "daily" -> "weekly"
+                                    "weekly" -> "monthly"
+                                    else -> "none"
+                                }
+                                subtasks = subtasks.mapIndexed { j, x ->
+                                    if (j == i) x.copy(repeatRule = next, cycleKey = if (next == "none") "" else x.cycleKey) else x
+                                }
+                            },
+                            label = { Text("↻ $cycleLabel", maxLines = 1) },
+                        )
+                        if (st.done && st.doneByUid.isNotBlank()) {
+                            val who = when {
+                                st.doneByUid == me?.uid -> "я"
+                                partner != null && st.doneByUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+                                else -> null
+                            }
+                            val day = st.doneAt?.let { Dates.epochMillisToLocalDate(it) }
+                            val whenText = day?.let { dueLabel(it, today) }
+                            val meta = listOfNotNull(whenText, who).joinToString(" · ")
+                            if (meta.isNotBlank()) {
+                                Text("✓ $meta", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
