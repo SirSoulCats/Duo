@@ -31,6 +31,8 @@ object DuoGlyphManager {
     const val LED_COUNT = GlyphPatterns.LED_COUNT
 
     private var manager: GlyphManager? = null
+
+    @Volatile
     private var registered = false
 
     @Volatile
@@ -44,11 +46,27 @@ object DuoGlyphManager {
         Build.MANUFACTURER.equals("Nothing", ignoreCase = true) ||
             Build.BRAND.equals("Nothing", ignoreCase = true)
 
-    /** SDK доступен: Nothing-устройство, менеджер создан и `register()` прошёл. */
-    fun isAvailable(): Boolean = isNothingDevice && registered && manager != null
+    /** SDK доступен: Nothing-устройство, сервис подключён, менеджер создан и `register()` прошёл. */
+    fun isAvailable(): Boolean = isNothingDevice && registered && serviceConnected && manager != null
+
+    /** `register()` прошёл (после включения adb-отладки или повторной попытки). */
+    fun isRegistered(): Boolean = registered
 
     /** Сервис Glyph подключён (после `onServiceConnected`). */
     fun isServiceConnected(): Boolean = serviceConnected
+
+    /**
+     * Повторная регистрация в Glyph SDK. Нужна после включения adb-отладки
+     * и после подключения сервиса (сразу после [init] сервис ещё не подключён —
+     * первый `register()` в это момент почти всегда возвращает false).
+     */
+    fun tryRegister(): Boolean {
+        val m = manager ?: return false
+        val ok = runCatching { m.register() }.getOrDefault(false)
+        registered = ok
+        Log.i(TAG, "register retry: $ok (service=$serviceConnected)")
+        return ok
+    }
 
     /**
      * Инициализация менеджера. Идемпотентна; на не-Nothing-устройствах — no-op.
@@ -58,10 +76,13 @@ object DuoGlyphManager {
         if (!isNothingDevice || manager != null) return
         runCatching {
             val m = GlyphManager.getInstance(context.applicationContext)
+            manager = m
             m.init(object : GlyphManager.Callback {
                 override fun onServiceConnected(componentName: ComponentName) {
                     serviceConnected = true
                     Log.d(TAG, "glyph service connected: $componentName")
+                    // Сервис подключён — только теперь register() имеет смысл.
+                    tryRegister()
                 }
 
                 override fun onServiceDisconnected(componentName: ComponentName) {
@@ -69,9 +90,9 @@ object DuoGlyphManager {
                     Log.d(TAG, "glyph service disconnected")
                 }
             })
-            registered = runCatching { m.register() }.getOrDefault(false)
-            manager = m
-            Log.d(TAG, "init done: registered=$registered")
+            // Первая попытка (сервис может уже быть подключён); если нет — повтор в onServiceConnected.
+            tryRegister()
+            Log.d(TAG, "init done: registered=$registered service=$serviceConnected")
         }.onFailure { Log.w(TAG, "glyph init failed: ${it.message}") }
     }
 
