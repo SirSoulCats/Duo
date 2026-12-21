@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -80,6 +81,15 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
         notificationsGranted = hasNotificationPermission(context)
     }
 
+    // Фаза 7.5: промо из уведомлений и СМС
+    val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
+    var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
+    var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        smsGranted = hasSmsPermission(context)
+        if (smsGranted) viewModel.setPromoFromSms(true)
+    }
+
     // Обновляем статусы, когда возвращаемся из системных настроек
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -87,6 +97,8 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                 notificationsGranted = hasNotificationPermission(context)
                 batteryIgnored = isIgnoringBatteryOptimizations(context)
                 calendarGranted = hasCalendarPermission(context)
+                smsGranted = hasSmsPermission(context)
+                listenerGranted = isNotificationListenerEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -171,6 +183,39 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                PermissionCard(
+                    title = "Промокоды из уведомлений",
+                    granted = listenerGranted,
+                    description = "Duo читает тексты пушей других приложений, находит в них промокоды и сам сохраняет их в список. Обработка только на телефоне — наружу ничего не уходит. Сначала Android 13–16 для APK потребует «Разрешить настройки с ограниченным доступом» (инструкция ниже).",
+                    actionText = if (listenerGranted) "Включено" else "Включить слушатель",
+                    onAction = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("СМС с акциями", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Промокоды из входящих СМС магазинов Duo разбирает и сохраняет в список автоматически. Читаются только входящие, локально.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = promoFromSms && smsGranted,
+                            onCheckedChange = { on ->
+                                if (!on) viewModel.setPromoFromSms(false)
+                                else if (smsGranted) viewModel.setPromoFromSms(true)
+                                else smsLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Настройки с ограниченным доступом", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
@@ -235,6 +280,12 @@ private fun Step(n: Int, text: String) {
 
 private fun hasCalendarPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+private fun hasSmsPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+
+private fun isNotificationListenerEnabled(context: Context): Boolean =
+    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
 private fun hasNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < 33 ||

@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Glyph SDK (Glyph Developer Kit): световые паттерны на Nothing Phone (3a) Pro. -->
     <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
@@ -532,6 +533,24 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/duo_widget_info" />
+        </receiver>
+
+        <!-- Фаза 7.5: авто-сбор промокодов из пушей и СМС (локально) -->
+        <service
+            android:name=".core.promo.PromoNotificationListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".core.promo.SmsPromoReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
         </receiver>
 
         <!-- FCM: пробуждение устройства партнёра -->
