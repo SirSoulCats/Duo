@@ -199,9 +199,32 @@ object SmartClipboard {
     internal fun guessShop(host: String): String {
         val h = host.lowercase()
         return when {
+            // Яндекс — все сервисы, где бывают магазины и промо
+            "market.yandex" in h || "ya.market" in h -> "Яндекс Маркет"
+            "lavka" in h -> "Яндекс Лавка"
+            "go.yandex" in h -> "Яндекс Го"
+            "delivery.yandex" in h -> "Яндекс Доставка"
+            "eda.yandex" in h || "food.yandex" in h -> "Яндекс Еда"
+            // Продуктовые сети
+            "magnit" in h -> "Магнит"
+            "perekrestok" in h -> "Перекрёсток"
+            "pyaterochka" in h || h.endsWith("5ka.ru") -> "Пятёрочка"
+            "lenta.com" in h -> "Лента" // lenta.ru — это новости, не магазин
+            "metro-cc" in h -> "Метро"
+            "samokat" in h -> "Самокат"
+            "kuper" in h -> "Купер"
+            "auchan" in h -> "Ашан"
+            "vkusvill" in h -> "ВкусВилл"
+            "dixy" in h -> "Дикси"
+            "krasnoebeloe" in h -> "Красное & Белое"
+            "svetofor" in h -> "Светофор"
+            "fix-price" in h -> "Fix Price"
+            "okey" in h -> "О'Кей"
+            "nizhe" in h -> "Ниже"
+            "chizhik" in h -> "Чижик"
+            // Прочее
             "ozon" in h -> "Ozon"
             "wildberries" in h || h.startsWith("wb.") -> "Wildberries"
-            "market.yandex" in h || "ya.market" in h -> "Яндекс Маркет"
             "lamoda" in h -> "Lamoda"
             "dns-shop" in h -> "DNS"
             "mvideo" in h -> "М.Видео"
