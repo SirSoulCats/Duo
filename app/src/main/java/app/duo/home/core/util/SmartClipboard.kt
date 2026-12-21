@@ -70,11 +70,13 @@ object SmartClipboard {
 
     // ---- Ссылки -----------------------------------------------------------------
 
-    private val urlRegex = Regex("""(?i)\b((?:https?://|www\.)[^\s<>"'«»]+)""")
+    private val urlRegex = Regex(
+        """(?i)\b((?:https?://|www\.|(?:[a-z0-9-]+\.)+(?:ru|com|net|org|io|me|shop|store)/)[^\s<>"'«»]+)""",
+    )
 
     private fun extractUrl(t: String): String? {
         val candidate = urlRegex.find(t)?.groupValues?.getOrNull(1)?.trimEnd('.', ',', ')', '!', '?') ?: return null
-        return if (candidate.startsWith("www.", ignoreCase = true)) "https://$candidate" else candidate
+        return if (candidate.startsWith("http", ignoreCase = true)) candidate else "https://$candidate"
     }
 
     private fun hostOf(url: String): String =
@@ -85,15 +87,20 @@ object SmartClipboard {
     // На JVM RegexOption.IGNORE_CASE фолдит только US-ASCII — «Промокод» с большой П
     // не совпал бы, а \w не знает кириллицы. Поэтому ищем по нижнему регистру
     // и явно перечисляем кириллицу в классах.
-    private val promoKeyword = Regex("""(?:промокод|promo ?code|код|code)\s*[:\-—]?\s*([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9\-_]{2,23})""")
+    private val promoKeyword = Regex(
+        """(промо[\s-]?код[а-яё]*|promo[\s-]?code|код[а-яё]*|code)(?:\s*)([:\-—]?)(?:\s*)([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9\-_]{2,23})""",
+    )
     private val bareCode = Regex("""^[A-Z0-9][A-Z0-9\-_]{3,23}$""")
 
     private fun extractPromo(t: String): String? {
         val low = t.lowercase()
         promoKeyword.findAll(low).forEach { m ->
-            val code = m.groupValues[1]
+            val delim = m.groupValues[2]
+            val code = m.groupValues[3]
             // «barcode123» → «123» или фрагмент даты «до31» — не коды.
             if (code.startsWith("до") && code.drop(2).all { it.isDigit() }) return@forEach
+            // Без явного разделителя код обязан содержать цифру: «код подключения» — не промо.
+            if (delim.isEmpty() && !code.any { it.isDigit() }) return@forEach
             if (isPlausibleCode(code)) return code.uppercase()
         }
         if (bareCode.matches(t)) {

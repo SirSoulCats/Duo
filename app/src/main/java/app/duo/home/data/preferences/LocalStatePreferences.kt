@@ -35,6 +35,7 @@ class LocalStatePreferences @Inject constructor(
         val ONBOARDING_INTRO_SEEN = booleanPreferencesKey("onboarding_intro_seen")
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
+        val PROMO_FROM_SMS = booleanPreferencesKey("promo_from_sms")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
         val PANTRY_SORT = stringPreferencesKey("pantry_sort")
@@ -81,6 +82,12 @@ class LocalStatePreferences @Inject constructor(
     val calendarLogEnabled: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.CALENDAR_LOG] ?: false }
     suspend fun setCalendarLogEnabled(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.CALENDAR_LOG] = enabled }
+    }
+
+    /** Собирать промокоды из входящих СМС (Фаза 7.5). Настройка на устройство. */
+    val promoFromSms: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.PROMO_FROM_SMS] ?: false }
+    suspend fun setPromoFromSms(enabled: Boolean) {
+        context.deviceDataStore.edit { it[Keys.PROMO_FROM_SMS] = enabled }
     }
 
     /** Сортировка «Запасов» (По сроку / По названию / По отделу) — настройка на устройство. */
