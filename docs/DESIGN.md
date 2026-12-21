@@ -132,7 +132,9 @@ Monochrome-слой — только силуэты (тела, уши, серд�
 
 Отдельные превью: `design/bg_home_light.png`, `design/bg_kitchen_light.png`, `design/bg_tasks_dark.png`, `design/bg_finance_light.png`, `design/bg_nothing_dark.png` (и `*_pattern.png` — узор в полную силу).
 
-## 5. Типографика Nothing: `DotMatrixText`
+## 5. Типографика: Geist + точки
+
+**Основной текстовый шрифт — Geist** (Vercel, SIL OFL, `docs/licenses/Geist-OFL.txt`): вариативный `wght` 400–700, файл `app/src/main/res/font/geist.ttf`, семейство `DuoFonts.Geist`. Им набраны body/title/label обеих тем — в Nothing OS 5 (Android 17, октябрь 2026) Geist стал системным шрифтом Nothing. Точечный **Handjet** остаётся заголовочным шрифтом Nothing-режима, **JetBrains Mono** — подписи, капс-метки и цифры.
 
 Шрифты Nothing (NDot) закрытые, поэтому заголовки в Nothing-режиме собираются из точек на лету: текст растеризуется в крошечный битмап высотой `rows` ячеек (по умолчанию 9) с 4× суперсэмплингом, и каждая «зажжённая» ячейка рисуется кружком. Работает офлайн, уважает `contentDescription` для TalkBack.
 

@@ -10,16 +10,26 @@ import androidx.compose.ui.text.font.FontWeight
 import app.duo.home.R
 
 /**
- * Шрифты Nothing-режима (оба — SIL Open Font License, с кириллицей; лицензии в docs/licenses/):
+ * Шрифты Duo (все — SIL Open Font License, с кириллицей; лицензии в docs/licenses/):
  *
- * • **Handjet** (Rosetta) — вариативный пиксельно-точечный шрифт для заголовков в духе Nothing «Ndot».
- *   Оси: `ELGR` (шаг сетки элементов) и `ELSH` (форма элемента: 6 ≈ круглая точка).
+ * • **Geist** (Vercel) — основной текстовый шрифт обоих режимов, геометрический гротеск
+ *   в духе Nothing OS 5 (там он стал системным); вариативный `wght` 400–700.
+ * • **Handjet** (Rosetta) — вариативный пиксельно-точечный шрифт для заголовков Nothing-режима
+ *   в духе «Ndot». Оси: `ELGR` (шаг сетки элементов) и `ELSH` (форма элемента: 6 ≈ круглая точка).
  * • **JetBrains Mono** — моноширинный для подписей, капс-меток и цифр (виджеты/плитки).
  *
  * Фирменные Ndot 57 / NType 82 принадлежат Nothing и не распространяются под открытой лицензией,
  * поэтому в репозитории их нет; при желании их файлы можно положить в `res/font/` и заменить семейства ниже.
  */
 object DuoFonts {
+    /** Основной текстовый шрифт (Geist, Nothing OS 5; docs/licenses/Geist-OFL.txt). */
+    val Geist: FontFamily = FontFamily(
+        Font(R.font.geist, weight = FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+        Font(R.font.geist, weight = FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+        Font(R.font.geist, weight = FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+        Font(R.font.geist, weight = FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+    )
+
     private val dotSettings = FontVariation.Settings(
         FontVariation.weight(600),
         FontVariation.Setting("ELGR", 2f),
