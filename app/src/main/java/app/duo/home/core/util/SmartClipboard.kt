@@ -82,11 +82,20 @@ object SmartClipboard {
 
     // ---- Промокоды --------------------------------------------------------------
 
-    private val promoKeyword = Regex("""(?:промокод|promo ?code|код|code)\s*[:\-—]?\s*([A-ZА-Я0-9][A-ZА-Я0-9\-_]{2,23})""", RegexOption.IGNORE_CASE)
+    // На JVM RegexOption.IGNORE_CASE фолдит только US-ASCII — «Промокод» с большой П
+    // не совпал бы, а \w не знает кириллицы. Поэтому ищем по нижнему регистру
+    // и явно перечисляем кириллицу в классах.
+    private val promoKeyword = Regex("""(?:промокод|promo ?code|код|code)\s*[:\-—]?\s*([A-Za-zА-Яа-я0-9][A-Za-zА-Яа-я0-9\-_]{2,23})""")
     private val bareCode = Regex("""^[A-Z0-9][A-Z0-9\-_]{3,23}$""")
 
     private fun extractPromo(t: String): String? {
-        promoKeyword.find(t)?.groupValues?.getOrNull(1)?.let { return it.uppercase() }
+        val low = t.lowercase()
+        promoKeyword.findAll(low).forEach { m ->
+            val code = m.groupValues[1]
+            // «barcode123» → «123» или фрагмент даты «до31» — не коды.
+            if (code.startsWith("до") && code.drop(2).all { it.isDigit() }) return@forEach
+            if (isPlausibleCode(code)) return code.uppercase()
+        }
         if (bareCode.matches(t)) {
             val hasLetter = t.any { it.isLetter() }
             val hasDigit = t.any { it.isDigit() }
@@ -128,13 +137,14 @@ object SmartClipboard {
 
     // ---- Скидка -----------------------------------------------------------------
 
-    private val percentDiscount = Regex("""(?:скидк\w*\s*(?:до\s*)?|[-−]\s?)(\d{1,3})\s?%""", RegexOption.IGNORE_CASE)
-    private val rubleDiscount = Regex("""(\d[\d\s]{0,4}\d)\s?(?:₽|руб(?:лей|ля)?)\.?""", RegexOption.IGNORE_CASE)
+    private val percentDiscount = Regex("""(?:скидк[а-яё]*\s*(?:до\s*)?|[-−]\s?)(\d{1,3})\s?%""")
+    private val rubleDiscount = Regex("""(\d[\d\s]{0,4}\d)\s?(?:₽|руб(?:лей|ля)?)\.?""")
 
     /** «−20 %» / «500 ₽» из текста, пустая строка если скидки нет. */
     internal fun extractDiscount(t: String): String {
-        percentDiscount.find(t)?.let { return "−${it.groupValues[1]} %" }
-        rubleDiscount.find(t)?.let { return "${it.groupValues[1].replace(Regex("\\s+"), "")} ₽" }
+        val low = t.lowercase()
+        percentDiscount.find(low)?.let { return "−${it.groupValues[1]} %" }
+        rubleDiscount.find(low)?.let { return "${it.groupValues[1].replace(Regex("\\s+"), "")} ₽" }
         return ""
     }
 
@@ -155,14 +165,15 @@ object SmartClipboard {
      * Без года — ближайшая будущая дата; прошедшие даты игнорируются (промо уже истекло).
      */
     internal fun extractExpiry(t: String, today: LocalDate): Long? {
-        numericDate.find(t)?.let { m ->
+        val low = t.lowercase()
+        numericDate.find(low)?.let { m ->
             val day = m.groupValues[1].toIntOrNull()
             val month = m.groupValues[2].toIntOrNull()
             val yearRaw = m.groupValues[3].ifBlank { null }
             val year = yearRaw?.toIntOrNull()?.let { if (it < 100) 2000 + it else it }
             if (day != null && month != null) resolveDate(day, month, year, today)?.let { return endOfDay(it) }
         }
-        namedDate.find(t)?.let { m ->
+        namedDate.find(low)?.let { m ->
             val day = m.groupValues[1].toIntOrNull() ?: return@let
             val month = monthNames.indexOfFirst { it.equals(m.groupValues[2], ignoreCase = true) } + 1
             val year = m.groupValues[3].toIntOrNull()
