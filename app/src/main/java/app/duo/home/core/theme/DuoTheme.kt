@@ -149,16 +149,17 @@ val CozyTypography = Typography(
 )
 
 /**
- * Nothing: заголовки — точечный Handjet (как Ndot в Nothing OS), подписи — JetBrains Mono,
- * основной текст — **Geist** (в Nothing OS 5 он стал системным шрифтом; читаемость + стилизация).
+ * Nothing (1 в 1 с Nothing OS 5): заголовки экранов и текст — **Geist** (в OS 5 он
+ * системный), точки **Handjet** — только крупные акценты ≥30sp (секции, поздравления,
+ * бренд-моменты), подписи/капс — JetBrains Mono.
  */
 val NothingTypography = Typography(
     displayLarge = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.Bold, fontSize = 52.sp, lineHeight = 56.sp),
     displayMedium = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.Bold, fontSize = 42.sp, lineHeight = 46.sp),
     headlineLarge = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, lineHeight = 40.sp),
     headlineMedium = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 34.sp),
-    headlineSmall = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp),
-    titleLarge = TextStyle(fontFamily = DuoFonts.NothingDot, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp),
+    headlineSmall = TextStyle(fontFamily = DuoFonts.Geist, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp),
+    titleLarge = TextStyle(fontFamily = DuoFonts.Geist, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp),
     titleMedium = TextStyle(fontFamily = DuoFonts.Geist, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.15.sp),
     titleSmall = TextStyle(fontFamily = DuoFonts.Geist, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
     bodyLarge = TextStyle(fontFamily = DuoFonts.Geist, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
