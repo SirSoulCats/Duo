@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- RECEIVE_SMS не означает обязательный телефон: разрешение нужно только сбору промокодов. -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Glyph SDK (Glyph Developer Kit): световые паттерны на Nothing Phone (3a) Pro. -->
     <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
