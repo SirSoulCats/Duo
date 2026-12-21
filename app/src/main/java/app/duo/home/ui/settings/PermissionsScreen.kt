@@ -196,10 +196,10 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("СМС с акциями", style = MaterialTheme.typography.titleMedium)
+                            Text("СМС от магазинов", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Промокоды из входящих СМС магазинов Duo разбирает и сохраняет в список автоматически. Читаются только входящие, локально.",
+                                "Промокоды и трек-номера посылок из входящих СМС Duo разбирает и сохраняет автоматически. Читаются только входящие, локально.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

@@ -159,6 +159,16 @@ class DashboardRepositoryImpl @Inject constructor(
         Unit
     }
 
+    override suspend fun saveParcel(familyId: String, parcel: Parcel): Result<Unit> = runCatching {
+        require(parcel.id.isNotBlank()) { "saveParcel: пустой id" }
+        col(familyId, FirestorePaths.PARCELS).document(parcel.id).set(parcel).await()
+        Unit
+    }
+
+    override suspend fun fetchParcels(familyId: String): Result<List<Parcel>> = runCatching {
+        col(familyId, FirestorePaths.PARCELS).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<Parcel>() }
+    }
+
     override suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
         val ref = col(familyId, FirestorePaths.LINKS).document()
         ref.set(link.copy(id = ref.id, createdAt = Dates.now())).await()
