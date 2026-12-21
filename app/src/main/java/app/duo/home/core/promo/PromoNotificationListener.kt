@@ -22,6 +22,7 @@ import javax.inject.Inject
 class PromoNotificationListener : NotificationListenerService() {
 
     @Inject lateinit var collector: PromoCollector
+    @Inject lateinit var parcels: app.duo.home.core.parcel.ParcelCollector
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -30,7 +31,10 @@ class PromoNotificationListener : NotificationListenerService() {
         val extras = sbn.notification?.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-        scope.launch { collector.ingestNotification(sbn.packageName, title, text) }
+        scope.launch {
+            collector.ingestNotification(sbn.packageName, title, text)
+            parcels.ingestNotification(sbn.packageName, title, text)
+        }
     }
 
     override fun onDestroy() {

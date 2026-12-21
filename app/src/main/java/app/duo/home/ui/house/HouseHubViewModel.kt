@@ -197,11 +197,16 @@ class HouseHubViewModel @Inject constructor(
         val m = me.value ?: return
         if (m.familyId.isBlank() || value.isBlank()) return
         viewModelScope.launch {
+            // QR может быть и просто кодом, и текстом с адресом/сроком — добираем поля парсером.
+            val parsed = runCatching { app.duo.home.core.parcel.ParcelParser.parse(value) }.getOrNull()
             dashboard.addParcel(
                 m.familyId,
                 Parcel(
-                    shop = "",
-                    barcodeValue = value,
+                    shop = parsed?.shop.orEmpty(),
+                    barcodeValue = parsed?.track?.takeIf { it.isNotBlank() } ?: value,
+                    pickupCodeDigits = parsed?.pickupCode.orEmpty(),
+                    pickupAddress = parsed?.address.orEmpty(),
+                    storageDeadline = parsed?.storageDeadline,
                     status = "ожидается",
                     createdAt = Dates.now(),
                 ),
@@ -213,6 +218,53 @@ class HouseHubViewModel @Inject constructor(
                 onFailure = { e ->
                     ui.update { it.copy(message = "Не удалось добавить посылку: ${e.message}") }
                 },
+            )
+        }
+    }
+
+    /** 📦 Статус посылки: «Забрал ✓» ↔ «Вернуть» (ожидается/забрать ↔ забрано). */
+    fun setParcelStatus(parcel: Parcel, status: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || parcel.id.isBlank()) return
+        viewModelScope.launch {
+            dashboard.saveParcel(m.familyId, parcel.copy(status = status)).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update { it.copy(message = if (status == "забрано") "Посылка забрана 📦" else "Посылка снова в пути") }
+                },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 📦 Ручное добавление посылки (без QR): трек или код получения — минимум одно. */
+    fun addParcelManual(shop: String, track: String, code: String, address: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        val cleanTrack = track.trim().uppercase()
+        val cleanCode = code.trim()
+        if (cleanTrack.isBlank() && cleanCode.isBlank() && address.isBlank()) {
+            ui.update { it.copy(message = "Укажите трек-номер, код или адрес") }
+            return
+        }
+        viewModelScope.launch {
+            if (cleanTrack.isNotBlank() && parcels.first().any { it.barcodeValue.equals(cleanTrack, ignoreCase = true) }) {
+                ui.update { it.copy(message = "Такая посылка уже есть") }
+                return@launch
+            }
+            dashboard.addParcel(
+                m.familyId,
+                Parcel(
+                    shop = shop.trim(),
+                    barcodeValue = cleanTrack,
+                    pickupCodeDigits = cleanCode,
+                    pickupAddress = address.trim(),
+                    status = "ожидается",
+                    createdAt = Dates.now(),
+                ),
+            ).fold(
+                onSuccess = { haptics.success(); ui.update { it.copy(message = "Посылка добавлена 📦") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }
     }

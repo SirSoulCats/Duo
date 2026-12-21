@@ -55,6 +55,10 @@ interface DashboardRepository {
     suspend fun setPromocodeUsed(familyId: String, id: String, used: Boolean): Result<Unit>
     /** Новая посылка (в т.ч. из QR-квадрата, снятого плиткой «QR посылки»). */
     suspend fun addParcel(familyId: String, parcel: Parcel): Result<Unit>
+    /** Обновление посылки по id (статус, заполнение полей из авто-парсера). */
+    suspend fun saveParcel(familyId: String, parcel: Parcel): Result<Unit>
+    /** Однократное чтение списка посылок (воркер напоминаний о сроке хранения). */
+    suspend fun fetchParcels(familyId: String): Result<List<Parcel>>
     suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit>
     suspend fun addImportantDate(familyId: String, date: ImportantDate): Result<Unit>
 

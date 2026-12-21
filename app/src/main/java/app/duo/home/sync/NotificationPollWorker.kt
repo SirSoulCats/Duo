@@ -72,6 +72,9 @@ class NotificationPollWorker @AssistedInject constructor(
         val maintenance = house.fetchMaintenance(fid).getOrElse { failed = true; emptyList() }
         if (dates.isNotEmpty() || maintenance.isNotEmpty()) sync.handleHouseReminders(dates, maintenance)
         documents.fetchDocuments(fid).onSuccess { sync.handleWarrantyReminders(it) }
+        dashboard.fetchParcels(fid)
+            .onSuccess { sync.handleParcelReminders(it) }
+            .onFailure { failed = true }
         dashboard.fetchStatuses(fid)
             .onSuccess { sync.handleStatuses(me, it, members, prefs.current().statusChangeAlerts) }
             .onFailure { failed = true }

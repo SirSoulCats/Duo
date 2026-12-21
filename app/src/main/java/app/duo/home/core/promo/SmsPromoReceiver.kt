@@ -19,6 +19,7 @@ import javax.inject.Inject
 class SmsPromoReceiver : BroadcastReceiver() {
 
     @Inject lateinit var collector: PromoCollector
+    @Inject lateinit var parcels: app.duo.home.core.parcel.ParcelCollector
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
@@ -28,7 +29,10 @@ class SmsPromoReceiver : BroadcastReceiver() {
         val sender = messages.firstOrNull()?.originatingAddress
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            runCatching { collector.ingestSms(sender, body) }
+            runCatching {
+                collector.ingestSms(sender, body)
+                parcels.ingestSms(sender, body)
+            }
             pending.finish()
         }
     }

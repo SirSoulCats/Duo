@@ -262,6 +262,35 @@ class NotificationSync @Inject constructor(
         }
     }
 
+    /**
+     * Срок хранения посылки в ПВЗ: сегодня последний день или просрочка (≤ 0 дней) —
+     * раз в день на посылку, пока статус не «забрано». Тихие часы — не показываем.
+     */
+    suspend fun handleParcelReminders(
+        parcels: List<app.duo.home.data.model.Parcel>,
+        today: LocalDate = LocalDate.now(),
+        now: LocalTime = LocalTime.now(),
+    ) {
+        if (now < QUIET_UNTIL || now >= QUIET_FROM) return
+        app.duo.home.core.parcel.ParcelParser.storageReminders(parcels, today).forEach { (p, days) ->
+            val deadlineDay = Dates.toIso(Dates.epochMillisToLocalDate(p.storageDeadline ?: return@forEach))
+            showOnce(
+                key = "parcel_store:${p.id}:$deadlineDay:$today",
+                channelId = DuoNotificationChannels.PARCEL_READY,
+                title = if (days == 0L) {
+                    "📦 Сегодня последний день хранения: ${p.shop.ifBlank { "посылка" }}"
+                } else {
+                    "📦 Срок хранения истёк: ${p.shop.ifBlank { "посылка" }}"
+                },
+                text = listOfNotNull(
+                    p.pickupAddress.takeIf { it.isNotBlank() },
+                    p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
+                ).joinToString(" · ").ifBlank { "Заберите посылку, иначе её вернут" },
+                deepLink = "house",
+            )
+        }
+    }
+
     private fun List<Member>.displayNameOf(uid: String): String? =
         if (uid.isBlank()) null else firstOrNull { it.uid == uid }?.let { it.customNicknameByPartner.ifBlank { it.displayName } }?.takeIf { it.isNotBlank() }
 

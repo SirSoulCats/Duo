@@ -50,6 +50,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -376,6 +377,7 @@ private fun ParcelsSection(
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
     var addPromo by remember { mutableStateOf(false) }
+    var addParcel by remember { mutableStateOf(false) }
 
     // 📦 QR, снятый плиткой «QR посылки»: забираем значение и создаём запись.
     val qrValue by app.duo.home.quick.ParcelQrBus.pending.collectAsStateWithLifecycle()
@@ -384,7 +386,10 @@ private fun ParcelsSection(
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                header { TextButton(onClick = { addPromo = true }) { Text("+ Промокод") } }
+                header {
+                    TextButton(onClick = { addParcel = true }) { Text("+ Посылка") }
+                    TextButton(onClick = { addPromo = true }) { Text("+ Промокод") }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
@@ -393,19 +398,28 @@ private fun ParcelsSection(
                     item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${h.parcelsActive}", color = DuoTheme.style.accent) }
                     if (h.parcels.isEmpty()) {
                         item(key = "parcels_empty", contentType = "empty") {
-                            Text("Посылки появляются из уведомлений ПВЗ и QR-кодов (авто-парсер — Фаза 8). Пока здесь пусто.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Посылки приходят сами из СМС и уведомлений ПВЗ, добавляются QR-кодом плитки «QR посылки» или кнопкой «+ Посылка».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
-                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val sub = listOfNotNull(
-                                p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
-                                p.pickupAddress.takeIf { it.isNotBlank() },
-                                p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
-                                p.comment.takeIf { it.isNotBlank() },
-                            ).joinToString(" · ")
-                            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val sub = listOfNotNull(
+                                        p.barcodeValue.takeIf { it.isNotBlank() },
+                                        p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
+                                        p.pickupAddress.takeIf { it.isNotBlank() },
+                                        p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
+                                        p.comment.takeIf { it.isNotBlank() },
+                                    ).joinToString(" · ")
+                                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                TextButton(onClick = { hub.setParcelStatus(p, if (p.status == "забрано") "ожидается" else "забрано") }) {
+                                    Text(if (p.status == "забрано") "Вернуть" else "Забрал ✓")
+                                }
+                            }
                         }
                     }
                     item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
@@ -440,6 +454,41 @@ private fun ParcelsSection(
     if (addPromo) {
         app.duo.home.ui.home.SavePromoDialog(initialCode = "", onDismiss = { addPromo = false }, onSave = { shop, code, discount, exp -> hub.savePromo(shop, code, discount, exp); addPromo = false })
     }
+    if (addParcel) {
+        AddParcelDialog(
+            onDismiss = { addParcel = false },
+            onSave = { shop, track, code, address ->
+                hub.addParcelManual(shop, track, code, address)
+                addParcel = false
+            },
+        )
+    }
+}
+
+/** Ручное добавление посылки: минимум одно из полей (трек, код или адрес). */
+@Composable
+private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var shop by rememberSaveable { mutableStateOf("") }
+    var track by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Новая посылка") },
+        text = {
+            Column {
+                OutlinedTextField(value = shop, onValueChange = { shop = it }, label = { Text("Магазин (необязательно)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = track, onValueChange = { track = it }, label = { Text("Трек-номер") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Код получения") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Адрес ПВЗ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(shop, track, code, address) }) { Text("Добавить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 // ---------------------------------------------------------------- Вики
