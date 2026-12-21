@@ -4,6 +4,7 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.firestore.FirestorePaths
 import app.duo.home.data.firestore.toObjectOrNull
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.domain.repository.TaskRepository
 import com.google.firebase.firestore.CollectionReference
@@ -68,19 +69,20 @@ class TaskRepositoryImpl @Inject constructor(
         col(familyId).document(taskId).delete().await()
     }
 
-    override suspend fun setDone(familyId: String, task: Task, done: Boolean, byUid: String, memberUids: List<String>): Result<Task?> = runCatching {
+    override suspend fun setDone(familyId: String, task: Task, done: Boolean, byUid: String, memberUids: List<String>, assigneeOnDone: String?): Result<Task?> = runCatching {
         val now = Dates.now()
-        col(familyId).document(task.id).set(
-            mapOf(
-                "done" to done,
-                "doneByUid" to if (done) byUid else "",
-                "doneAt" to if (done) now else null,
-                "updatedAt" to now,
-            ),
-            SetOptions.merge(),
-        ).await()
-        if (done && task.isRepeating) {
-            val next = nextOccurrence(task, memberUids)
+        // Владелец выполнения: кому назначаем при закрытии (null — оставляем как было).
+        val effective = if (done && assigneeOnDone != null) task.copy(assigneeUid = assigneeOnDone) else task
+        val fields = mutableMapOf<String, Any?>(
+            "done" to done,
+            "doneByUid" to if (done) byUid else "",
+            "doneAt" to if (done) now else null,
+            "updatedAt" to now,
+        )
+        if (done && assigneeOnDone != null) fields["assigneeUid"] = assigneeOnDone
+        col(familyId).document(task.id).set(fields, SetOptions.merge()).await()
+        if (done && effective.isRepeating) {
+            val next = nextOccurrence(effective, memberUids)
             val ref = col(familyId).document()
             val saved = next.copy(id = ref.id, createdAt = now, updatedAt = now)
             ref.set(saved).await()
@@ -90,9 +92,22 @@ class TaskRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean): Result<Unit> = runCatching {
-        val updated = task.subtasks.mapIndexed { i, st -> if (i == index) st.copy(done = done) else st }
-        col(familyId).document(task.id).set(mapOf("subtasks" to updated, "updatedAt" to Dates.now()), SetOptions.merge()).await()
+    override suspend fun setSubtaskDone(familyId: String, task: Task, index: Int, done: Boolean, byUid: String): Result<Unit> = runCatching {
+        val now = Dates.now()
+        val today = LocalDate.now()
+        val updated = task.subtasks.mapIndexed { i, st ->
+            when {
+                i != index -> st
+                done -> st.copy(
+                    done = true,
+                    doneByUid = byUid,
+                    doneAt = now,
+                    cycleKey = if (st.hasCycle) TaskRepeats.cycleKeyFor(st.repeatRule, today) else st.cycleKey,
+                )
+                else -> st.copy(done = false, doneByUid = "", doneAt = null)
+            }
+        }
+        col(familyId).document(task.id).set(mapOf("subtasks" to updated, "updatedAt" to now), SetOptions.merge()).await()
     }
 
     override suspend fun setCalendarEvent(familyId: String, taskId: String, eventId: Long?, ownerUid: String): Result<Unit> = runCatching {
@@ -145,19 +160,9 @@ class TaskRepositoryImpl @Inject constructor(
          */
         fun nextOccurrence(task: Task, memberUids: List<String>, today: LocalDate = LocalDate.now()): Task {
             val base = task.dueDate?.let { Dates.epochMillisToLocalDate(it) } ?: today
-            var next = when (task.repeatRule) {
-                "daily" -> base.plusDays(1)
-                "weekly" -> base.plusWeeks(1)
-                "monthly" -> base.plusMonths(1)
-                else -> base
-            }
-            // Просроченную ежедневную задачу не «догоняем» по всем пропущенным дням — ставим на завтра.
-            if (next.isBefore(today)) next = when (task.repeatRule) {
-                "daily" -> today.plusDays(1)
-                "weekly" -> today.plusWeeks(1)
-                "monthly" -> today.plusMonths(1)
-                else -> today
-            }
+            var next = TaskRepeats.nextRepeatDate(base, task.repeatRule)
+            // Просроченную задачу не «догоняем» по всем пропущенным периодам — ставим следующий от сегодня.
+            if (next.isBefore(today)) next = TaskRepeats.nextRepeatDate(today, task.repeatRule)
             val assignee = if (task.rotate && memberUids.size >= 2 && task.assigneeUid.isNotBlank()) {
                 memberUids.firstOrNull { it != task.assigneeUid } ?: task.assigneeUid
             } else {
@@ -167,7 +172,15 @@ class TaskRepositoryImpl @Inject constructor(
                 id = "",
                 assigneeUid = assignee,
                 dueDate = next.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                subtasks = task.subtasks.map { it.copy(done = false) },
+                // Шаги сбрасываются под НОВЫЙ срок; у циклических сразу ключ новой эпохи.
+                subtasks = task.subtasks.map {
+                    it.copy(
+                        done = false,
+                        doneByUid = "",
+                        doneAt = null,
+                        cycleKey = if (it.hasCycle) TaskRepeats.cycleKeyFor(it.repeatRule, next) else it.cycleKey,
+                    )
+                },
                 done = false,
                 doneByUid = "",
                 doneAt = null,

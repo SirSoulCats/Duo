@@ -41,8 +41,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -120,17 +122,16 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (s.mode == TasksMode.LIST) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TaskFilter.CHIPS.forEach { f ->
-                                if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
-                                val n = s.counts[f] ?: 0
-                                FilterChip(
-                                    selected = s.filter == f,
-                                    onClick = { viewModel.setFilter(f) },
-                                    label = { Text(if (n > 0 && f != TaskFilter.ALL) "${f.title} · $n" else f.title, maxLines = 1) },
-                                )
-                            }
+                    // Чипы «чьи задачи» — и в списке, и в календаре (там фильтруют день).
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TaskFilter.CHIPS.forEach { f ->
+                            if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
+                            val n = s.counts[f] ?: 0
+                            FilterChip(
+                                selected = s.filter == f,
+                                onClick = { viewModel.setFilter(f) },
+                                label = { Text(if (n > 0 && f != TaskFilter.ALL) "${f.title} · $n" else f.title, maxLines = 1) },
+                            )
                         }
                     }
                     if (s.allTags.isNotEmpty()) {
@@ -274,6 +275,30 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
             onApply = viewModel::applyTemplate,
             onDelete = viewModel::deleteTemplate,
             onCreateNew = { viewModel.closeTemplates(); viewModel.openEditor(null) },
+        )
+    }
+
+    s.completingTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelComplete,
+            title = { Text("Кто выполнил?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("«${task.title}»", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Назначить задачу на:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { viewModel.confirmComplete(task, s.me?.uid.orEmpty()) }) { Text("Мне") }
+                        s.partner?.let { p ->
+                            Button(onClick = { viewModel.confirmComplete(task, p.uid) }) {
+                                Text(p.customNicknameByPartner.ifBlank { p.displayName }, maxLines = 1)
+                            }
+                        }
+                        Button(onClick = { viewModel.confirmComplete(task, "") }) { Text("Вместе") }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = viewModel::cancelComplete) { Text("Отмена") } },
         )
     }
 
@@ -480,7 +505,7 @@ fun TaskRow(
                         Checkbox(checked = st.done, onCheckedChange = { onSubtask(i) }, modifier = Modifier.size(32.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            st.title,
+                            st.title + if (st.hasCycle) " ↻" else "",
                             style = MaterialTheme.typography.bodyMedium,
                             textDecoration = if (st.done) TextDecoration.LineThrough else null,
                             color = if (st.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -514,7 +539,7 @@ private fun MetaPill(text: String, alert: Boolean) {
 
 fun priorityFlag(p: Int): String = when (p) { 3 -> "🔴"; 2 -> "🟠"; 1 -> "🔵"; else -> "" }
 fun priorityTitle(p: Int): String = when (p) { 3 -> "Высокий"; 2 -> "Средний"; 1 -> "Низкий"; else -> "Нет" }
-fun repeatLabel(rule: String): String = when (rule) { "daily" -> "ежедневно"; "weekly" -> "еженедельно"; "monthly" -> "ежемесячно"; else -> "" }
+fun repeatLabel(rule: String): String = app.duo.home.data.model.TaskRepeats.label(rule)
 
 fun dueLabel(due: LocalDate, today: LocalDate): String = when (due) {
     today -> "сегодня"
