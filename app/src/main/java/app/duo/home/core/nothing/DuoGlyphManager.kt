@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.nothing.ketchum.Common
+import com.nothing.ketchum.Glyph
 import com.nothing.ketchum.GlyphFrame
 import com.nothing.ketchum.GlyphManager
 
@@ -11,13 +13,15 @@ import com.nothing.ketchum.GlyphManager
  * Glyph-подсветка Nothing Phone (3a) Pro на **официальном Glyph SDK**
  * (Glyph Developer Kit, `com.nothing.ketchum`, AAR в `app/libs/`).
  *
- * Lifecycle (по README GDK): [init] в начале работы приложения → асинхронный сервис,
- * `register()` — выдача разрешения, каждый показ — `openSession()` → действие → `closeSession()`.
- * На любых других устройствах и при любой ошибке SDK все вызовы молча пропускаются.
+ * Жизненный цикл — по **Example 1** из README GDK:
+ * `init(callback)` в onCreate → в `onServiceConnected`: `register(Glyph.DEVICE_*)`
+ * (пометка адаптированного устройства — без неё SDK остаётся на дефолтном 22111
+ * и присылает чужую раскладку каналов!) → `openSession()` **один раз**;
+ * `closeSession()` — при отключении сервиса. Показы идут по уже открытой сессии,
+ * без open/close на каждый вызов (иначе анимация отменяется).
  *
- * Публичный API не менялся ([playHeartbeatGlyph], [setProgress], [clearProgress]) —
- * call-site'ы (обнимашки, ETA, таймеры, покупки) работают как раньше, но теперь реально светят.
- * Дополнительно: [playPattern] по [GlyphPattern] из настроек «Глифы».
+ * На любых других устройствах и при любой ошибке SDK все вызовы молча пропускаются.
+ * Публичный API не менялся ([playHeartbeatGlyph], [setProgress], [clearProgress]).
  *
  * Для отладки на debug-сборке (ключ «test» в манифесте):
  * `adb shell settings put global nt_glyph_interface_debug_enable 1` (авто-сброс через 48 ч).
@@ -38,6 +42,9 @@ object DuoGlyphManager {
     @Volatile
     private var serviceConnected = false
 
+    @Volatile
+    private var sessionOpen = false
+
     /** Глифы включены пользователем (настройки «Глифы»); источник истины — NotificationSettings. */
     @Volatile
     var enabled: Boolean = false
@@ -56,17 +63,35 @@ object DuoGlyphManager {
     fun isServiceConnected(): Boolean = serviceConnected
 
     /**
-     * Повторная регистрация в Glyph SDK. Нужна после включения adb-отладки
-     * и после подключения сервиса (сразу после [init] сервис ещё не подключён —
-     * первый `register()` в это момент почти всегда возвращает false).
+     * Регистрация с пометкой адаптированного устройства (Example 1 GDK):
+     * `register(Glyph.DEVICE_24111)` и т.д. по модели. Без пометки регистрация проходит,
+     * но `getGlyphFrameBuilder()` остаётся на дефолтном 22111 — кадры для 3a
+     * строятся с чужой раскладкой и сервис их не показывает.
      */
     fun tryRegister(): Boolean {
         val m = manager ?: return false
-        val ok = runCatching { m.register() }.getOrDefault(false)
+        val device = targetDevice()
+        val ok = runCatching {
+            if (device != null) m.register(device) else m.register()
+        }.getOrDefault(false)
         registered = ok
-        Log.i(TAG, "register retry: $ok (service=$serviceConnected)")
+        Log.i(TAG, "register(${device ?: "no-arg"}): $ok (service=$serviceConnected)")
         return ok
     }
+
+    /** Glyph.DEVICE_* по модели (Common.is…), иначе null → register() без пометки. */
+    private fun targetDevice(): String? = runCatching {
+        when {
+            Common.is20111() -> Glyph.DEVICE_20111
+            Common.is22111() -> Glyph.DEVICE_22111
+            Common.is23111() -> Glyph.DEVICE_23111
+            Common.is23113() -> Glyph.DEVICE_23113
+            Common.is24111() -> Glyph.DEVICE_24111
+            Common.is25111() -> Glyph.DEVICE_25111
+            Common.is25131() -> Glyph.DEVICE_25131
+            else -> null
+        }
+    }.getOrNull()
 
     /**
      * Инициализация менеджера. Идемпотентна; на не-Nothing-устройствах — no-op.
@@ -80,30 +105,39 @@ object DuoGlyphManager {
             m.init(object : GlyphManager.Callback {
                 override fun onServiceConnected(componentName: ComponentName) {
                     serviceConnected = true
-                    Log.d(TAG, "glyph service connected: $componentName")
-                    // Сервис подключён — только теперь register() имеет смысл.
+                    // Example 1: сначала регистрация с устройством, потом сессия.
                     tryRegister()
+                    runCatching { m.openSession(); sessionOpen = true }
+                        .onFailure { Log.w(TAG, "openSession failed: ${it.message}") }
+                    Log.d(TAG, "glyph service connected: $componentName (session=$sessionOpen)")
                 }
 
                 override fun onServiceDisconnected(componentName: ComponentName) {
                     serviceConnected = false
+                    sessionOpen = false
+                    runCatching { m.closeSession() }
                     Log.d(TAG, "glyph service disconnected")
                 }
             })
-            // Первая попытка (сервис может уже быть подключён); если нет — повтор в onServiceConnected.
+            // Первая попытка (сервис может уже быть подключён); повтор — в onServiceConnected.
             tryRegister()
             Log.d(TAG, "init done: registered=$registered service=$serviceConnected")
         }.onFailure { Log.w(TAG, "glyph init failed: ${it.message}") }
     }
 
-    /** Открыть сессию, выполнить действие, закрыть сессию. Всё за runCatching. */
+    /**
+     * Показ по **открытой** сессии (открывается один раз в onServiceConnected —
+     * open/close на каждый вызов отменяет анимацию, см. README GDK).
+     */
     private fun withSession(name: String, action: GlyphManager.() -> Unit) {
         if (!enabled) return
         val m = manager ?: return
         runCatching {
-            m.openSession()
+            if (!sessionOpen) {
+                m.openSession()
+                sessionOpen = true
+            }
             m.action()
-            m.closeSession()
         }.onFailure { Log.d(TAG, "$name skipped: ${it.message}") }
     }
 
