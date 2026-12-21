@@ -81,7 +81,6 @@ object DuoGlyphManager {
         val m = manager ?: return
         runCatching {
             m.openSession()
-            runCatching { m.stopCurrentTask() }
             m.action()
             m.closeSession()
         }.onFailure { Log.d(TAG, "$name skipped: ${it.message}") }

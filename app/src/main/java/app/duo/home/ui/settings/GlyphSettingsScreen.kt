@@ -122,9 +122,9 @@ fun GlyphSettingsScreen(onBack: () -> Unit, viewModel: GlyphSettingsViewModel = 
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DuoLabel("ТЕСТ (когда тумблер включён)")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                TestButton("Пульс", glyphOn) { DuoGlyphManager.playPattern(GlyphPattern.PULSE) }
-                                TestButton("Сердце", glyphOn) { DuoGlyphManager.playPattern(GlyphPattern.HEARTBEAT) }
-                                TestButton("Вспышка", glyphOn) { DuoGlyphManager.playPattern(GlyphPattern.FLASH_ALL) }
+                                TestButton("Пульс", glyphOn, Modifier.weight(1f)) { DuoGlyphManager.playPattern(GlyphPattern.PULSE) }
+                                TestButton("Сердце", glyphOn, Modifier.weight(1f)) { DuoGlyphManager.playPattern(GlyphPattern.HEARTBEAT) }
+                                TestButton("Вспышка", glyphOn, Modifier.weight(1f)) { DuoGlyphManager.playPattern(GlyphPattern.FLASH_ALL) }
                             }
                             Text(
                                 "Прогресс на кольце: ${progress.toInt()} / ${DuoGlyphManager.LED_COUNT}",
@@ -183,8 +183,8 @@ private fun StatusRow(label: String, ok: Boolean) {
 }
 
 @Composable
-private fun TestButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f)) {
+private fun TestButton(label: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
