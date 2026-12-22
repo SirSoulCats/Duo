@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Настройки темы бэкапим, токены устройств — нет (они уникальны для телефона) -->
+    <!-- Бэкапим настройки темы/уведомлений. НЕ бэкапим device_identity.preferences_pb:
+         там device_id, device-токены И API-ключи Gemini (аудит §4-S2, docs/SECURITY.md). -->
     <include domain="file" path="datastore/" />
     <exclude domain="file" path="datastore/device_identity.preferences_pb" />
 </full-backup-content>

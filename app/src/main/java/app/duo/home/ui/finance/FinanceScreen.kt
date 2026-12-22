@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.security.SecureWindow
 import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
@@ -75,13 +76,16 @@ import java.util.Locale
 private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
 private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
 
-/** Вкладка «Финансы» (Фаза 5): общие траты и баланс пары, чеки ФНС по QR, регулярные платежи, счётчики. */
+/** Вкладка «Финансы»: общие траты и баланс пары, чеки ФНС по QR, регулярные платежи, счётчики. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+
+    // 🔒 Деньги и чеки: пока мы на экране — окно FLAG_SECURE (нет превью в «недавних», скриншотов и записи).
+    SecureWindow()
 
     if (s.scanning) {
         BackHandler { viewModel.stopScan() }

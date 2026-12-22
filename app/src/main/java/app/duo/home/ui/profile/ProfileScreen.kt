@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.security.SecureWindow
 import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
@@ -78,6 +79,9 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
             viewModel.clearMessage()
         }
     }
+
+    // 🔒 Профиль и код приглашения: пока мы на экране — окно FLAG_SECURE.
+    SecureWindow()
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Scaffold(
