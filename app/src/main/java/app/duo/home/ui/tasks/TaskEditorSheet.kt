@@ -86,6 +86,8 @@ fun TaskEditorSheet(
 ) {
     val isNew = task.id.isBlank()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val tasksVm: TasksViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    var voiceError by remember { mutableStateOf<String?>(null) }
 
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var notes by rememberSaveable(task.id) { mutableStateOf(task.notes) }
@@ -162,9 +164,25 @@ fun TaskEditorSheet(
                 label = { Text("Что нужно сделать?") },
                 placeholder = { Text("Купить корм коту") },
                 singleLine = true,
+                trailingIcon = {
+                    app.duo.home.core.voice.VoiceMicIcon(
+                        onText = { raw ->
+                            title = raw.take(140)
+                            tasksVm.polishVoice(raw) { polished, due ->
+                                title = polished.take(140)
+                                if (due != null) dueIso = due
+                            }
+                        },
+                        onError = { voiceError = it },
+                    )
+                },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (voiceError != null) {
+                Text(voiceError!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(4.dp))
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = notes,

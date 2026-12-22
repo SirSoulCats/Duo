@@ -272,7 +272,7 @@ fun MoreScreen(
                 )
                 SettingRow(
                     title = "Разрешения и фон",
-                    subtitle = "Уведомления, батарея, настройки с ограниченным доступом",
+                    subtitle = "Уведомления, батарея, ограниченный доступ, ИИ (Gemini)",
                     leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenPermissions,
