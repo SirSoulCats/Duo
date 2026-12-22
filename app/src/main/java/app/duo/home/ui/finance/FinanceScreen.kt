@@ -172,7 +172,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 }
                 TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
             }
-            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary, viewModel) else NoDebtsCard()
+            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary, viewModel)
             if (s.filterCategory != null) {
                 Spacer(Modifier.height(2.dp))
                 FilterChip(
@@ -266,15 +266,6 @@ fun PayerBadge(uid: String, s: FinanceUiState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NoDebtsCard() {
-    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
-        DuoLabel("Общий кошелёк")
-        Text("В паре никто никому не должен 🤝", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Записывайте траты и отмечайте, кто платил — без долей и расчётов.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
 private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.usecase.MonthSummary, viewModel: FinanceViewModel) {
     DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -307,7 +298,6 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                 PayerBadge(uid = s.partner.uid, s = s)
                 Text(FinanceMath.money(summary.paidByPartner), style = MaterialTheme.typography.bodySmall)
             }
-            Text("Никто никому не должен — это просто статистика.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         if (summary.byCategory.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
