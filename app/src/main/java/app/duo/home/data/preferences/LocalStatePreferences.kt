@@ -79,19 +79,19 @@ class LocalStatePreferences @Inject constructor(
         context.deviceDataStore.edit { it[Keys.LAST_CLIPBOARD_HASH] = hash }
     }
 
-    /** Записывать выполненные задачи в личный календарь (Фаза 2). Настройка на устройство. */
+    /** Записывать выполненные задачи в личный календарь. Настройка на устройство. */
     val calendarLogEnabled: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.CALENDAR_LOG] ?: false }
     suspend fun setCalendarLogEnabled(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.CALENDAR_LOG] = enabled }
     }
 
-    /** Собирать промокоды из входящих СМС (Фаза 7.5). Настройка на устройство. */
+    /** Собирать промокоды из входящих СМС. Настройка на устройство. */
     val promoFromSms: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.PROMO_FROM_SMS] ?: false }
     suspend fun setPromoFromSms(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.PROMO_FROM_SMS] = enabled }
     }
 
-    /** Ключ Gemini API для ИИ-функций (Фаза 10): сортировщик ссылок, умный голосовой ввод. Только на устройстве. */
+    /** Ключ Gemini API для ИИ-функций: сортировщик ссылок, умный голосовой ввод. Только на устройстве. */
     val geminiApiKey: Flow<String> = context.deviceDataStore.data.map { it[Keys.GEMINI_API_KEY] ?: "" }
     suspend fun setGeminiApiKey(key: String) {
         context.deviceDataStore.edit { it[Keys.GEMINI_API_KEY] = key.trim() }

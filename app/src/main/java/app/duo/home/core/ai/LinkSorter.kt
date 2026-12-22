@@ -6,7 +6,7 @@ import app.duo.home.domain.repository.DashboardRepository
 import kotlinx.coroutines.flow.first
 
 /**
- * Сортировщик ссылок (Фаза 10): Gemini смотрит URL и заголовок и выбирает
+ * Сортировщик ссылок: Gemini смотрит URL и заголовок и выбирает
  * категорию из закрытого списка. Без ключа — молча ничего не меняется
  * (ссылка остаётся на хост-эвристике из [app.duo.home.core.util.SmartClipboard.guessLinkCategory]).
  */

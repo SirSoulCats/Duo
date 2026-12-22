@@ -612,7 +612,7 @@ data class ImportantDate(
     val createdByUid: String = "",
 )
 
-/** `documents/{docId}` — семейный архив: сканы и номера документов (Фаза 9.1). */
+/** `documents/{docId}` — семейный архив: сканы и номера документов. */
 data class FamilyDocument(
     @DocumentId val id: String = "",
     val title: String = "",

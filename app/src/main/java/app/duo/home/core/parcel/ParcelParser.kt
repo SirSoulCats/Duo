@@ -17,7 +17,7 @@ data class ParsedParcel(
 )
 
 /**
- * Парсер посылок из СМС и уведомлений (Фаза 8). Чистый, без Android-зависимостей.
+ * Парсер посылок из СМС и уведомлений. Чистый, без Android-зависимостей.
  *
  * Трек-номера: индексы Почты России (`AB123456789RU`), 13-значные (новый СДЭК и др.),
  * 10-значные — только при явном упоминании перевозчика (иначе это могут быть
@@ -47,7 +47,7 @@ object ParcelParser {
      * один лишь срок хранения посылкой не считается).
      */
     fun parse(text: String, fallbackShop: String = "", today: LocalDate = LocalDate.now()): ParsedParcel? {
-        val t = text.trim()
+        val t = text.trim().take(app.duo.home.core.util.TextLimits.INPUT_MAX)
         if (t.isEmpty()) return null
         val low = t.lowercase()
 

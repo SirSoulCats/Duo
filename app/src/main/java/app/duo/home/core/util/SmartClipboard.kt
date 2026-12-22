@@ -9,7 +9,7 @@ import java.time.ZoneId
 
 /**
  * «Умный буфер обмена»: распознаём в скопированном тексте ссылку или промокод
- * и предлагаем сохранить в 1 тап. Фаза 7 — авто-парсер промокодов:
+ * и предлагаем сохранить в 1 тап. Авто-парсер промокодов:
  * код достаётся и из промо-ссылок (query/path), вместе с магазином (по хосту),
  * скидкой («−20 %», «скидка 500 ₽») и сроком («до 31.12.2026», «до 31 декабря»).
  *
@@ -41,7 +41,7 @@ object SmartClipboard {
         val clip = cm.primaryClip ?: return null
         if (clip.itemCount == 0) return null
         val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
-        return text.takeIf { it.isNotBlank() && it.length <= 2000 }
+        return text.takeIf { it.isNotBlank() && it.length <= TextLimits.INPUT_MAX }
     }
 
     /**
@@ -49,7 +49,7 @@ object SmartClipboard {
      * Приоритет: промо-ссылка → обычная ссылка → промокод в тексте.
      */
     fun analyze(text: String?, today: LocalDate = LocalDate.now()): Insight? {
-        val t = text?.trim().orEmpty()
+        val t = text?.trim()?.take(TextLimits.INPUT_MAX).orEmpty()
         if (t.isEmpty()) return null
         extractUrl(t)?.let { url ->
             val host = hostOf(url)

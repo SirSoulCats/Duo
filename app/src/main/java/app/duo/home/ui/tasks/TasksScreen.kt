@@ -80,7 +80,7 @@ import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
 import java.time.LocalDate
 
-/** Раздел «Задачи» (Фаза 2): фильтры, теги, группы по срокам, редактор, повторы, «чья очередь», «подпихнуть». */
+/** Раздел «Задачи»: фильтры, теги, группы по срокам, редактор, повторы, «чья очередь», «подпихнуть». */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltViewModel()) {

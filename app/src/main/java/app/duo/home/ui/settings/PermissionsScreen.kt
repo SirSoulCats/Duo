@@ -83,9 +83,9 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
         notificationsGranted = hasNotificationPermission(context)
     }
 
-    // Фаза 7.5: промо из уведомлений и СМС
+    // Промо из уведомлений и СМС
     val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
-    // Фаза 10: ключ Gemini для ИИ-функций
+    // Ключ Gemini для ИИ-функций
     val geminiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
     var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
     var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }

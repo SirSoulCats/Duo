@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 /**
@@ -49,7 +48,8 @@ class DuoHardwareKeyService : AccessibilityService() {
         if (learning) {
             if (event.action == KeyEvent.ACTION_UP) {
                 learning = false
-                runBlocking { prefs.update { it.copy(hardwareKeyCode = event.keyCode) } }
+                // Запись в DataStore асинхронно: onKeyEvent — главный поток, runBlocking здесь даёт джиттер.
+                scope.launch { prefs.update { it.copy(hardwareKeyCode = event.keyCode) } }
             }
             return true
         }

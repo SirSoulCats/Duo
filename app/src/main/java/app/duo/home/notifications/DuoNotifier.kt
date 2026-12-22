@@ -17,7 +17,6 @@ import app.duo.home.core.nothing.GlyphPatterns
 import app.duo.home.data.preferences.AppearancePreferences
 import app.duo.home.data.preferences.NotificationPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -51,12 +50,13 @@ class DuoNotifier @Inject constructor(
      * помечают событие «показанным» только в этом случае, иначе оно дождётся разрешения.
      */
     // canPost() в начале функции проверяет POST_NOTIFICATIONS (API 33+) и areNotificationsEnabled().
+    // suspend: чтение DataStore (nothingMode/тихие часы) — из корутины, без runBlocking на главном потоке (FCM приходит в main).
     @SuppressLint("MissingPermission")
-    fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null): Boolean {
+    suspend fun show(id: Int, channelId: String, title: String, text: String, deepLink: String? = null): Boolean {
         if (!canPost()) return false
-        val nothingMode = runBlocking { runCatching { appearance.current().nothingMode }.getOrDefault(false) }
+        val nothingMode = runCatching { appearance.current().nothingMode }.getOrDefault(false)
         // Тихие часы: обычные уведомления уходят в беззвучный канал; срочные (если разрешено) — как есть.
-        val quiet = runBlocking { runCatching { notificationPrefs.current() }.getOrNull() }
+        val quiet = runCatching { notificationPrefs.current() }.getOrNull()
         val effectiveChannel = when {
             quiet == null || !quiet.isQuietNow() -> channelId
             channelId in DuoNotificationChannels.ALWAYS_LOUD -> channelId
@@ -103,7 +103,7 @@ class DuoNotifier @Inject constructor(
     }
 
     /** Glyph-паттерн канала уведомления (настройки «Глифы»; тихие часы и живой прогресс — null). */
-    private fun fireGlyphPattern(channelId: String) {
+    private suspend fun fireGlyphPattern(channelId: String) {
         if (!glyphEnabledNow()) return
         val pattern = GlyphPatterns.patternForChannel(channelId) ?: return
         DuoGlyphManager.playPattern(pattern)
@@ -113,9 +113,8 @@ class DuoNotifier @Inject constructor(
      * Тумблер «Глифы» из DataStore — читаем напрямую, а не из кэша: пуш может прийти в
      * фоновый процесс, где MainActivity ещё не стартовал и кэш [DuoGlyphManager.enabled] пуст.
      */
-    private fun glyphEnabledNow(): Boolean = runBlocking {
+    private suspend fun glyphEnabledNow(): Boolean =
         runCatching { notificationPrefs.current().glyphEnabled }.getOrDefault(false)
-    }
 
     /**
      * Постоянное уведомление с прогрессом (режим «В магазине»): тихое, не смахивается,
@@ -123,7 +122,7 @@ class DuoNotifier @Inject constructor(
      */
     // canPost() в начале функции проверяет POST_NOTIFICATIONS (API 33+) и areNotificationsEnabled().
     @SuppressLint("MissingPermission")
-    fun showProgress(id: Int, channelId: String, title: String, text: String, progress: Int, max: Int) {
+    suspend fun showProgress(id: Int, channelId: String, title: String, text: String, progress: Int, max: Int) {
         if (!canPost()) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

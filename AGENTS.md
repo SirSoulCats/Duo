@@ -42,7 +42,7 @@
 - **CI/CD** (`.github/workflows/`):
   - `android-ci.yml` — на push в любые ветки (кроме тегов `v*`), `pull_request` и `workflow_dispatch`: unit-тесты + debug APK + артефакт + публикация скользящего пре-релиза `test-latest`;
   - `release.yml` — на тег `vX.Y.Z`: релизный APK → GitHub Release с заметками из `CHANGELOG.md`.
-- **Документация:** `README.md`, `CHANGELOG.md` (Keep a Changelog + SemVer), `ROADMAP.md` (фазы), `ARCHITECTURE.md`, `docs/SETUP.md`, `docs/RELEASING.md`, `docs/DESIGN.md`, `docs/design/`, `docs/licenses/`, а также `firestore.rules` в корне.
+- **Документация:** `README.md`, `CHANGELOG.md` (Keep a Changelog + SemVer), `ROADMAP.md` (планы релизов), `ARCHITECTURE.md`, `docs/SETUP.md`, `docs/RELEASING.md`, `docs/DESIGN.md`, `docs/design/`, `docs/licenses/`, а также `firestore.rules` в корне.
 - `docs/ANDROID_ENGINEERING_PLAYBOOK.md` создан по итогам аудита от **12.12.2026** (ревизия `bf03c90`); создавать или переписывать его мимо отдельной задачи не следует.
 
 ---
