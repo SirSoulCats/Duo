@@ -134,7 +134,7 @@ fun VoiceMicIcon(
     ) {
         Icon(
             imageVector = if (listening) Icons.Filled.Mic else Icons.Filled.MicNone,
-            contentDescription = if (listening) "Остановить запись" : "Голосовой ввод",
+            contentDescription = if (listening) "Остановить запись" else "Голосовой ввод",
             tint = if (listening) androidx.compose.material3.MaterialTheme.colorScheme.primary else tint,
         )
     }
