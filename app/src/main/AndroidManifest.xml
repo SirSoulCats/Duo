@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Фаза 2: автозапись «✅ задача» в личный Google Calendar (включается в настройках) -->
+    <!-- Автозапись «✅ задача» в личный Google Calendar (включается в настройках) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
@@ -440,7 +440,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- ===== Фаза 6: быстрые действия вне приложения; Фаза 7: «Поделиться → Duo» ===== -->
+        <!-- ===== Быстрые действия вне приложения; «Поделиться → Duo» ===== -->
         <activity
             android:name=".quick.QuickActionActivity"
             android:excludeFromRecents="true"
@@ -540,7 +540,7 @@
                 android:resource="@xml/duo_widget_info" />
         </receiver>
 
-        <!-- Фаза 7.5: авто-сбор промокодов из пушей и СМС (локально) -->
+        <!-- Авто-сбор промокодов из пушей и СМС (локально) -->
         <service
             android:name=".core.promo.PromoNotificationListener"
             android:exported="true"

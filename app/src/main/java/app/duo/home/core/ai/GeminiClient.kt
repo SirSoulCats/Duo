@@ -9,7 +9,7 @@ import java.net.URL
 
 /**
  * Клиент Gemini API (Google AI Studio) для ИИ-функций Duo: сортировка ссылок
- * и умный голосовой ввод (Фаза 10).
+ * и умный голосовой ввод.
  *
  * Ключ — бесплатный, из Google AI Studio (без карты): https://aistudio.google.com/apikey.
  * Модель закреплена ([MODEL], flash-lite — free tier для классификации/JSON по данным

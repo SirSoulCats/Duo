@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
 /**
- * Голосовой ввод (Фаза 10): системный SpeechRecognizer, русский, on-device.
+ * Голосовой ввод: системный SpeechRecognizer, русский, on-device.
  * Кнопка сама запрашивает RECORD_AUDIO; текст отдаётся как есть — «умную»
  * обработку (заголовок + дата) делает вызывающий через Gemini при наличии ключа.
  */

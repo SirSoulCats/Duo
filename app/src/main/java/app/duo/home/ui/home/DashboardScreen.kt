@@ -103,7 +103,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.aspectRatio
 
 /**
- * Дашборд «Сегодня» (Фаза 1): шапка пары, умный буфер обмена, карточки
+ * Дашборд «Сегодня»: шапка пары, умный буфер обмена, карточки
  * партнёр/задачи/ужин/посылки/промокоды/даты/баланс, pull-to-refresh.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -676,7 +676,7 @@ private fun ParcelsCard(count: Int, nearest: String?, modifier: Modifier = Modif
             Text("$count в пути", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             nearest?.let { Hint(it) }
         } else {
-            Hint("Ничего не ждём. Учёт посылок — Фаза 8.")
+            Hint("Ничего не ждём — новые посылки придут сюда сами из СМС и уведомлений ПВЗ.")
         }
     }
 }
@@ -689,7 +689,7 @@ private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUse
         }
         if (promocodes.isEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Hint("Скопируйте промокод — Duo предложит сохранить его в 1 тап. Авто-парсер уведомлений — Фаза 7.")
+            Hint("Скопируйте промокод — Duo предложит сохранить его в 1 тап.")
         } else {
             promocodes.take(3).forEach { p ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

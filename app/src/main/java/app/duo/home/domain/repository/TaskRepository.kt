@@ -4,7 +4,7 @@ import app.duo.home.data.model.Task
 import app.duo.home.data.model.TaskTemplate
 import kotlinx.coroutines.flow.Flow
 
-/** Задачи дома (Фаза 2). */
+/** Задачи дома. */
 interface TaskRepository {
     /** Все открытые задачи + выполненные за последние [doneWithinDays] дней. */
     fun observeTasks(familyId: String, doneWithinDays: Int = 14): Flow<List<Task>>
