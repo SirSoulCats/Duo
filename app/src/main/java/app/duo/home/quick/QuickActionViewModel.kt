@@ -54,6 +54,7 @@ class QuickActionViewModel @Inject constructor(
     private val shopping: ShoppingRepository,
     private val statusUpdater: StatusUpdater,
     private val haptics: DuoHaptics,
+    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val ui = MutableStateFlow(QuickUiState())
@@ -106,6 +107,24 @@ class QuickActionViewModel @Inject constructor(
 
     fun saveLink(link: SmartClipboard.Insight.Link) = run("Ссылка сохранена 🔗") { me, _ ->
         dashboard.saveLink(me.familyId, SavedLink(url = link.url, category = link.category, title = link.host))
+            .onSuccess { saved -> app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, me.familyId, saved) }
+            .map { }
+    }
+
+    /** «Умный» голосовой ввод: без ключа — вызывающий оставляет сырой текст. */
+    fun polishVoice(raw: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            if (key.isEmpty()) return@launch
+            val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceTaskParser.prompt(raw), key)
+            val parsed = app.duo.home.core.ai.VoiceTaskParser.parse(out) ?: return@launch
+            onResult(parsed.title)
+        }
+    }
+
+    /** Ошибка голосового ввода — показываем в шторке. */
+    fun showVoiceError(message: String) {
+        ui.update { it.copy(error = message) }
     }
 
     fun savePromo(promo: SmartClipboard.Insight.Promo, shop: String) = run("Промокод сохранён 🎟️") { me, _ ->

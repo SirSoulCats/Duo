@@ -169,10 +169,25 @@ class DashboardRepositoryImpl @Inject constructor(
         col(familyId, FirestorePaths.PARCELS).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<Parcel>() }
     }
 
-    override suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
+    override suspend fun saveLink(familyId: String, link: SavedLink): Result<SavedLink> = runCatching {
         val ref = col(familyId, FirestorePaths.LINKS).document()
-        ref.set(link.copy(id = ref.id, createdAt = Dates.now())).await()
+        val saved = link.copy(id = ref.id, createdAt = Dates.now())
+        ref.set(saved).await()
+        saved
     }
+
+    override suspend fun updateLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
+        require(link.id.isNotBlank()) { "updateLink: пустой id" }
+        col(familyId, FirestorePaths.LINKS).document(link.id).set(link).await()
+        Unit
+    }
+
+    override suspend fun deleteLink(familyId: String, id: String): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.LINKS).document(id).delete().await()
+        Unit
+    }
+
+    override fun observeSavedLinks(familyId: String): Flow<List<SavedLink>> = col(familyId, FirestorePaths.LINKS).observe()
 
     override suspend fun addImportantDate(familyId: String, date: ImportantDate): Result<Unit> = runCatching {
         val ref = col(familyId, FirestorePaths.IMPORTANT_DATES).document()

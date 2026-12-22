@@ -190,6 +190,15 @@ private fun QuickAddContent(s: QuickUiState, vm: QuickActionViewModel) {
     OutlinedTextField(
         value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         placeholder = { Text(if (mode == "task") "Например: вынести мусор" else "Например: молоко 2 л") },
+        trailingIcon = {
+            app.duo.home.core.voice.VoiceMicIcon(
+                onText = { raw ->
+                    text = raw.take(120)
+                    vm.polishVoice(raw) { polished -> text = polished.take(120) }
+                },
+                onError = { vm.showVoiceError(it) },
+            )
+        },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
     )
     if (mode == "task") {

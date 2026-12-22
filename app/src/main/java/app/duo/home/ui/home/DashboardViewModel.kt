@@ -344,7 +344,13 @@ class DashboardViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             dashboard.saveLink(m.familyId, SavedLink(url = url, category = category, title = title.trim()))
-                .onSuccess { haptics.success(); transient.update { it.copy(message = "Ссылка сохранена 🔗") }; dismissClipboard(markHandled = true) }
+                .onSuccess { saved ->
+                    haptics.success()
+                    transient.update { it.copy(message = "Ссылка сохранена 🔗") }
+                    dismissClipboard(markHandled = true)
+                    // ИИ-уточнение категории в фоне (молча, без ключа — без изменений).
+                    app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, saved)
+                }
                 .onFailure { e -> transient.update { it.copy(message = "Не удалось сохранить: ${e.message}") } }
         }
     }

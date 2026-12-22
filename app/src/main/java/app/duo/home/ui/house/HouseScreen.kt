@@ -77,6 +77,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -393,6 +396,7 @@ private fun ParcelsSection(
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
     var addPromo by remember { mutableStateOf(false) }
     var addParcel by remember { mutableStateOf(false) }
+    var linkFilter by rememberSaveable { mutableStateOf("все") }
 
     // 📦 QR, снятый плиткой «QR посылки»: забираем значение и создаём запись.
     val qrValue by app.duo.home.quick.ParcelQrBus.pending.collectAsStateWithLifecycle()
@@ -481,6 +485,41 @@ private fun ParcelsSection(
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 TextButton(onClick = { hub.setPromoUsed(promo, !promo.used) }) { Text(if (promo.used) "Вернуть" else "Использован") }
+                            }
+                        }
+                    }
+                    item(key = "links_h", contentType = "header") { DuoLabel("🔗 Ссылки · ${h.links.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    if (h.links.isEmpty()) {
+                        item(key = "links_empty", contentType = "empty") {
+                            Text("Ссылки приходят из «Поделиться → Duo». С ключом Gemini Duo сам раскладывает их по категориям.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        item(key = "links_filter", contentType = "filter") {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (listOf("все") + app.duo.home.core.ai.LinkSorter.CATEGORIES.toList()).forEach { c ->
+                                    FilterChip(selected = linkFilter == c, onClick = { linkFilter = c }, label = { Text(c) })
+                                }
+                            }
+                        }
+                        item(key = "links_sort", contentType = "action") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { hub.sortLinksSmart() }) { Text("↻ Умно отсортировать") }
+                            }
+                        }
+                        items(h.links.filter { linkFilter == "все" || it.category == linkFilter }, key = { it.id }, contentType = { "link" }) { l ->
+                            val linkContext = LocalContext.current
+                            DuoCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { runCatching { linkContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url))) } },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(l.title.ifBlank { l.url }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${l.category} · тап — открыть", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(onClick = { hub.deleteLink(l.id) }) { Icon(Icons.Filled.Close, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                }
                             }
                         }
                     }

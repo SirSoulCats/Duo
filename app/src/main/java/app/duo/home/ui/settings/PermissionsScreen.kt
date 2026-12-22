@@ -30,8 +30,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -83,6 +85,8 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
 
     // Фаза 7.5: промо из уведомлений и СМС
     val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
+    // Фаза 10: ключ Gemini для ИИ-функций
+    val geminiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
     var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
     var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -214,6 +218,48 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                             },
                         )
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("ИИ-функции (Gemini)", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Сортировщик ссылок и умный голосовой ввод. Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    var keyDraft by remember(geminiKey) { mutableStateOf(geminiKey) }
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("API-ключ Gemini") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                        trailingIcon = {
+                            if (geminiKey.isNotBlank()) Icon(Icons.Filled.CheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DuoPrimaryButton(
+                            text = if (geminiKey.isBlank()) "Сохранить ключ" else "Обновить ключ",
+                            onClick = { viewModel.saveGeminiKey(keyDraft) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (geminiKey.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(onClick = { viewModel.saveGeminiKey(""); keyDraft = "" }) { Text("Очистить") }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (geminiKey.isNotBlank()) "Ключ задан ✓ — ИИ включён" else "Ключ не задан — ИИ выключен",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 DuoCard(modifier = Modifier.fillMaxWidth()) {

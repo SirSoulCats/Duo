@@ -19,6 +19,7 @@ import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -98,7 +99,19 @@ class TasksViewModel @Inject constructor(
     private val haptics: DuoHaptics,
     private val partnerPush: app.duo.home.notifications.PartnerPush,
     private val notificationPrefs: NotificationPreferences,
+    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
+
+    /** «Умный» голосовой ввод (Ф10): с ключом Gemini чистит заголовок и достаёт дату; без ключа — молча. */
+    fun polishVoice(raw: String, onResult: (title: String, dueIso: String?) -> Unit) {
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            if (key.isEmpty()) return@launch
+            val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceTaskParser.prompt(raw), key)
+            val parsed = app.duo.home.core.ai.VoiceTaskParser.parse(out) ?: return@launch
+            onResult(parsed.title, parsed.dueIso)
+        }
+    }
 
     /** Спрашивать «кто выполнил?» при закрытии — настройка устройства («Забота»), по умолчанию выключено. */
     private val ownerAsk: StateFlow<Boolean> = notificationPrefs.settings

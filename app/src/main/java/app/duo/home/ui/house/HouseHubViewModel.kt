@@ -86,6 +86,7 @@ data class HouseHubState(
     val nearestDate: Pair<String, Long>? = null,
     val parcels: List<Parcel> = emptyList(),
     val promocodes: List<Promocode> = emptyList(),
+    val links: List<app.duo.home.data.model.SavedLink> = emptyList(),
     val message: String? = null,
 ) {
     val parcelsActive: Int get() = parcels.count { it.status != "забрано" }
@@ -103,6 +104,7 @@ class HouseHubViewModel @Inject constructor(
     private val dashboard: DashboardRepository,
     private val haptics: DuoHaptics,
     private val parcelCollector: app.duo.home.core.parcel.ParcelCollector,
+    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -121,12 +123,13 @@ class HouseHubViewModel @Inject constructor(
     private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
     private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
     private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
+    private val links = perFamily(emptyList<app.duo.home.data.model.SavedLink>()) { dashboard.observeSavedLinks(it) }
     private val ui = MutableStateFlow(HouseHubState())
 
     private val kitchen = combine(items, food, chemistry, meds) { i, f, c, m -> KitchenCounts(i, f, c, m) }
     private val cooking = combine(recipeList, todayMenu) { r, menu -> r to menu }
     private val houseFlows = combine(wiki, maintenance, dates, docs) { w, mt, d, dc -> HouseCounts(w, mt, d, dc) }
-    private val extras = combine(parcels, promocodes) { p, pr -> p to pr }
+    private val extras = combine(parcels, promocodes, links) { p, pr, l -> Triple(p, pr, l) }
 
     val state: StateFlow<HouseHubState> = combine(me, kitchen, cooking, houseFlows, extras, ui) { arr ->
         @Suppress("UNCHECKED_CAST")
@@ -134,7 +137,7 @@ class HouseHubViewModel @Inject constructor(
         val k = arr[1] as KitchenCounts
         val (recipeAll, menu) = arr[2] as Pair<List<Recipe>, List<MenuPlanEntry>>
         val h = arr[3] as HouseCounts
-        val (p, pr) = arr[4] as Pair<List<Parcel>, List<Promocode>>
+        val (p, pr, ls) = arr[4] as Triple<List<Parcel>, List<Promocode>, List<app.duo.home.data.model.SavedLink>>
         val u = arr[5] as HouseHubState
         val today = LocalDate.now()
         u.copy(
@@ -158,6 +161,7 @@ class HouseHubViewModel @Inject constructor(
             nearestDate = HouseViewModel.dateRows(h.dates, today).firstOrNull { it.daysLeft != null && it.daysLeft >= 0 }?.let { it.date.title to it.daysLeft!! },
             parcels = p.sortedByDescending { it.createdAt },
             promocodes = pr.sortedWith(compareBy<Promocode> { it.used }.thenBy { it.expiresAt ?: Long.MAX_VALUE }),
+            links = ls.sortedByDescending { it.createdAt },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseHubState())
 
@@ -309,6 +313,43 @@ class HouseHubViewModel @Inject constructor(
                 onSuccess = { haptics.success(); ui.update { it.copy(message = "Посылка добавлена 📦") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
+        }
+    }
+
+    /** 🔗 Удаление ссылки из ленты. */
+    fun deleteLink(id: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || id.isBlank()) return
+        viewModelScope.launch {
+            dashboard.deleteLink(m.familyId, id).fold(
+                onSuccess = { ui.update { it.copy(message = "Ссылка удалена") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 🔗 «Умно отсортировать»: Gemini пересматривает категории (нужен ключ в «Разрешения и фон»). */
+    fun sortLinksSmart() {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            if (key.isEmpty()) {
+                ui.update { it.copy(message = "Укажите ключ Gemini в «Разрешения и фон»") }
+                return@launch
+            }
+            val all = links.first()
+            if (all.isEmpty()) {
+                ui.update { it.copy(message = "Ссылок пока нет") }
+                return@launch
+            }
+            var changed = 0
+            all.take(30).forEach { link ->
+                if (app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, link)) changed++
+            }
+            ui.update {
+                it.copy(message = if (changed > 0) "ИИ обновил категорий: $changed" else "Категории уже верные — ИИ ничего не нашёл лучше")
+            }
         }
     }
 

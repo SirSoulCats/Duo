@@ -36,6 +36,7 @@ class LocalStatePreferences @Inject constructor(
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
         val PROMO_FROM_SMS = booleanPreferencesKey("promo_from_sms")
+        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
         val PANTRY_SORT = stringPreferencesKey("pantry_sort")
@@ -88,6 +89,12 @@ class LocalStatePreferences @Inject constructor(
     val promoFromSms: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.PROMO_FROM_SMS] ?: false }
     suspend fun setPromoFromSms(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.PROMO_FROM_SMS] = enabled }
+    }
+
+    /** Ключ Gemini API для ИИ-функций (Фаза 10): сортировщик ссылок, умный голосовой ввод. Только на устройстве. */
+    val geminiApiKey: Flow<String> = context.deviceDataStore.data.map { it[Keys.GEMINI_API_KEY] ?: "" }
+    suspend fun setGeminiApiKey(key: String) {
+        context.deviceDataStore.edit { it[Keys.GEMINI_API_KEY] = key.trim() }
     }
 
     /** Сортировка «Запасов» (По сроку / По названию / По отделу) — настройка на устройство. */
