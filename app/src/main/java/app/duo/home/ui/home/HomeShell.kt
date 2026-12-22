@@ -87,7 +87,6 @@ fun HomeShell(
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenCare: () -> Unit,
-    onOpenDev: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenGlyph: () -> Unit = {},
     pendingTab: String? = null,
@@ -184,7 +183,6 @@ fun HomeShell(
                         onOpenAppearance = onOpenAppearance,
                         onOpenPermissions = onOpenPermissions,
                         onOpenCare = onOpenCare,
-                        onOpenDev = onOpenDev,
                         onOpenBackup = onOpenBackup,
                         onOpenGlyph = onOpenGlyph,
                     )
@@ -194,28 +192,7 @@ fun HomeShell(
     }
 }
 
-/** Заглушка раздела, который появится в следующей фазе (с Фазы 5 все вкладки готовы; оставлено для будущих разделов). */
-@Composable
-fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
-    val animal = DuoTheme.style.animalTheme
-    val emoji = animal?.emoji ?: when (tab) {
-        HomeTab.TASKS -> "✅"
-        HomeTab.FINANCE -> "💸"
-        else -> "✨"
-    }
-    val (title, hint) = when (tab) {
-        HomeTab.FINANCE -> "Финансы" to "Общие расходы, чеки по QR, регулярные платежи и счётчики — Фаза 5."
-        else -> tab.title to "Скоро."
-    }
-    DuoScreenContainer(kind = tab.background) {
-        Column(Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding()) {
-            Spacer(Modifier.height(64.dp))
-            EmptyState(emoji = emoji, title = title, hint = hint)
-        }
-    }
-}
-
-/** Вкладка «Ещё»: настройки и будущие разделы. */
+/** Вкладка «Ещё»ущие разделы. */
 @Composable
 fun MoreScreen(
     contentPadding: PaddingValues,
@@ -223,7 +200,6 @@ fun MoreScreen(
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenCare: () -> Unit,
-    onOpenDev: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenGlyph: () -> Unit = {},
 ) {
@@ -293,27 +269,10 @@ fun MoreScreen(
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenBackup,
                 )
-                SettingRow(
-                    title = "Разработчику",
-                    subtitle = "Тестовая половинка, сброс состояния, сборка, последний сбой",
-                    leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    onClick = onOpenDev,
-                )
             }
 
             SecuritySection()
 
-            SectionTitle("Скоро в Duo")
-            DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
-                listOf(
-                    "🎟️  Промокоды — авто-парсер из уведомлений" to "Фаза 7",
-                    "📦  Посылки и ПВЗ" to "Фаза 8",
-                    "🔗  Сортировщик ссылок и голосовой ввод" to "Фаза 10",
-                ).forEach { (title, phase) ->
-                    SettingRow(title = title, subtitle = phase)
-                }
-            }
             Spacer(Modifier.height(16.dp))
             Text(
                 "Duo · приватное приложение для двоих\n${BuildInfo.summary}",
