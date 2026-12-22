@@ -216,6 +216,9 @@ dependencies {
     // Тесты
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Ф10: GeminiClient парсит ответ через org.json — в unit-тестах иначе
+    // заглушка из android.jar возвращает null (unitTests.isReturnDefaultValues)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
