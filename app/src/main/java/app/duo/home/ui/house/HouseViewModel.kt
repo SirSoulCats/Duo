@@ -110,6 +110,9 @@ data class HouseUiState(
     val soonDatesCount: Int = 0,
     val editingDate: ImportantDate? = null,
     val message: String? = null,
+    /** Undo-снекбар (P1-5): «Удалено · Отменить». */
+    val undoMessage: String? = null,
+    val undoAction: (() -> Unit)? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -155,6 +158,8 @@ class HouseViewModel @Inject constructor(
 
     fun setTab(tab: HouseTab) = ui.update { it.copy(tab = tab) }
     fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
     private fun fail(prefix: String, e: Throwable) = ui.update { it.copy(message = "$prefix: ${e.message}") }
 
     // ---------------- Вики ----------------
@@ -181,7 +186,17 @@ class HouseViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             house.deleteWiki(m.familyId, a.id).fold(
-                onSuccess = { ui.update { it.copy(editingWiki = null, openWiki = null, message = "Статья удалена") } },
+                onSuccess = {
+                    // Undo (P1-5): откат через повторное сохранение статьи.
+                    ui.update {
+                        it.copy(
+                            editingWiki = null,
+                            openWiki = null,
+                            undoMessage = "Статья удалена",
+                            undoAction = { saveWiki(a) },
+                        )
+                    }
+                },
                 onFailure = { e -> fail("Не удалось удалить", e) },
             )
         }
@@ -222,7 +237,16 @@ class HouseViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             house.deleteMaintenance(m.familyId, item.id).fold(
-                onSuccess = { ui.update { it.copy(editingMaintenance = null, message = "Удалено") } },
+                onSuccess = {
+                    // Undo (P1-5): откат через повторное сохранение дела.
+                    ui.update {
+                        it.copy(
+                            editingMaintenance = null,
+                            undoMessage = "Удалено",
+                            undoAction = { saveMaintenance(item) },
+                        )
+                    }
+                },
                 onFailure = { e -> fail("Не удалось удалить", e) },
             )
         }
@@ -248,7 +272,16 @@ class HouseViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             house.deleteDate(m.familyId, d.id).fold(
-                onSuccess = { ui.update { it.copy(editingDate = null, message = "Дата удалена") } },
+                onSuccess = {
+                    // Undo (P1-5): откат через повторное сохранение даты.
+                    ui.update {
+                        it.copy(
+                            editingDate = null,
+                            undoMessage = "Дата удалена",
+                            undoAction = { saveDate(d) },
+                        )
+                    }
+                },
                 onFailure = { e -> fail("Не удалось удалить", e) },
             )
         }

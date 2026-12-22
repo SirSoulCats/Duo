@@ -113,7 +113,8 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
             }
             if (r.description.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text(r.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Длинное чтение ≥16sp, интерлиньяж ~1.4 (P1-4, дизайн-предложение 22.12.2026).
+                Text(r.description, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(16.dp))
 
@@ -143,7 +144,7 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                     val note = line.ingredient.note
                     Text(
                         listOf(qty, note).filter { it.isNotBlank() }.joinToString(", "),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     )
@@ -362,8 +363,8 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
             items(steps.size, key = { "step_$it" }, contentType = { "step" }) { i ->
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text("${i + 1}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DuoTheme.style.accent, modifier = Modifier.width(24.dp))
-                    Text(steps[i], style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { steps = steps.toMutableList().also { it.removeAt(i) } }, modifier = Modifier.size(28.dp)) { Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp)) }
+                    Text(steps[i], style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp), modifier = Modifier.weight(1f))
+                    IconButton(onClick = { steps = steps.toMutableList().also { it.removeAt(i) } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(20.dp)) }
                 }
             }
             item {

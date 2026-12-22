@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,7 +81,7 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
-import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.DashboardSkeleton
 import app.duo.home.core.designsystem.PairAvatars
 import app.duo.home.core.designsystem.StatusDot
 import app.duo.home.core.theme.DuoTheme
@@ -133,7 +134,7 @@ fun DashboardScreen(
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading || s.me == null) {
-            LoadingState()
+            DashboardSkeleton()
             return@DuoScreenContainer
         }
         val me = s.me!!
@@ -631,11 +632,21 @@ private fun TasksCard(
     onOpen: () -> Unit,
 ) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
-        CardTitle("✅", "Задачи на сегодня") {
+        // «Один герой» (P1-2): загрузка дня — главный CTA экрана, крупнее остальных карточек.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("✅", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Задачи на сегодня",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             AnimatedContent(targetState = tasks.size, label = "count") { n ->
-                Text(if (n == 0) "" else "$n", style = MaterialTheme.typography.titleMedium, color = DuoTheme.style.accent)
+                Text(if (n == 0) "" else "$n", style = MaterialTheme.typography.titleLarge, color = DuoTheme.style.accent)
             }
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить задачу") }
+            IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить задачу") }
         }
         if (tasks.isEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -645,7 +656,11 @@ private fun TasksCard(
                 Text("Просрочено: $overdue", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
             }
             tasks.take(4).forEach { task ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                // Тап-цели ≥48dp (P1-3): строка-задача с чекбоксом — не меньше половины дюйма.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                ) {
                     Checkbox(checked = task.done, onCheckedChange = { onToggle(task) })
                     Column(Modifier.weight(1f)) {
                         Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -84,6 +84,9 @@ data class TasksUiState(
     /** Подсказки тегов: базовые + уже использованные в доме. */
     val suggestedTags: List<String> = emptyList(),
     val message: String? = null,
+    /** Undo-снекбар (P1-5): «Удалено · Отменить» — откат последнего удаления. */
+    val undoMessage: String? = null,
+    val undoAction: (() -> Unit)? = null,
 ) {
     val memberUids: List<String> get() = listOfNotNull(me?.uid, partner?.uid)
 }
@@ -256,9 +259,31 @@ class TasksViewModel @Inject constructor(
             tasks.delete(m.familyId, task.id).fold(
                 onSuccess = {
                     calendarSync.afterDelete(task, m.uid)
-                    ui.update { it.copy(editing = null, editingFromTemplate = null, message = "Задача удалена") }
+                    // Undo (P1-5): оптимистично удаляем, снекбар даёт откат без диалога.
+                    ui.update {
+                        it.copy(
+                            editing = null,
+                            editingFromTemplate = null,
+                            undoMessage = "Задача удалена",
+                            undoAction = { restoreTask(task) },
+                        )
+                    }
                 },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Откат удаления задачи: вернуть документ и календарное событие. */
+    private fun restoreTask(task: Task) {
+        val m = me.value ?: return
+        viewModelScope.launch {
+            tasks.add(m.familyId, task).fold(
+                onSuccess = { saved ->
+                    calendarSync.afterSave(m.familyId, saved, m.uid)
+                    ui.update { it.copy(undoMessage = null, undoAction = null, message = "Задача восстановлена") }
+                },
+                onFailure = { e -> ui.update { it.copy(undoMessage = null, undoAction = null, message = "Не восстановить: ${e.message}") } },
             )
         }
     }
@@ -347,6 +372,8 @@ class TasksViewModel @Inject constructor(
     }
 
     fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
 
     private fun assigneeName(uid: String): String {
         val s = state.value

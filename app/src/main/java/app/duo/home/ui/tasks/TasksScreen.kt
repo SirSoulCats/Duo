@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +89,14 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить» — снекбар с действием отката.
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
+        }
+    }
 
     DuoScreenContainer(kind = BackgroundKind.TASKS) {
         if (s.loading) {
@@ -424,7 +434,7 @@ fun TaskRow(
         else -> null
     }
     DuoCard(modifier = Modifier.fillMaxWidth().animateContentSize(), onClick = onClick, contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
             Checkbox(checked = task.done, onCheckedChange = { onToggle() })
             Column(Modifier.weight(1f).padding(top = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

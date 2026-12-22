@@ -88,6 +88,9 @@ data class HouseHubState(
     val promocodes: List<Promocode> = emptyList(),
     val links: List<app.duo.home.data.model.SavedLink> = emptyList(),
     val message: String? = null,
+    /** Undo-снекбар (P1-5): «Удалено · Отменить». */
+    val undoMessage: String? = null,
+    val undoAction: (() -> Unit)? = null,
 ) {
     val parcelsActive: Int get() = parcels.count { it.status != "забрано" }
     val promoActive: Int get() = promocodes.count { !it.used }
@@ -166,6 +169,8 @@ class HouseHubViewModel @Inject constructor(
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseHubState())
 
     fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
 
     // ---- Питомцы ----
 
@@ -322,10 +327,25 @@ class HouseHubViewModel @Inject constructor(
         if (m.familyId.isBlank() || id.isBlank()) return
         viewModelScope.launch {
             dashboard.deleteLink(m.familyId, id).fold(
-                onSuccess = { ui.update { it.copy(message = "Ссылка удалена") } },
+                onSuccess = {
+                    // Undo (P1-5): оптимистично удаляем, снекбар даёт откат.
+                    val deleted = state.value.links.firstOrNull { l -> l.id == id }
+                    ui.update {
+                        it.copy(
+                            undoMessage = "Ссылка удалена",
+                            undoAction = deleted?.let { l -> { restoreLink(l) } },
+                        )
+                    }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }
+    }
+
+    /** Откат удаления ссылки (undo-снекбар). */
+    private fun restoreLink(link: app.duo.home.data.model.SavedLink) {
+        val m = me.value ?: return
+        viewModelScope.launch { dashboard.saveLink(m.familyId, link) }
     }
 
     /** 🔗 «Умно отсортировать»: Gemini пересматривает категории (нужен ключ в «Разрешения и фон»). */
