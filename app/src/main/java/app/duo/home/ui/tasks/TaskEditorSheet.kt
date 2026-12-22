@@ -451,6 +451,35 @@ fun TaskEditorSheet(
                 }
             }
 
+            // --- Все теги: полный список за иконкой-книжкой (замечание 22.12). ---
+            if (showAllTags) {
+                AlertDialog(
+                    onDismissRequest = { showAllTags = false },
+                    title = { Text("Все теги") },
+                    text = {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            suggestedTags.forEach { t ->
+                                val on = t in allTags
+                                FilterChip(
+                                    selected = on,
+                                    onClick = {
+                                        tags = if (on) (allTags - t).joinToString(" ") else (allTags + t).joinToString(" ") + " "
+                                    },
+                                    label = { Text("#$t") },
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { showAllTags = false }) { Text("Готово") }
+                    },
+                )
+            }
+
             // --- Подзадачи ---
             Spacer(Modifier.height(10.dp))
             DuoLabel("Подзадачи" + if (subtasks.isNotEmpty()) " · ${subtasks.count { it.done }}/${subtasks.size}" else "")
@@ -579,35 +608,6 @@ fun TaskEditorSheet(
             dismissButton = { TextButton(onClick = { showTime = false }) { Text("Отмена") } },
         )
     }
-    // Все теги: полный список за иконкой-книжкой (замечание 22.12).
-    if (showAllTags) {
-        AlertDialog(
-            onDismissRequest = { showAllTags = false },
-            title = { Text("Все теги") },
-            text = {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    suggestedTags.forEach { t ->
-                        val on = t in allTags
-                        FilterChip(
-                            selected = on,
-                            onClick = {
-                                tags = if (on) (allTags - t).joinToString(" ") else (allTags + t).joinToString(" ") + " "
-                            },
-                            label = { Text("#$t") },
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showAllTags = false }) { Text("Готово") }
-            },
-        )
-    }
-
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
