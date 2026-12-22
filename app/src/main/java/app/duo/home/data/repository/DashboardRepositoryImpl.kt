@@ -80,7 +80,17 @@ class DashboardRepositoryImpl @Inject constructor(
 
     override fun observeRecipes(familyId: String): Flow<List<Recipe>> = col(familyId, FirestorePaths.RECIPES).observe()
 
-    override fun observeParcels(familyId: String): Flow<List<Parcel>> = col(familyId, FirestorePaths.PARCELS).observe()
+    // Проекция полей (аудит §4-F2): в ленте НЕ грузим qrImageBase64Webp (15–45 КБ на посылку) —
+    // миниатюра подгружается точечно через getQrImage(), когда карточка видна.
+    override fun observeParcels(familyId: String): Flow<List<Parcel>> = col(familyId, FirestorePaths.PARCELS)
+        .select("shop", "barcodeValue", "pickupCodeDigits", "pickupAddress", "comment", "storageDeadline", "status", "createdAt")
+        .observe()
+
+    /** QR-скриншот посылки отдельным запросом — только когда карточка действительно показана. */
+    override suspend fun getQrImage(familyId: String, parcelId: String): String? = runCatching {
+        col(familyId, FirestorePaths.PARCELS).document(parcelId).get().await()
+            .getString("qrImageBase64Webp")?.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     override fun observePromocodes(familyId: String): Flow<List<Promocode>> = col(familyId, FirestorePaths.PROMOCODES).observe()
 

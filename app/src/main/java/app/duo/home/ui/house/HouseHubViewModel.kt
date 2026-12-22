@@ -316,6 +316,13 @@ class HouseHubViewModel @Inject constructor(
         }
     }
 
+    /** QR-скриншот посылки точечно — лента не грузит тяжёлое поле (проекция, аудит §4-F2). */
+    suspend fun getQrImage(parcelId: String): String? {
+        val fid = me.value?.familyId ?: return null
+        if (fid.isBlank() || parcelId.isBlank()) return null
+        return dashboard.getQrImage(fid, parcelId)
+    }
+
     /** 🔗 Удаление ссылки из ленты. */
     fun deleteLink(id: String) {
         val m = me.value ?: return

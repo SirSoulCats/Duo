@@ -424,9 +424,14 @@ private fun ParcelsSection(
                         DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
-                                val qrBitmap = remember(p.qrImageBase64Webp) {
-                                    if (p.qrImageBase64Webp.isBlank()) null else runCatching {
-                                        val bytes = android.util.Base64.decode(p.qrImageBase64Webp, android.util.Base64.DEFAULT)
+                                // Поле не приходит в ленте (проекция Firestore) — подгружаем точечно, пока карточка видна.
+                                var qrB64 by remember(p.id) { mutableStateOf(p.qrImageBase64Webp) }
+                                LaunchedEffect(p.id) {
+                                    if (qrB64.isBlank()) qrB64 = hub.getQrImage(p.id).orEmpty()
+                                }
+                                val qrBitmap = remember(qrB64) {
+                                    if (qrB64.isBlank()) null else runCatching {
+                                        val bytes = android.util.Base64.decode(qrB64, android.util.Base64.DEFAULT)
                                         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                                     }.getOrNull()
                                 }
