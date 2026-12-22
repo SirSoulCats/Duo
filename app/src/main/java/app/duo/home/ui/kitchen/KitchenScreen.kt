@@ -98,7 +98,7 @@ internal object KitchenContent {
 /** Какой раздел кухни показывает плитка «Дома». */
 private fun HouseSection.kitchenTab(): KitchenTab = when (this) {
     HouseSection.SHOPPING -> KitchenTab.SHOPPING
-    HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE -> KitchenTab.PANTRY
+    HouseSection.STOCK, HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE -> KitchenTab.PANTRY
     HouseSection.RECIPES -> KitchenTab.RECIPES
     else -> KitchenTab.MENU
 }
@@ -187,6 +187,21 @@ fun KitchenSection(
                             KitchenTab.MENU -> if (rs.week.any { it.entries.isNotEmpty() }) {
                                 IconButton(onClick = recipesViewModel::askClearMenu) { Icon(Icons.Filled.DeleteSweep, contentDescription = "Очистить меню") }
                             }
+                        }
+                    }
+                }
+                // П.1: подразделы объединённой плитки «Запасы» — Продукты / Химия / Аптечка.
+                if (tab == KitchenTab.PANTRY && section == HouseSection.STOCK) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        StockKind.entries.forEach { k ->
+                            FilterChip(
+                                selected = s.stockKind == k,
+                                onClick = { viewModel.setStockKind(k) },
+                                label = { Text("${k.emoji} ${k.title}", maxLines = 1) },
+                            )
                         }
                     }
                 }

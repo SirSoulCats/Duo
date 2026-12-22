@@ -102,7 +102,8 @@ import app.duo.home.data.model.WikiArticle
 import java.time.LocalDate
 
 /**
- * Вкладка «Дом» (0.8.1): Bento-сетка 2×6 из 12 плиток с живыми бейджами. Каждая плитка открывает отдельный
+ * Вкладка «Дом» (0.8.1): Bento-сетка 2×5 из 10 плиток с живыми бейджами (П.1: «Запасы» объединяет
+ * Продукты/Химию/Аптечку). Каждая плитка открывает отдельный
  * экран с шапкой «← Дом» и горизонтальной лентой чипов для перехода между разделами.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,14 +124,14 @@ fun HouseScreen(
         HouseHubGrid(contentPadding = contentPadding, hub = hub, onOpen = { section = it })
         return
     }
-    // «Назад» из любого из 12 разделов — на сетку «Дома» 2×6, а не из вкладки. Более глубокие состояния
+    // «Назад» из любого раздела — на сетку «Дома», а не из вкладки. Более глубокие состояния
     // (режим готовки, режим магазина, удаление, поиск в каталоге) перехватывают жест своими BackHandler.
     BackHandler { section = null }
     val header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit = { actions ->
         HouseSectionHeader(section = current, onBack = { section = null }, onJump = { section = it }, actions = actions)
     }
     when (current) {
-        HouseSection.SHOPPING, HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE, HouseSection.RECIPES, HouseSection.MENU ->
+        HouseSection.SHOPPING, HouseSection.STOCK, HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE, HouseSection.RECIPES, HouseSection.MENU ->
             KitchenSection(section = current, contentPadding = contentPadding, header = header)
         HouseSection.WIKI, HouseSection.MAINTENANCE, HouseSection.DATES ->
             HouseTabSection(section = current, contentPadding = contentPadding, header = header, viewModel = viewModel)
@@ -140,7 +141,7 @@ fun HouseScreen(
     }
 }
 
-/** Шапка раздела: «← Дом» + название + действия, под ней — лента чипов для прыжка между 12 разделами. */
+/** Шапка раздела: «← Дом» + название + действия, под ней — лента чипов для прыжка между разделами. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (HouseSection) -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
@@ -158,10 +159,13 @@ fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (House
             windowInsets = WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
+        // Чипы — только «живые» разделы (плитки); легаси-якоря (Продукты/Химия/Аптечка) показываем,
+        // только если открыт сам раздел (П.1: глубокие ссылки продолжают работать).
+        val visible = HouseSection.entries.filter { it.tile || it == section }
         val listState = rememberLazyListState()
-        LaunchedEffect(section) { listState.animateScrollToItem(section.ordinal.coerceAtLeast(0)) }
+        LaunchedEffect(section) { listState.animateScrollToItem(visible.indexOf(section).coerceAtLeast(0)) }
         LazyRow(state = listState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(HouseSection.entries, key = { it.id }, contentType = { "chip" }) { sec ->
+            items(visible, key = { it.id }, contentType = { "chip" }) { sec ->
                 FilterChip(selected = sec == section, onClick = { onJump(sec) }, label = { Text("${sec.emoji} ${sec.title}", maxLines = 1) })
             }
         }
@@ -188,11 +192,12 @@ private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, 
             item(key = "title", span = { GridItemSpan(2) }, contentType = "title") {
                 Column {
                     DuoHeadline("Дом", style = MaterialTheme.typography.headlineMedium)
-                    Text("Всё хозяйство в 12 плитках — закупки, запасы, рецепты, документы, даты", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Всё хозяйство в 10 плитках — закупки, запасы, рецепты, документы, даты", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
                 }
             }
-            items(HouseSection.entries, key = { it.id }, contentType = { "tile" }) { sec ->
+            val tiles = HouseSection.entries.filter { it.tile }
+            items(tiles, key = { it.id }, contentType = { "tile" }) { sec ->
                 val (badge, alert) = tileBadge(sec, s)
                 HouseTile(section = sec, badge = badge, alert = alert, onClick = { onOpen(sec) })
             }
@@ -203,6 +208,13 @@ private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, 
 /** Подпись плитки по живым данным. Второй элемент — подсветить ли бейдж (просрочки, скоро истекает). */
 internal fun tileBadge(sec: HouseSection, s: HouseHubState): Pair<String, Boolean> = when (sec) {
     HouseSection.SHOPPING -> (if (s.shoppingOpen > 0) "Купить: ${s.shoppingOpen} поз. • Каталог" else "Список пуст • Каталог") to false
+    HouseSection.STOCK -> (
+        if (s.foodCount + s.chemistryCount + s.medsCount > 0) {
+            "Запасов: ${s.foodCount + s.chemistryCount + s.medsCount} • Скоро истекут: ${s.foodSoon + s.medsSoon}"
+        } else {
+            "Продукты, химия, аптечка"
+        }
+        ) to (s.foodSoon + s.medsSoon > 0)
     HouseSection.FOOD -> "Запасов: ${s.foodCount} • Скоро истекут: ${s.foodSoon}" to (s.foodSoon > 0)
     HouseSection.RECIPES -> "${s.recipesCount} ${HouseViewModel.plural(s.recipesCount, "рецепт", "рецепта", "рецептов")} • 🎲 Удиви меня" to false
     HouseSection.MENU -> (s.todayDish?.let { "Сегодня: $it" } ?: "План питания") to false

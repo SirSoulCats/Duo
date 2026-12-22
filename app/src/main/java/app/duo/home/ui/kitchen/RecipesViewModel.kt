@@ -219,13 +219,18 @@ class RecipesViewModel @Inject constructor(
     fun closeSurprise() = ui.update { it.copy(surprise = null) }
 
     /** «📅 В меню»: на сегодняшний ужин, если он свободен, иначе — на ближайший свободный ужин недели. */
-    fun surpriseToMenu() {
-        val r = state.value.surprise ?: return
+    fun addToMenu(r: Recipe) {
         val today = LocalDate.now()
         val week = state.value.week
         val slot = (0..6).map { today.plusDays(it.toLong()) }.firstOrNull { d -> week.firstOrNull { it.date == d }?.entries?.get(MealType.DINNER) == null } ?: today
         setMenu(slot, MealType.DINNER, r)
-        ui.update { it.copy(surprise = null, message = "«${r.title}» — ужин ${if (slot == today) "сегодня" else Dates.human(Dates.toIso(slot))}") }
+        ui.update { it.copy(message = "«${r.title}» — ужин ${if (slot == today) "сегодня" else Dates.human(Dates.toIso(slot))}") }
+    }
+
+    fun surpriseToMenu() {
+        val r = state.value.surprise ?: return
+        addToMenu(r)
+        ui.update { it.copy(surprise = null) }
     }
 
     /** «🛒 Ингредиенты в Закупки»: недостающее одним WriteBatch. */
