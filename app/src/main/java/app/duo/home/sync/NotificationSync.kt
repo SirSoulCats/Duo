@@ -136,9 +136,10 @@ class NotificationSync @Inject constructor(
                     id = poke.id.notificationId(),
                     channelId = DuoNotificationChannels.forPoke(poke.kind),
                     title = pokeTitle(senderName, poke.emoji),
-                    text = poke.text,
-                    deepLink = "today",
-                )
+                text = poke.text,
+                // 📦 посылка — сразу в раздел «Посылки», остальные «тыки» — на «Сегодня».
+                deepLink = if (poke.emoji == "📦") "house" else "today",
+            )
                 // «❤️ Обнимашки» (kind=love): световая волна по краям + Glyph-сердцебиение.
                 if (shown && poke.kind == "love") app.duo.home.core.effects.EdgeGlowBus.emit()
             }

@@ -111,13 +111,20 @@ class DuoHardwareKeyService : AccessibilityService() {
     }
 
     private suspend fun handleParcelScreenshot(bitmap: android.graphics.Bitmap) {
-        val value = ParcelQrScanner.scan(bitmap)
+        val scan = ParcelQrScanner.scan(bitmap)
         runCatching { bitmap.recycle() }
-        if (value == null) {
+        if (scan == null) {
             showToast("QR-код на экране не найден — откройте код посылки и повторите")
             return
         }
-        ParcelQrBus.submit(value)
+        // QR есть — либо на экране читаются цифры кода/срока (ML Kit Latin, кириллицы нет).
+        val hasSignal = !scan.value.isNullOrBlank() ||
+            (scan.ocrText?.let { app.duo.home.core.parcel.ParcelScreenDigits.extract(it) } != null)
+        if (!hasSignal) {
+            showToast("QR-код на экране не найден — откройте код посылки и повторите")
+            return
+        }
+        ParcelQrBus.submit(scan)
         runCatching {
             startActivity(
                 android.content.Intent(this, app.duo.home.MainActivity::class.java)

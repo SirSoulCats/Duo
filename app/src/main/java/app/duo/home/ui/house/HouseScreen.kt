@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,9 +60,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.pointerInput
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.Dialog
+import androidx.compose.material3.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -404,6 +419,26 @@ private fun ParcelsSection(
                     items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
                         DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
+                                val qrBitmap = remember(p.qrImageBase64Webp) {
+                                    if (p.qrImageBase64Webp.isBlank()) null else runCatching {
+                                        val bytes = android.util.Base64.decode(p.qrImageBase64Webp, android.util.Base64.DEFAULT)
+                                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                    }.getOrNull()
+                                }
+                                var qrZoom by remember { mutableStateOf(false) }
+                                if (qrBitmap != null) {
+                                    Image(
+                                        bitmap = qrBitmap.asImageBitmap(),
+                                        contentDescription = "QR посылки",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { qrZoom = true },
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Column(Modifier.weight(1f)) {
                                     Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     val sub = listOfNotNull(
@@ -420,6 +455,9 @@ private fun ParcelsSection(
                                     Text(if (p.status == "забрано") "Вернуть" else "Забрал ✓")
                                 }
                             }
+                        }
+                        if (qrZoom && qrBitmap != null) {
+                            ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
                         }
                     }
                     item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
@@ -462,6 +500,43 @@ private fun ParcelsSection(
                 addParcel = false
             },
         )
+    }
+}
+
+/** Полноэкранный просмотр QR-скриншота: щипок — масштаб, тап — закрыть. */
+@Composable
+private fun ParcelQrZoomDialog(bitmap: android.graphics.Bitmap, onClose: () -> Unit) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f))
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 6f)
+                        offset = if (scale <= 1.05f) Offset.Zero else offset + pan
+                    }
+                }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "QR посылки",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+            )
+            Text(
+                "Щипок — масштаб · тап — закрыть",
+                color = Color.White.copy(alpha = 0.7f),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+            )
+        }
     }
 }
 

@@ -102,6 +102,7 @@ class HouseHubViewModel @Inject constructor(
     private val documents: DocumentsRepository,
     private val dashboard: DashboardRepository,
     private val haptics: DuoHaptics,
+    private val parcelCollector: app.duo.home.core.parcel.ParcelCollector,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -193,28 +194,69 @@ class HouseHubViewModel @Inject constructor(
         viewModelScope.launch { dashboard.setPromocodeUsed(m.familyId, promo.id, used).onSuccess { haptics.tap() } }
     }
 
-    /** 📦 Посылка из QR-квадрата, снятого плиткой «QR посылки» ((ParcelQrBus)). */
-    fun addParcelFromQr(value: String) {
+    /** 📦 Посылка из захвата экрана (QR или цифры со скрина) — плитка «QR посылки» ((ParcelQrBus)). */
+    fun addParcelFromQr(scan: app.duo.home.quick.ParcelQrScan) {
         val m = me.value ?: return
-        if (m.familyId.isBlank() || value.isBlank()) return
+        if (m.familyId.isBlank()) return
+        val value = scan.value?.trim().orEmpty()
+        val ocrText = scan.ocrText
+        if (value.isBlank() && ocrText.isNullOrBlank()) return
         viewModelScope.launch {
-            // QR может быть и просто кодом, и текстом с адресом/сроком — добираем поля парсером.
-            val parsed = runCatching { app.duo.home.core.parcel.ParcelParser.parse(value) }.getOrNull()
-            dashboard.addParcel(
-                m.familyId,
-                Parcel(
-                    shop = parsed?.shop.orEmpty(),
-                    barcodeValue = parsed?.track?.takeIf { it.isNotBlank() } ?: value,
-                    pickupCodeDigits = parsed?.pickupCode.orEmpty(),
-                    pickupAddress = parsed?.address.orEmpty(),
-                    storageDeadline = parsed?.storageDeadline,
-                    status = "ожидается",
-                    createdAt = Dates.now(),
-                ),
-            ).fold(
+            val today = java.time.LocalDate.now()
+            // QR может быть текстом с адресом/сроком — добираем поля парсером; без QR — цифры со скрина.
+            val parsed = if (value.isNotBlank()) runCatching { app.duo.home.core.parcel.ParcelParser.parse(value) }.getOrNull() else null
+            val digits = if (value.isBlank()) ocrText?.let { app.duo.home.core.parcel.ParcelScreenDigits.extract(it, today) } else null
+            val barcode = value.ifBlank { parsed?.track.orEmpty() }
+            val code = digits?.code?.takeIf { it.isNotBlank() } ?: parsed?.pickupCode.orEmpty()
+            val deadline = digits?.deadline ?: parsed?.storageDeadline
+            val address = parsed?.address.orEmpty()
+            if (barcode.isBlank() && code.isBlank() && deadline == null) {
+                ui.update { it.copy(message = "На экране не нашёл ни QR, ни кода посылки") }
+                return@launch
+            }
+            val now = Dates.now()
+
+            // СМС пришла раньше QR → дописываем QR и снимок в свежую запись без трека.
+            val target = app.duo.home.core.parcel.ParcelParser.findReverseTarget(parcels.first(), now)
+            if (target != null) {
+                val updated = target.copy(
+                    barcodeValue = barcode.ifBlank { target.barcodeValue },
+                    qrImageBase64Webp = scan.imageBase64Webp ?: target.qrImageBase64Webp,
+                    pickupCodeDigits = code.ifBlank { target.pickupCodeDigits },
+                    pickupAddress = address.ifBlank { target.pickupAddress },
+                    storageDeadline = deadline ?: target.storageDeadline,
+                )
+                if (updated != target) {
+                    dashboard.saveParcel(m.familyId, updated).fold(
+                        onSuccess = { haptics.success(); ui.update { it.copy(message = "Посылка обновлена по QR 📦") } },
+                        onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+                    )
+                }
+                return@launch
+            }
+
+            val parcel = Parcel(
+                shop = parsed?.shop.orEmpty(),
+                barcodeValue = barcode,
+                qrImageBase64Webp = scan.imageBase64Webp.orEmpty(),
+                pickupCodeDigits = code,
+                pickupAddress = address,
+                storageDeadline = deadline,
+                status = "ожидается",
+                createdAt = now,
+            )
+            dashboard.addParcel(m.familyId, parcel).fold(
                 onSuccess = {
                     haptics.success()
                     ui.update { it.copy(message = "Посылка добавлена по QR 📦") }
+                    viewModelScope.launch {
+                        val sent = parcelCollector.pingPartner(
+                            m.familyId, m,
+                            title = "📦 Посылка ждёт забора",
+                            detail = parcel.pickupAddress.ifBlank { parcel.shop }.ifBlank { "Забери посылку" },
+                        )
+                        if (sent) ui.update { it.copy(message = "Посылка добавлена, партнёр уведомлён 📦") }
+                    }
                 },
                 onFailure = { e ->
                     ui.update { it.copy(message = "Не удалось добавить посылку: ${e.message}") }
