@@ -65,18 +65,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.pointerInput
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material3.Dialog
-import androidx.compose.material3.DialogProperties
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -454,10 +454,10 @@ private fun ParcelsSection(
                                 TextButton(onClick = { hub.setParcelStatus(p, if (p.status == "забрано") "ожидается" else "забрано") }) {
                                     Text(if (p.status == "забрано") "Вернуть" else "Забрал ✓")
                                 }
+                                if (qrZoom && qrBitmap != null) {
+                                    ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
+                                }
                             }
-                        }
-                        if (qrZoom && qrBitmap != null) {
-                            ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
                         }
                     }
                     item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
