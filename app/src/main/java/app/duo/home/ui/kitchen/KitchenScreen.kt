@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -124,6 +126,14 @@ fun KitchenSection(
     val rs by recipesViewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить» для позиции закупки.
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
+        }
+    }
     LaunchedEffect(rs.message) { rs.message?.let { snackbar.showSnackbar(it); recipesViewModel.consumeMessage() } }
     // ViewModel помнит, какой раздел открыт: от этого зависят удаление выбранного и раздел запасов.
     LaunchedEffect(section) {
@@ -440,7 +450,7 @@ private fun ShoppingRow(
         containerColor = if (selected) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
         contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = if (big) 6.dp else 2.dp, bottom = if (big) 6.dp else 2.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
             if (selecting) {
                 Checkbox(checked = selected, onCheckedChange = { onSelect() }, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error))
             } else {

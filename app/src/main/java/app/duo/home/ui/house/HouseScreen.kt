@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +56,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,7 +95,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.HouseSkeleton
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.WikiArticle
@@ -173,7 +175,7 @@ private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, 
     val s by hub.state.collectAsStateWithLifecycle()
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading) {
-            LoadingState()
+            HouseSkeleton()
             return@DuoScreenContainer
         }
         LazyVerticalGrid(
@@ -252,12 +254,20 @@ private fun HouseTabSection(
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить» для статей/дат/дел.
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
+        }
+    }
     val tab = when (section) { HouseSection.MAINTENANCE -> HouseTab.MAINTENANCE; HouseSection.DATES -> HouseTab.DATES; else -> HouseTab.WIKI }
     LaunchedEffect(tab) { viewModel.setTab(tab) }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading) {
-            LoadingState()
+            HouseSkeleton()
             return@DuoScreenContainer
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -315,6 +325,21 @@ private fun PetsSection(
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить».
+    LaunchedEffect(h.undoMessage) {
+        h.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) h.undoAction?.invoke()
+            hub.consumeUndo()
+        }
+    }
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
+        }
+    }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -348,7 +373,7 @@ private fun PetsSection(
                                     Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(app.duo.home.data.model.formatQuantity(item.quantity, item.unit) + if (item.note.isNotBlank()) " · ${item.note}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { hub.petSupplyOut(item) }) { Text("Кончилось") }
+                                TextButton(onClick = { hub.petSupplyOut(item) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Кончилось") }
                             }
                         }
                     }
@@ -394,6 +419,14 @@ private fun ParcelsSection(
     val h by hub.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить» для ссылок/посылок.
+    LaunchedEffect(h.undoMessage) {
+        h.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) h.undoAction?.invoke()
+            hub.consumeUndo()
+        }
+    }
     var addPromo by remember { mutableStateOf(false) }
     var addParcel by remember { mutableStateOf(false) }
     var linkFilter by rememberSaveable { mutableStateOf("все") }
@@ -455,7 +488,10 @@ private fun ParcelsSection(
                                     if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Spacer(Modifier.width(4.dp))
-                                TextButton(onClick = { hub.setParcelStatus(p, if (p.status == "забрано") "ожидается" else "забрано") }) {
+                                TextButton(
+                                    onClick = { hub.setParcelStatus(p, if (p.status == "забрано") "ожидается" else "забрано") },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                ) {
                                     Text(if (p.status == "забрано") "Вернуть" else "Забрал ✓")
                                 }
                                 if (qrZoom && qrBitmap != null) {

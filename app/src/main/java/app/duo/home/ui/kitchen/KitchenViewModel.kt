@@ -84,6 +84,9 @@ data class KitchenUiState(
     /** Все открытые (не купленные) позиции списка — для степпера в каталоге, ключ — ShoppingCatalog.norm(name). */
     val openByNorm: Map<String, ShoppingItem> = emptyMap(),
     val message: String? = null,
+    /** Undo-снекбар (P1-5): «Удалено · Отменить». */
+    val undoMessage: String? = null,
+    val undoAction: (() -> Unit)? = null,
 ) {
     /** Все позиции текущего раздела запасов. */
     val stockItems: List<PantryItem> get() = pantrySections.flatMap { it.items }
@@ -181,6 +184,8 @@ class KitchenViewModel @Inject constructor(
     fun setTab(tab: KitchenTab) = ui.update { it.copy(tab = tab, deleteMode = false, selectedIds = emptySet()) }
     fun setStockKind(kind: StockKind) = ui.update { it.copy(stockKind = kind, deleteMode = false, selectedIds = emptySet()) }
     fun consumeMessage() = ui.update { it.copy(message = null) }
+
+    fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
 
     // ---------------- Режим удаления (покупки и запасы) ----------------
 
@@ -304,7 +309,24 @@ class KitchenViewModel @Inject constructor(
 
     fun deleteItem(item: ShoppingItem) {
         val m = me.value ?: return
-        viewModelScope.launch { shopping.delete(m.familyId, item.id).onSuccess { ui.update { it.copy(editingItem = null) } } }
+        viewModelScope.launch {
+            shopping.delete(m.familyId, item.id).onSuccess {
+                // Undo (P1-5): оптимистично удаляем, снекбар даёт откат.
+                ui.update {
+                    it.copy(
+                        editingItem = null,
+                        undoMessage = "Позиция удалена",
+                        undoAction = { restoreItem(item) },
+                    )
+                }
+            }
+        }
+    }
+
+    /** Откат удаления позиции закупки (undo-снекбар). */
+    private fun restoreItem(item: ShoppingItem) {
+        val m = me.value ?: return
+        viewModelScope.launch { shopping.add(m.familyId, item) }
     }
 
     fun askClear() = ui.update { it.copy(confirmClear = true) }
