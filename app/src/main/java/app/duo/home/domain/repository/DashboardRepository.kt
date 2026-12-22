@@ -28,10 +28,6 @@ interface DashboardRepository {
     fun observeMenuPlan(familyId: String, dateIso: String): Flow<List<MenuPlanEntry>>
     fun observeRecipes(familyId: String): Flow<List<Recipe>>
     fun observeParcels(familyId: String): Flow<List<Parcel>>
-
-    /** QR-скриншот посылки отдельным запросом (в ленте поле не грузится — проекция). */
-    suspend fun getQrImage(familyId: String, parcelId: String): String?
-
     fun observePromocodes(familyId: String): Flow<List<Promocode>>
     fun observeImportantDates(familyId: String): Flow<List<ImportantDate>>
     fun observeExpensesSince(familyId: String, sinceMillis: Long): Flow<List<Expense>>
