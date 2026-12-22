@@ -34,3 +34,9 @@ app/src/main/assets/fcm_service_account.json
 # Python
 __pycache__/
 *.pyc
+
+# Node (тесты firestore.rules, rules-tests/)
+node_modules/
+firebase-debug.log
+firebase-debug.*.log
+.arena/

@@ -5,18 +5,31 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- RECEIVE_SMS не означает обязательный телефон: разрешение нужно только сбору промокодов. -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Glyph SDK (Glyph Developer Kit): световые паттерны на Nothing Phone (3a) Pro. -->
+    <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Фаза 2: автозапись «✅ задача» в личный Google Calendar (включается в настройках) -->
+    <!-- Автозапись «✅ задача» в личный Google Calendar (включается в настройках) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+
+    <!-- Glyph SDK объявляет minSdk 33, у Duo — 26: форсируем слияние манифестов.
+         Безопасно, потому что вызовы SDK изолированы: только Nothing-устройства
+         (Glyph Interface есть на Android 13/14+) и всё обёрнуто в runCatching. -->
+    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
 
     <application
         android:name=".DuoApp"
@@ -30,6 +43,20 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Duo"
         tools:targetApi="35">
+
+        <!-- Glyph SDK: ключ API Nothing. «test» — для отладки (adb:
+             settings put global nt_glyph_interface_debug_enable 1, авто-сброс 48 ч).
+             Для релиза нужен настоящий ключ (с targetSdk 36+ ключ не требуется);
+             как получить — раздел «Глифы» в docs/SETUP.md. -->
+        <meta-data
+            android:name="NothingKey"
+            android:value="test" />
+
+        <!-- Macrobenchmark (R9): библиотека меряет запуск только профилируемого
+             приложения; shell=true — доступ для adb/shell-замеров. -->
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
 
         <!-- Главная Activity. Намеренно БЕЗ фильтра LAUNCHER: его несут activity-alias с иконками. -->
         <activity
@@ -413,7 +440,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- ===== Фаза 6: быстрые действия вне приложения ===== -->
+        <!-- ===== Быстрые действия вне приложения; «Поделиться → Duo» ===== -->
         <activity
             android:name=".quick.QuickActionActivity"
             android:excludeFromRecents="true"
@@ -423,10 +450,18 @@
             android:showWhenLocked="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Duo.Quick"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- Общий текст из любого приложения: авто-парсер промокодов/ссылок
+                 (читать буфер из фона Android 10+ не даёт — ACTION_SEND даёт). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <service
-            android:name=".quick.StatusTileService"
+            android:name=".quick.DuoStatusTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_status"
             android:label="@string/tile_status"
@@ -437,7 +472,7 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
         <service
-            android:name=".quick.QuickAddTileService"
+            android:name=".quick.DuoQuickAddTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_add"
             android:label="@string/tile_quick_add"
@@ -448,10 +483,22 @@
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
         </service>
         <service
-            android:name=".quick.CaptureTileService"
+            android:name=".quick.DuoCaptureTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_capture"
             android:label="@string/tile_capture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <service
+            android:name=".quick.DuoParcelQrTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_parcel"
+            android:label="@string/tile_parcel_qr"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -474,6 +521,13 @@
         </service>
 
         <!-- Виджет (Glance): 4 вкладки, 2 скина, можно на экран блокировки -->
+        <!-- Настройка «Универсального виджета 2.0»: 4 скина + прозрачность фона -->
+        <activity
+            android:name=".widget.DuoWidgetConfigActivity"
+            android:exported="false"
+            android:label="Настройка виджета"
+            android:theme="@style/Theme.Duo" />
+
         <receiver
             android:name=".widget.DuoWidgetReceiver"
             android:exported="true"
@@ -484,6 +538,24 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/duo_widget_info" />
+        </receiver>
+
+        <!-- Авто-сбор промокодов из пушей и СМС (локально) -->
+        <service
+            android:name=".core.promo.PromoNotificationListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".core.promo.SmsPromoReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="999">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
         </receiver>
 
         <!-- FCM: пробуждение устройства партнёра -->

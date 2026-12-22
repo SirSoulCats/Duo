@@ -3,7 +3,7 @@
 ## 1. Принципы
 
 - **Offline-first.** Firestore с persistent cache (100 МБ): всё читается/пишется локально, синхронизация — при появлении сети.
-- **0 ₽.** Только бесплатный Spark-план Firebase: без Storage (картинки — WebP Base64 в документах), без Cloud Functions (пуши — прямые FCM HTTP v1 запросы с устройства, Фаза 6).
+- **0 ₽.** Только бесплатный Spark-план Firebase: без Storage (картинки — WebP Base64 в документах), без Cloud Functions (пуши — прямые FCM HTTP v1 запросы с устройства).
 - **Два пользователя.** Безопасность строится на том, что в проекте Firebase ровно два аккаунта; после регистрации обоих рекомендуется выключить создание новых пользователей в Firebase Console (Authentication → Settings → User actions).
 - **MVVM + Clean Architecture (лёгкая).** `ui` → `ViewModel` → `domain/repository` (интерфейсы) → `data` (Firestore/DataStore). DI — Hilt.
 
@@ -39,20 +39,20 @@ app.duo.home
 │                               PokeWatcher / NudgeWatcher / PaymentReminderWatcher / StatusWatcher (snapshot-слушатели в scope процесса, стартуют из DuoApp); BatterySync (заряд партнёру при Δ≥3 %, «телефон садится» раз в день);
 │                               NotificationPollWorker (каждые 15 мин: «тыки», «подпихи», платежи, даты и ТО дома, статусы, батарея, обновление виджета — страховка, когда прямой push недоступен)
 ├── quick/                    — QuickAction (status / add / capture), QuickActionActivity (окно поверх любого приложения), DuoTiles (3 плитки шторки), DuoHardwareKeyService (AccessibilityService: физическая клавиша → быстрое действие, режим обучения)
-├── widget/                   — DuoWidget (Glance, 4 вкладки Партнёр · Задачи · Покупки · Дом, скины cozy/Nothing по теме, keyguard), DuoWidgetData (снимок через Hilt EntryPoint), DuoWidgetReceiver
+├── widget/                   — DuoWidget 2.0 (Glance, вкладки Сегодня · Дом/Покупки/Рецепты · Задачи · Сводка, 4 скина + прозрачность, мгновенный локальный ответ, deeplinks duo://widget_nav/*, keyguard), WidgetNav/WidgetSkins/WidgetPreferences/WidgetThumbs, DuoWidgetData (Hilt EntryPoint), DuoWidgetReceiver, DuoWidgetConfigActivity
 └── ui/
     ├── navigation/DuoRoot    — AnimatedContent по воротам + NavHost-ы (type-safe routes)
     ├── auth/  profile/  pairing/  settings/  dev/
-    ├── home/                 — HomeShell (нижняя навигация: Главная · Задачи · Дом · Финансы · Ещё; deep link `kitchen` → Дом/Закупки) + DashboardScreen/ViewModel (Фаза 1)
-    ├── tasks/                — TasksScreen (Список | Календарь-сетка месяца, 0.8.1) / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet (Фаза 2); domain/usecase/TaskCompleter (готово/повтор/ротация/подзадачи) + TaskCalendarSync (событие в календаре: создать/обновить/удалить/«✅»)
+    ├── home/                 — HomeShell (нижняя навигация: Главная · Задачи · Дом · Финансы · Ещё; deep link `kitchen` → Дом/Закупки) + DashboardScreen/ViewModel
+    ├── tasks/                — TasksScreen (Список | Календарь-сетка месяца, 0.8.1) / TasksViewModel / TaskEditorSheet / TaskTemplatesSheet; domain/usecase/TaskCompleter (готово/повтор/ротация/подзадачи) + TaskCalendarSync (событие в календаре: создать/обновить/удалить/«✅»)
     ├── house/                — HouseScreen: Bento-хаб 2×6 (12 плиток `HouseSection`, бейджи из HouseHubViewModel) + экраны разделов с шапкой «← Дом» и чипами (0.8.1);
-                                HouseViewModel / HouseSheets: вики · ТО дома · радар дат (Фаза 9); DocumentsScreen / DocumentsViewModel: документы (камера через FileProvider, галерея, WebP ≤ 1024 px, zoom-просмотрщик, share);
+                                HouseViewModel / HouseSheets: вики · ТО дома · радар дат; DocumentsScreen / DocumentsViewModel: документы (камера через FileProvider, галерея, WebP ≤ 1024 px, zoom-просмотрщик, share);
                                 разделы «Питомцы» и «Посылки и Промо» — поверх HouseHubViewModel; данные — HouseRepository (wiki / maintenance / importantDates), DocumentsRepository (documents)
-    ├── kitchen/              — KitchenSection (вызывается из «Дома»: Закупки + «В магазине» + Запасы 🍎🧼💊 по StockKind + Рецепты + Меню), KitchenViewModel (поиск каталога на Default + debounce, степпер, пакетные удаления), KitchenSheets (Фаза 3, 0.8.0, 0.8.1),
-                                RecipesViewModel, RecipesScreen (список/меню/«Готовим»), RecipeSheets (карточка/редактор/импорт/выбор в меню) (Фаза 4),
+    ├── kitchen/              — KitchenSection (вызывается из «Дома»: Закупки + «В магазине» + Запасы 🍎🧼💊 по StockKind + Рецепты + Меню), KitchenViewModel (поиск каталога на Default + debounce, степпер, пакетные удаления), KitchenSheets,
+                                RecipesViewModel, RecipesScreen (список/меню/«Готовим»), RecipeSheets (карточка/редактор/импорт/выбор в меню),
                                 CatalogAndAutoMenuSheets (каталог рецептов, автоменю; данные — data/model/RecipeCatalog(+Data), логика — domain/usecase/AutoMenuPlanner) (0.5.1)
     └── finance/              — FinanceScreen (Расходы · Платежи · Счётчики; бейдж «кто платил» = аватар + имя), FinanceViewModel, FinanceSheets (трата со сканером чека ФНС, регулярный платёж, показание, тарифы);
-                                модели — data/model/FinanceModels (ExpenseCategories, MeterType, FnsReceipt), чистая математика — domain/usecase/FinanceMath (Фаза 5)
+                                модели — data/model/FinanceModels (ExpenseCategories, MeterType, FnsReceipt), чистая математика — domain/usecase/FinanceMath
 ```
 
 ### Поток «ворот»
@@ -86,7 +86,7 @@ app.duo.home
 - `deviceId` — `ANDROID_ID` (или UUID), хранится в DataStore `device_identity` (исключён из бэкапа).
 - При каждом старте/heartbeat `registerCurrentDevice()` обновляет `devices[]` в `users/{uid}` и зеркале `members/{uid}`; первый девайс автоматически `isPrimaryForStatus`.
 - Вход с нового телефона при уже заполненном профиле → `DeviceRegistration.isNewDevice = true` → диалог «сделать основным?» (показывается один раз на пару uid+deviceId).
-- Фоновые статусы (заряд, ETA — Фаза 6) отправляет только устройство с `deviceId == activeStatusDeviceId`.
+- Фоновые статусы (заряд, ETA) отправляет только устройство с `deviceId == activeStatusDeviceId`.
 
 ## 3. Схема данных Firestore
 

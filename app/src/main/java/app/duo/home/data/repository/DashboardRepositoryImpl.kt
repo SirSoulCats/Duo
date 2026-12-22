@@ -80,6 +80,8 @@ class DashboardRepositoryImpl @Inject constructor(
 
     override fun observeRecipes(familyId: String): Flow<List<Recipe>> = col(familyId, FirestorePaths.RECIPES).observe()
 
+    // Аудит §4-F2 (проекция payload): мобильные SDK Firestore не имеют Query.select (только серверные) —
+    // qrImageBase64Webp грузится с документом. Вынос тяжёлого поля в отдельный документ — баклог после 1.0.0.
     override fun observeParcels(familyId: String): Flow<List<Parcel>> = col(familyId, FirestorePaths.PARCELS).observe()
 
     override fun observePromocodes(familyId: String): Flow<List<Promocode>> = col(familyId, FirestorePaths.PROMOCODES).observe()
@@ -153,10 +155,41 @@ class DashboardRepositoryImpl @Inject constructor(
         col(familyId, FirestorePaths.PROMOCODES).document(id).set(mapOf("used" to used), SetOptions.merge()).await()
     }
 
-    override suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
-        val ref = col(familyId, FirestorePaths.LINKS).document()
-        ref.set(link.copy(id = ref.id, createdAt = Dates.now())).await()
+    override suspend fun addParcel(familyId: String, parcel: Parcel): Result<Unit> = runCatching {
+        val ref = col(familyId, FirestorePaths.PARCELS).document()
+        ref.set(parcel.copy(id = ref.id, createdAt = if (parcel.createdAt > 0) parcel.createdAt else Dates.now())).await()
+        Unit
     }
+
+    override suspend fun saveParcel(familyId: String, parcel: Parcel): Result<Unit> = runCatching {
+        require(parcel.id.isNotBlank()) { "saveParcel: пустой id" }
+        col(familyId, FirestorePaths.PARCELS).document(parcel.id).set(parcel).await()
+        Unit
+    }
+
+    override suspend fun fetchParcels(familyId: String): Result<List<Parcel>> = runCatching {
+        col(familyId, FirestorePaths.PARCELS).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<Parcel>() }
+    }
+
+    override suspend fun saveLink(familyId: String, link: SavedLink): Result<SavedLink> = runCatching {
+        val ref = col(familyId, FirestorePaths.LINKS).document()
+        val saved = link.copy(id = ref.id, createdAt = Dates.now())
+        ref.set(saved).await()
+        saved
+    }
+
+    override suspend fun updateLink(familyId: String, link: SavedLink): Result<Unit> = runCatching {
+        require(link.id.isNotBlank()) { "updateLink: пустой id" }
+        col(familyId, FirestorePaths.LINKS).document(link.id).set(link).await()
+        Unit
+    }
+
+    override suspend fun deleteLink(familyId: String, id: String): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.LINKS).document(id).delete().await()
+        Unit
+    }
+
+    override fun observeSavedLinks(familyId: String): Flow<List<SavedLink>> = col(familyId, FirestorePaths.LINKS).observe()
 
     override suspend fun addImportantDate(familyId: String, date: ImportantDate): Result<Unit> = runCatching {
         val ref = col(familyId, FirestorePaths.IMPORTANT_DATES).document()

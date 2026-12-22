@@ -11,6 +11,7 @@ import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.StockKind
+import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.UserRepository
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -38,6 +40,9 @@ import java.time.ZoneId
 import javax.inject.Inject
 
 enum class KitchenTab(val title: String) { SHOPPING("Покупки"), PANTRY("Запасы"), RECIPES("Рецепты"), MENU("Меню") }
+
+/** Сортировка «Запасов»: по сроку годности (дефолт), по названию или по отделу каталога. */
+enum class PantrySort(val title: String) { EXPIRY("По сроку"), NAME("По названию"), DEPARTMENT("По отделу") }
 
 /** Группа позиций по отделу (в порядке маршрута по магазину). */
 data class ShoppingSection(val department: ShoppingCatalog.Department, val items: List<ShoppingItem>)
@@ -67,6 +72,8 @@ data class KitchenUiState(
     val stockKind: StockKind = StockKind.FOOD,
     val stockCounts: Map<StockKind, Int> = emptyMap(),
     val pantrySections: List<PantrySection> = emptyList(),
+    /** Как сортируем запасы (сохраняется на устройстве). */
+    val pantrySort: PantrySort = PantrySort.EXPIRY,
     /** Сколько позиций (еда + лекарства) истекает в ближайшие дни. */
     val soonCount: Int = 0,
     val editingPantry: PantryItem? = null,
@@ -91,6 +98,7 @@ class KitchenViewModel @Inject constructor(
     private val shopping: ShoppingRepository,
     private val haptics: DuoHaptics,
     private val notifier: DuoNotifier,
+    private val localState: LocalStatePreferences,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -133,13 +141,13 @@ class KitchenViewModel @Inject constructor(
             openCount = open.size,
             openByNorm = open.associateBy { ShoppingCatalog.norm(it.name) },
             stockCounts = stock.mapValues { it.value.size },
-            pantrySections = pantrySections(current, today, u.stockKind),
+            pantrySections = pantrySections(current, today, u.stockKind, u.pantrySort),
             soonCount = (stock[StockKind.FOOD].orEmpty() + stock[StockKind.MEDICINE].orEmpty()).count { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(SOON_DAYS)) } == true },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KitchenUiState())
 
     init {
-        // Живое уведомление в режиме «В магазине».
+        // Живое уведомление в режиме «В магазине» + Glyph Progress (24 диода) на Nothing Phone.
         viewModelScope.launch {
             state.collect { s ->
                 if (s.storeMode) {
@@ -152,8 +160,21 @@ class KitchenViewModel @Inject constructor(
                         progress = s.bought.size,
                         max = total,
                     )
+                    if (total > 0) {
+                        app.duo.home.core.nothing.DuoGlyphManager.setProgress(
+                            (s.bought.size * app.duo.home.core.nothing.DuoGlyphManager.LED_COUNT) / total,
+                        )
+                    }
+                } else {
+                    app.duo.home.core.nothing.DuoGlyphManager.clearProgress()
                 }
             }
+        }
+        // Сортировка запасов — с устройства (по умолчанию «По сроку»).
+        viewModelScope.launch {
+            val saved = localState.pantrySort.first()
+            val sort = PantrySort.entries.firstOrNull { it.name == saved }
+            if (sort != null) ui.update { it.copy(pantrySort = sort) }
         }
     }
 
@@ -312,6 +333,12 @@ class KitchenViewModel @Inject constructor(
     // ---------------- Запасы ----------------
 
     fun openPantry(item: PantryItem?) = ui.update { it.copy(editingPantry = item ?: PantryItem(addedByUid = me.value?.uid.orEmpty())) }
+
+    /** Сортировка запасов: сразу перерисовываем и запоминаем на устройстве. */
+    fun setPantrySort(sort: PantrySort) {
+        ui.update { it.copy(pantrySort = sort) }
+        viewModelScope.launch { localState.setPantrySort(sort.name) }
+    }
     fun closePantry() = ui.update { it.copy(editingPantry = null) }
 
     fun savePantry(item: PantryItem) {
@@ -389,11 +416,23 @@ class KitchenViewModel @Inject constructor(
          * Продукты и аптечка — по сроку («Съешь меня скоро» / «Истекает» → «Свежее» / «Годно» → «Без срока»);
          * бытовая химия — по отделам каталога (срока у порошка обычно нет).
          */
-        fun pantrySections(items: List<PantryItem>, today: LocalDate, kind: StockKind = StockKind.FOOD): List<PantrySection> {
-            if (kind == StockKind.CHEMISTRY) {
-                return items.groupBy { it.category.ifBlank { ShoppingCatalog.OTHER } }
+        fun pantrySections(
+            items: List<PantryItem>,
+            today: LocalDate,
+            kind: StockKind = StockKind.FOOD,
+            sort: PantrySort = PantrySort.EXPIRY,
+        ): List<PantrySection> {
+            fun byDepartment(): List<PantrySection> =
+                items.groupBy { it.category.ifBlank { ShoppingCatalog.OTHER } }
                     .entries.sortedBy { ShoppingCatalog.order(it.key) }
                     .map { (dep, list) -> PantrySection("${ShoppingCatalog.department(dep).emoji} $dep", false, list.sortedBy { it.name.lowercase() }) }
+
+            when (sort) {
+                PantrySort.NAME ->
+                    return if (items.isEmpty()) emptyList()
+                    else listOf(PantrySection("По алфавиту", false, items.sortedBy { it.name.lowercase() }))
+                PantrySort.DEPARTMENT -> return byDepartment()
+                PantrySort.EXPIRY -> if (kind == StockKind.CHEMISTRY) return byDepartment()
             }
             val soon = mutableListOf<PantryItem>()
             val fresh = mutableListOf<PantryItem>()

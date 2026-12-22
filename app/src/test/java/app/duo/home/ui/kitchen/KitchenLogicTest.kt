@@ -169,6 +169,30 @@ class KitchenLogicTest {
     }
 
     @Test
+    fun `pantry sort by name and by department`() {
+        val items = listOf(
+            PantryItem(id = "a", name = "Сметана", category = "Молочные продукты"),
+            PantryItem(id = "b", name = "йогурт", category = "Молочные продукты"),
+            PantryItem(id = "c", name = "Хлеб", category = "Хлебобулочные"),
+        )
+        // По названию — одна секция, алфавит (регистр не важен)
+        val byName = KitchenViewModel.pantrySections(items, today, StockKind.FOOD, PantrySort.NAME)
+        assertEquals(1, byName.size)
+        assertEquals(listOf("По алфавиту"), byName.map { it.title })
+        assertEquals(listOf("йогурт", "Сметана", "Хлеб"), byName[0].items.map { it.name })
+        // По отделу — группировка по категории, внутри алфавит
+        val byDep = KitchenViewModel.pantrySections(items, today, StockKind.FOOD, PantrySort.DEPARTMENT)
+        assertEquals(2, byDep.size)
+        assertTrue(byDep[0].title.contains("Молочные продукты"))
+        assertEquals(listOf("йогурт", "Сметана"), byDep[0].items.map { it.name })
+        // У бытовой химии сроков нет: «По сроку» = отделы (как и раньше)
+        val chem = KitchenViewModel.pantrySections(items, today, StockKind.CHEMISTRY, PantrySort.EXPIRY)
+        assertEquals(byDep.map { it.title }, chem.map { it.title })
+        // Пусто — пусто во всех режимах
+        assertTrue(KitchenViewModel.pantrySections(emptyList(), today, StockKind.FOOD, PantrySort.NAME).isEmpty())
+    }
+
+    @Test
     fun `expiry labels`() {
         assertEquals("до сегодня", KitchenViewModel.expiryLabel(today, today))
         assertEquals("до завтра", KitchenViewModel.expiryLabel(today.plusDays(1), today))

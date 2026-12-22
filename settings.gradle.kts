@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Duo"
 include(":app")
+include(":benchmark")

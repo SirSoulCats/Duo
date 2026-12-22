@@ -7,8 +7,10 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
+import app.duo.home.data.preferences.NotificationPreferences
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
@@ -17,11 +19,13 @@ import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,7 +35,15 @@ import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
 enum class TaskFilter(val title: String) {
-    ALL("Все"), MINE("Мои"), PARTNER("Партнёра"), TOGETHER("Вместе"), TODAY("Сегодня"), OVERDUE("Просрочено"), DONE("Выполнено")
+    ALL("Все"), MINE("Мои"), PARTNER("Партнёра"), TOGETHER("Вместе"), TODAY("Сегодня"), OVERDUE("Просрочено"), DONE("Выполнено");
+
+    companion object {
+        /**
+         * Чипы-вкладки списка (0.8.4): только чьи-то задачи. «Сегодня»/«Просрочено» — секции сверху,
+         * «Выполнено» — свёрнутая секция внизу соответствующей вкладки (бывшие вкладки убраны).
+         */
+        val CHIPS: List<TaskFilter> = listOf(ALL, MINE, PARTNER, TOGETHER)
+    }
 }
 
 data class TaskSection(val title: String, val tasks: List<Task>)
@@ -57,6 +69,12 @@ data class TasksUiState(
     val allTags: List<String> = emptyList(),
     val sections: List<TaskSection> = emptyList(),
     val counts: Map<TaskFilter, Int> = emptyMap(),
+    /** Свёрнутая секция «Выполнено · N» внизу вкладки. */
+    val showDone: Boolean = false,
+    val doneCount: Int = 0,
+    val doneSections: List<TaskSection> = emptyList(),
+    /** Диалог «Кто выполнил?» при закрытии (настройка «Спрашивать, кто выполнил»). */
+    val completingTask: Task? = null,
     /** null — редактор закрыт; Task() с пустым id — создание. */
     val editing: Task? = null,
     /** Шаблон, из которого открыт редактор (для счётчика использований и подписи). */
@@ -80,7 +98,25 @@ class TasksViewModel @Inject constructor(
     private val calendarSync: TaskCalendarSync,
     private val haptics: DuoHaptics,
     private val partnerPush: app.duo.home.notifications.PartnerPush,
+    private val notificationPrefs: NotificationPreferences,
+    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
+
+    /** «Умный» голосовой ввод (Ф10): с ключом Gemini чистит заголовок и достаёт дату; без ключа — молча. */
+    fun polishVoice(raw: String, onResult: (title: String, dueIso: String?) -> Unit) {
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            if (key.isEmpty()) return@launch
+            val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceTaskParser.prompt(raw), key)
+            val parsed = app.duo.home.core.ai.VoiceTaskParser.parse(out) ?: return@launch
+            onResult(parsed.title, parsed.dueIso)
+        }
+    }
+
+    /** Спрашивать «кто выполнил?» при закрытии — настройка устройства («Забота»), по умолчанию выключено. */
+    private val ownerAsk: StateFlow<Boolean> = notificationPrefs.settings
+        .map { it.completionOwnerAsk }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private val family = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(m!!.familyId) }
@@ -98,8 +134,16 @@ class TasksViewModel @Inject constructor(
         val partner = list.firstOrNull { it.uid != m?.uid }
         val myUid = m?.uid.orEmpty()
         val today = LocalDate.now()
-        val tagFiltered = if (u.tag != null) all.filter { u.tag in it.tags } else all
+        val byTag = if (u.tag != null) all.filter { u.tag in it.tags } else all
+        // Ленивый сброс циклических подзадач — при каждой отрисовке, независимо от родителя.
+        val tagFiltered = if (byTag.any { t -> t.subtasks.any { it.hasCycle } }) {
+            byTag.map { t -> t.copy(subtasks = TaskRepeats.resetCycles(t.subtasks, today)) }
+        } else {
+            byTag
+        }
         val filtered = tagFiltered.filter { t -> matches(t, u.filter, myUid, partner?.uid, today) }
+        // Закрытые — по тому же правилу «чьи» (вкладки), независимо от срока.
+        val doneScoped = tagFiltered.filter { t -> t.done && matchesScope(t, u.filter, myUid, partner?.uid) }
         u.copy(
             loading = m == null,
             me = m,
@@ -107,17 +151,29 @@ class TasksViewModel @Inject constructor(
             family = f,
             allTags = all.flatMap { it.tags }.distinct().sorted(),
             templates = tpls,
-            suggestedTags = (all.flatMap { it.tags } + tpls.flatMap { it.tags }).groupingBy { it }.eachCount().entries
-                .sortedByDescending { it.value }.map { it.key }
-                .let { used -> used + TaskTags.BASE.filter { it !in used } },
+            suggestedTags = run {
+                // «Последние используемые» (замечание 22.12): теги задач — по дате последнего
+                // изменения задач с ним (свежие впереди), затем теги шаблонов, затем база.
+                val lastUsed = all.flatMap { t -> t.tags.map { tag -> tag to t.updatedAt } }
+                    .groupBy({ it.first }, { it.second })
+                    .mapValues { (_, stamps) -> stamps.max() }
+                val fromTasks = all.flatMap { it.tags }.distinct()
+                    .sortedByDescending { lastUsed[it] ?: 0L }
+                val fromTemplates = tpls.flatMap { it.tags }.distinct().filter { it !in fromTasks }
+                fromTasks + fromTemplates + TaskTags.BASE.filter { it !in fromTasks && it !in fromTemplates }
+            },
             sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
             tasksByDay = byDay(tagFiltered, u.month),
-            dayTasks = tasksOn(tagFiltered, u.selectedDay),
+            // Календарь фильтруется теми же чипами, что и список («свой / партнёра / все»).
+            dayTasks = tasksOn(tagFiltered, u.selectedDay).filter { matchesScope(it, u.filter, myUid, partner?.uid) },
             counts = TaskFilter.entries.associateWith { f2 -> tagFiltered.count { matches(it, f2, myUid, partner?.uid, today) } },
+            doneCount = doneScoped.size,
+            doneSections = if (u.showDone) doneSections(doneScoped, today) else emptyList(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
     fun setFilter(f: TaskFilter) = ui.update { it.copy(filter = f) }
+    fun toggleShowDone() = ui.update { it.copy(showDone = !it.showDone) }
     fun setTag(tag: String?) = ui.update { it.copy(tag = if (it.tag == tag) null else tag) }
     fun setMode(mode: TasksMode) = ui.update { it.copy(mode = mode) }
     fun shiftMonth(delta: Long) = ui.update { it.copy(month = it.month.plusMonths(delta).withDayOfMonth(1)) }
@@ -209,8 +265,26 @@ class TasksViewModel @Inject constructor(
 
     fun toggleDone(task: Task) {
         val m = me.value ?: return
+        // Закрытие при включённом «Спрашивать, кто выполнил» — сначала диалог; открытие — сразу.
+        if (!task.done && ownerAsk.value) {
+            ui.update { it.copy(completingTask = task) }
+            return
+        }
+        runComplete(task, ownerUid = if (!task.done) m.uid else null)
+    }
+
+    /** Выбор в диалоге «Кто выполнил?»: на отметившего / на партнёра / «вместе». */
+    fun confirmComplete(task: Task, ownerUid: String) {
+        ui.update { it.copy(completingTask = null) }
+        runComplete(task, ownerUid = ownerUid)
+    }
+
+    fun cancelComplete() = ui.update { it.copy(completingTask = null) }
+
+    private fun runComplete(task: Task, ownerUid: String?) {
+        val m = me.value ?: return
         viewModelScope.launch {
-            completer.setDone(m.familyId, task, !task.done, m.uid, state.value.memberUids).fold(
+            completer.setDone(m.familyId, task, !task.done, m.uid, state.value.memberUids, ownerUid).fold(
                 onSuccess = { out ->
                     val msg = buildList {
                         if (out.next != null) add(if (task.rotate) "Повтор создан — теперь очередь ${assigneeName(out.next.assigneeUid)}" else "Повтор создан на ${Dates.human(out.next.dueDate?.let { Dates.toIso(Dates.epochMillisToLocalDate(it)) })}")
@@ -229,10 +303,16 @@ class TasksViewModel @Inject constructor(
         val done = !task.subtasks[index].done
         val updated = task.copy(subtasks = task.subtasks.mapIndexed { i, st -> if (i == index) st.copy(done = done) else st })
         viewModelScope.launch {
-            tasks.setSubtaskDone(m.familyId, task, index, done).onSuccess {
+            tasks.setSubtaskDone(m.familyId, task, index, done, m.uid).onSuccess {
                 if (updated.allSubtasksDone && !task.done) {
-                    completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids).onSuccess { out ->
-                        ui.update { it.copy(message = "Все подзадачи готовы — задача закрыта ✅" + if (out.next != null) " · повтор создан" else "") }
+                    // Спрашивать «кто выполнил» — и на автозакрытии по подзадачам (замечание 22.12).
+                    if (ownerAsk.value) {
+                        ui.update { it.copy(completingTask = updated) }
+                    } else {
+                        // Владелец закрытия — отметивший последний шаг.
+                        completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids, m.uid).onSuccess { out ->
+                            ui.update { it.copy(message = "Все подзадачи готовы — задача закрыта ✅" + if (out.next != null) " · повтор создан" else "") }
+                        }
                     }
                 } else {
                     haptics.tap()
@@ -300,6 +380,15 @@ class TasksViewModel @Inject constructor(
             val days = first.lengthOfMonth()
             val cells = ((lead + days + 6) / 7) * 7
             return (0 until cells).map { i -> val d = i - lead; if (d in 0 until days) first.plusDays(d.toLong()) else null }
+        }
+
+        /** Правило «чьи задачи» для вкладки — действует и для закрытых задач (секция «Выполнено»). */
+        fun matchesScope(t: Task, f: TaskFilter, myUid: String, partnerUid: String?): Boolean = when (f) {
+            TaskFilter.ALL -> true
+            TaskFilter.MINE -> t.assigneeUid == myUid
+            TaskFilter.PARTNER -> partnerUid != null && t.assigneeUid == partnerUid
+            TaskFilter.TOGETHER -> t.assigneeUid.isBlank()
+            else -> true
         }
 
         fun matches(t: Task, f: TaskFilter, myUid: String, partnerUid: String?, today: LocalDate): Boolean {

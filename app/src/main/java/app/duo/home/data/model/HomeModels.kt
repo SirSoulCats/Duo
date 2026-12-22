@@ -3,6 +3,9 @@ package app.duo.home.data.model
 import com.google.firebase.firestore.DocumentId
 import app.duo.home.core.util.Dates
 import com.google.firebase.firestore.Exclude
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 
 // ---------------------------------------------------------------------------
 // Схема данных на все фазы. Модели объявлены заранее, чтобы структура Firestore
@@ -10,8 +13,123 @@ import com.google.firebase.firestore.Exclude
 // Все модели имеют значения по умолчанию — это требование Firestore для десериализации.
 // ---------------------------------------------------------------------------
 
-/** `tasks/{taskId}` */
-data class Subtask(val title: String = "", val done: Boolean = false)
+/**
+ * Шаг задачи. С 0.8.4 подзадача умеет свой цикл и исполнителя: цикл сбрасывается лениво
+ * при чтении ([TaskRepeats.resetCycles]) — НЕЗАВИСИМО от выполнения родительской задачи.
+ */
+data class Subtask(
+    val title: String = "",
+    val done: Boolean = false,
+    /** Исполнитель шага: uid, "" — как у родителя (или «вместе»). */
+    val assigneeUid: String = "",
+    /** Цикл шага: none / daily / weekly / monthly / every:N[d|w|m] / days:1,3,5. */
+    val repeatRule: String = "none",
+    /** Ключ текущей эпохи цикла (ISO) — при его смене шаг сбрасывается. */
+    val cycleKey: String = "",
+    val doneByUid: String = "",
+    val doneAt: Long? = null,
+) {
+    @get:Exclude
+    val hasCycle: Boolean get() = repeatRule.isNotBlank() && repeatRule != "none"
+}
+
+/** Правила повторов задач и подзадач: разбор, следующая дата, ключ цикла. */
+object TaskRepeats {
+    private val WD = listOf("", "пн", "вт", "ср", "чт", "пт", "сб", "вс")
+
+    /** «every:7d» → 7 to "d"; невалидное → 1 to "d". */
+    fun parseEvery(rule: String): Pair<Int, String> {
+        val body = rule.removePrefix("every:")
+        val n = body.dropLast(1).toIntOrNull()?.coerceIn(1, 365) ?: 1
+        val unit = body.lastOrNull()?.takeIf { it in "dwm" }?.toString() ?: "d"
+        return n to unit
+    }
+
+    /** «days:1,3,5» → setOf(1, 3, 5) (1 = понедельник … 7 = воскресенье). */
+    fun parseDays(rule: String): Set<Int> =
+        rule.removePrefix("days:").split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.toSet()
+
+    /** Следующая дата повтора от текущего срока [base]; неизвестное правило — без сдвига (как раньше). */
+    fun nextRepeatDate(base: LocalDate, rule: String): LocalDate = when {
+        rule == "daily" -> base.plusDays(1)
+        rule == "weekly" -> base.plusWeeks(1)
+        rule == "monthly" -> base.plusMonths(1)
+        rule.startsWith("every:") -> {
+            val (n, unit) = parseEvery(rule)
+            when (unit) {
+                "w" -> base.plusWeeks(n.toLong())
+                "m" -> base.plusMonths(n.toLong())
+                else -> base.plusDays(n.toLong())
+            }
+        }
+        rule.startsWith("days:") -> {
+            val days = parseDays(rule)
+            if (days.isEmpty()) base.plusDays(1)
+            else generateSequence(base.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek.value in days }
+        }
+        else -> base
+    }
+
+    /** Эпоха цикла подзадачи на дату: день / понедельник недели / месяц / номер периода / последний день days: ≤ даты. */
+    fun cycleKeyFor(rule: String, today: LocalDate): String = when {
+        rule == "daily" -> Dates.toIso(today)
+        rule == "weekly" -> Dates.toIso(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+        rule == "monthly" -> "%04d-%02d".format(today.year, today.monthValue)
+        rule.startsWith("every:") -> {
+            val (n, unit) = parseEvery(rule)
+            when (unit) {
+                "w" -> (today.toEpochDay() / (7L * n)).toString()
+                "m" -> ((today.year * 12L + today.monthValue - 1) / n).toString()
+                else -> (today.toEpochDay() / n).toString()
+            }
+        }
+        rule.startsWith("days:") -> {
+            val days = parseDays(rule)
+            if (days.isEmpty()) Dates.toIso(today)
+            else Dates.toIso(generateSequence(today) { it.minusDays(1) }.first { it.dayOfWeek.value in days })
+        }
+        else -> Dates.toIso(today)
+    }
+
+    /**
+     * Ленивый сброс циклических подзадач: эпоха цикла сменилась → done=false, кто/когда очищаются,
+     * ключ обновляется. Родительская задача ([Task.done]) не участвует — циклы живут сами.
+     */
+    fun resetCycles(subtasks: List<Subtask>, today: LocalDate): List<Subtask> {
+        if (subtasks.none { it.hasCycle }) return subtasks
+        var changed = false
+        val out = subtasks.map { st ->
+            if (!st.hasCycle) return@map st
+            val key = cycleKeyFor(st.repeatRule, today)
+            if (st.cycleKey == key) st
+            else {
+                changed = true
+                st.copy(done = false, cycleKey = key, doneByUid = "", doneAt = null)
+            }
+        }
+        return if (changed) out else subtasks
+    }
+
+    /** Человеческая подпись правила для чипов/карточек: «ежедневно», «каждые 7 дн.», «пн, ср». */
+    fun label(rule: String): String = when {
+        rule == "daily" -> "ежедневно"
+        rule == "weekly" -> "еженедельно"
+        rule == "monthly" -> "ежемесячно"
+        rule.startsWith("every:") -> {
+            val (n, unit) = parseEvery(rule)
+            when {
+                unit == "d" && n == 1 -> "каждый день"
+                unit == "d" -> "каждые $n дн."
+                unit == "w" && n == 1 -> "каждую неделю"
+                unit == "w" -> "каждые $n нед."
+                unit == "m" && n == 1 -> "каждый месяц"
+                else -> "каждые $n мес."
+            }
+        }
+        rule.startsWith("days:") -> parseDays(rule).sorted().joinToString(", ") { WD[it] }
+        else -> ""
+    }
+}
 
 data class Task(
     @DocumentId val id: String = "",
@@ -402,6 +520,8 @@ data class FinanceSettings(
     val meters: List<String> = emptyList(),
     /** Месячный бюджет на общие траты (0 — не задан). */
     val monthlyBudget: Double = 0.0,
+    /** Пользовательские категории трат семьи (добавляются в редакторе траты). */
+    val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
     val updatedAt: Long = 0L,
 )
 
@@ -492,7 +612,7 @@ data class ImportantDate(
     val createdByUid: String = "",
 )
 
-/** `documents/{docId}` — семейный архив: сканы и номера документов (Фаза 9.1). */
+/** `documents/{docId}` — семейный архив: сканы и номера документов. */
 data class FamilyDocument(
     @DocumentId val id: String = "",
     val title: String = "",

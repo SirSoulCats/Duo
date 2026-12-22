@@ -67,7 +67,10 @@ class QuickActionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val action = QuickAction.byId(intent?.getStringExtra(EXTRA_ACTION))
+        // «Поделиться → Duo» (ACTION_SEND): текст приходит напрямую, буфер не читаем.
+        val sharedText = if (intent?.action == Intent.ACTION_SEND) intent?.getStringExtra(Intent.EXTRA_TEXT) else null
+        val action = if (sharedText != null) QuickAction.CAPTURE else QuickAction.byId(intent?.getStringExtra(EXTRA_ACTION))
+        if (sharedText != null) viewModel.analyzeText(sharedText, fromShare = true)
         setContent {
             var settings by remember { mutableStateOf<app.duo.home.core.theme.AppearanceSettings?>(null) }
             LaunchedEffect(Unit) { appearance.settings.collectLatest { settings = it } }
@@ -80,8 +83,12 @@ class QuickActionActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // Буфер обмена читается только когда окно в фокусе (Android 10+).
-        if (hasFocus && QuickAction.byId(intent?.getStringExtra(EXTRA_ACTION)) == QuickAction.CAPTURE) viewModel.readClipboard()
+        // Буфер обмена читается только когда окно в фокусе (Android 10+);
+        // приход из ACTION_SEND уже разобран в onCreate — буфер не трогаем.
+        val fromShare = intent?.action == Intent.ACTION_SEND
+        if (hasFocus && !fromShare && QuickAction.byId(intent?.getStringExtra(EXTRA_ACTION)) == QuickAction.CAPTURE) {
+            viewModel.readClipboard()
+        }
     }
 
     private fun openApp(tab: String) {
@@ -183,6 +190,15 @@ private fun QuickAddContent(s: QuickUiState, vm: QuickActionViewModel) {
     OutlinedTextField(
         value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         placeholder = { Text(if (mode == "task") "Например: вынести мусор" else "Например: молоко 2 л") },
+        trailingIcon = {
+            app.duo.home.core.voice.VoiceMicIcon(
+                onText = { raw ->
+                    text = raw.take(120)
+                    vm.polishVoice(raw) { polished -> text = polished.take(120) }
+                },
+                onError = { vm.showVoiceError(it) },
+            )
+        },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
     )
     if (mode == "task") {
@@ -201,7 +217,6 @@ private fun QuickAddContent(s: QuickUiState, vm: QuickActionViewModel) {
 
 @Composable
 private fun CaptureContent(s: QuickUiState, vm: QuickActionViewModel, onOpenApp: (String) -> Unit) {
-    var shop by remember { mutableStateOf("") }
     when (val c = s.clipboard) {
         is SmartClipboard.Insight.Link -> {
             Text("🔗 ${c.host}", style = MaterialTheme.typography.titleMedium)
@@ -211,7 +226,12 @@ private fun CaptureContent(s: QuickUiState, vm: QuickActionViewModel, onOpenApp:
             Row { Button(onClick = { vm.saveLink(c) }, enabled = !s.busy) { Text("Сохранить ссылку") }; Spacer(Modifier.width(8.dp)); TextButton(onClick = { vm.saveAsTask(c.raw) }) { Text("Как задачу") } }
         }
         is SmartClipboard.Insight.Promo -> {
+            var shop by remember(c.code, c.raw) { mutableStateOf(c.shop) }
             Text("🎟️ Похоже на промокод: ${c.code}", style = MaterialTheme.typography.titleMedium)
+            val extras = listOf(c.shop, c.discount).filter { it.isNotBlank() }.joinToString(" · ")
+            if (extras.isNotBlank()) {
+                Text(extras, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(value = shop, onValueChange = { shop = it.take(40) }, singleLine = true, label = { Text("Магазин") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
@@ -219,7 +239,11 @@ private fun CaptureContent(s: QuickUiState, vm: QuickActionViewModel, onOpenApp:
         }
         else -> {
             Text(
-                if (s.clipboardEmpty) "В буфере нет ссылки или промокода. Скопируйте что-нибудь и нажмите плитку ещё раз." else "Читаем буфер обмена…",
+                when {
+                    s.clipboardEmpty && s.fromShare -> "В общем тексте нет ссылки или промокода."
+                    s.clipboardEmpty -> "В буфере нет ссылки или промокода. Скопируйте что-нибудь и нажмите плитку ещё раз."
+                    else -> "Читаем буфер обмена…"
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))

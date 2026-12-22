@@ -39,6 +39,19 @@ object ExpenseCategories {
         if (t.isBlank()) return "Другое"
         return ALL.firstOrNull { c -> c.keywords.any { k -> t.contains(k) } }?.name ?: "Другое"
     }
+
+    /** Пользовательская категория семьи: имя + эмодзи (хранится в financeSettings/main). */
+    data class CustomCategory(val name: String = "", val emoji: String = "💸")
+
+    /** Все категории для чипов редактора: встроенные + пользовательские (без дублей по имени). */
+    fun allWith(custom: List<CustomCategory>): List<Category> =
+        ALL + custom.filter { c -> ALL.none { it.name.equals(c.name, true) } }.map { Category(it.name, it.emoji) }
+
+    /** Эмодзи категории: встроенное или пользовательское, иначе 💸. */
+    fun emojiFor(name: String, custom: List<CustomCategory>): String =
+        ALL.firstOrNull { it.name.equals(name, true) }?.emoji
+            ?: custom.firstOrNull { it.name.equals(name, true) }?.emoji
+            ?: "💸"
 }
 
 /** Типы счётчиков. */

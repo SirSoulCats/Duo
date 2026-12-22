@@ -6,7 +6,7 @@
     <!-- Фоны адаптивных иконок -->
     <color name="ic_light_bg">#FFF4E6</color>
     <color name="ic_dark_bg">#1B1A24</color>
-    <color name="ic_nothing_bg">#000000</color>
+    <color name="ic_nothing_bg">#FFFFFF</color>
     <color name="ic_cozy_bg">#F6E3D3</color>
 
     <!-- Фирменные цвета -->

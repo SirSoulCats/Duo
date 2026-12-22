@@ -165,4 +165,38 @@ class FinanceLogicTest {
         assertEquals("104.5", FinanceMath.formatReading(104.5))
         assertEquals("110", FinanceMath.formatReading(110.0))
     }
+
+    @Test
+    fun `calculator evaluates arithmetic expressions`() {
+        assertEquals(180.0, FinanceMath.evalExpression("150+30")!!, 0.001)
+        assertEquals(14.0, FinanceMath.evalExpression("2+3*4")!!, 0.001)
+        assertEquals(3.0, FinanceMath.evalExpression("(10-4)/2")!!, 0.001)
+        assertEquals(6.75, FinanceMath.evalExpression("13,5/2")!!, 0.001)
+        assertEquals(-3.0, FinanceMath.evalExpression("5 - 8")!!, 0.001)
+        assertEquals(7.0, FinanceMath.evalExpression("−8+15")!!, 0.001)
+    }
+
+    @Test
+    fun `calculator rejects garbage and division by zero`() {
+        assertNull(FinanceMath.evalExpression(""))
+        assertNull(FinanceMath.evalExpression("abc"))
+        assertNull(FinanceMath.evalExpression("2+"))
+        assertNull(FinanceMath.evalExpression("(2+3"))
+        assertNull(FinanceMath.evalExpression("10/0"))
+        assertNull(FinanceMath.evalExpression("1.2.3"))
+    }
+
+    @Test
+    fun `custom categories join built-ins without duplicates and pick emoji`() {
+        val custom = listOf(
+            ExpenseCategories.CustomCategory("Котики", "🐱"),
+            ExpenseCategories.CustomCategory("Кафе", "☕"), // дубль встроенной — не должен попасть в чипы
+        )
+        val all = ExpenseCategories.allWith(custom)
+        assertEquals(ExpenseCategories.ALL.size + 1, all.size)
+        assertTrue(all.any { it.name == "Котики" && it.emoji == "🐱" })
+        assertEquals("🐱", ExpenseCategories.emojiFor("Котики", custom))
+        assertEquals("🛒", ExpenseCategories.emojiFor("продукты", custom))
+        assertEquals("💸", ExpenseCategories.emojiFor("Нет такого", custom))
+    }
 }

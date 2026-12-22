@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -85,6 +86,7 @@ data class HouseHubState(
     val nearestDate: Pair<String, Long>? = null,
     val parcels: List<Parcel> = emptyList(),
     val promocodes: List<Promocode> = emptyList(),
+    val links: List<app.duo.home.data.model.SavedLink> = emptyList(),
     val message: String? = null,
 ) {
     val parcelsActive: Int get() = parcels.count { it.status != "забрано" }
@@ -101,6 +103,8 @@ class HouseHubViewModel @Inject constructor(
     private val documents: DocumentsRepository,
     private val dashboard: DashboardRepository,
     private val haptics: DuoHaptics,
+    private val parcelCollector: app.duo.home.core.parcel.ParcelCollector,
+    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -119,12 +123,13 @@ class HouseHubViewModel @Inject constructor(
     private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
     private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
     private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
+    private val links = perFamily(emptyList<app.duo.home.data.model.SavedLink>()) { dashboard.observeSavedLinks(it) }
     private val ui = MutableStateFlow(HouseHubState())
 
     private val kitchen = combine(items, food, chemistry, meds) { i, f, c, m -> KitchenCounts(i, f, c, m) }
     private val cooking = combine(recipeList, todayMenu) { r, menu -> r to menu }
     private val houseFlows = combine(wiki, maintenance, dates, docs) { w, mt, d, dc -> HouseCounts(w, mt, d, dc) }
-    private val extras = combine(parcels, promocodes) { p, pr -> p to pr }
+    private val extras = combine(parcels, promocodes, links) { p, pr, l -> Triple(p, pr, l) }
 
     val state: StateFlow<HouseHubState> = combine(me, kitchen, cooking, houseFlows, extras, ui) { arr ->
         @Suppress("UNCHECKED_CAST")
@@ -132,7 +137,7 @@ class HouseHubViewModel @Inject constructor(
         val k = arr[1] as KitchenCounts
         val (recipeAll, menu) = arr[2] as Pair<List<Recipe>, List<MenuPlanEntry>>
         val h = arr[3] as HouseCounts
-        val (p, pr) = arr[4] as Pair<List<Parcel>, List<Promocode>>
+        val (p, pr, ls) = arr[4] as Triple<List<Parcel>, List<Promocode>, List<app.duo.home.data.model.SavedLink>>
         val u = arr[5] as HouseHubState
         val today = LocalDate.now()
         u.copy(
@@ -156,6 +161,7 @@ class HouseHubViewModel @Inject constructor(
             nearestDate = HouseViewModel.dateRows(h.dates, today).firstOrNull { it.daysLeft != null && it.daysLeft >= 0 }?.let { it.date.title to it.daysLeft!! },
             parcels = p.sortedByDescending { it.createdAt },
             promocodes = pr.sortedWith(compareBy<Promocode> { it.used }.thenBy { it.expiresAt ?: Long.MAX_VALUE }),
+            links = ls.sortedByDescending { it.createdAt },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseHubState())
 
@@ -190,6 +196,161 @@ class HouseHubViewModel @Inject constructor(
     fun setPromoUsed(promo: Promocode, used: Boolean) {
         val m = me.value ?: return
         viewModelScope.launch { dashboard.setPromocodeUsed(m.familyId, promo.id, used).onSuccess { haptics.tap() } }
+    }
+
+    /** 📦 Посылка из захвата экрана (QR или цифры со скрина) — плитка «QR посылки» ((ParcelQrBus)). */
+    fun addParcelFromQr(scan: app.duo.home.quick.ParcelQrScan) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        val value = scan.value?.trim().orEmpty()
+        val ocrText = scan.ocrText
+        if (value.isBlank() && ocrText.isNullOrBlank()) return
+        viewModelScope.launch {
+            val today = java.time.LocalDate.now()
+            // QR может быть текстом с адресом/сроком — добираем поля парсером; без QR — цифры со скрина.
+            val parsed = if (value.isNotBlank()) runCatching { app.duo.home.core.parcel.ParcelParser.parse(value) }.getOrNull() else null
+            val digits = if (value.isBlank()) ocrText?.let { app.duo.home.core.parcel.ParcelScreenDigits.extract(it, today) } else null
+            val barcode = value.ifBlank { parsed?.track.orEmpty() }
+            val code = digits?.code?.takeIf { it.isNotBlank() } ?: parsed?.pickupCode.orEmpty()
+            val deadline = digits?.deadline ?: parsed?.storageDeadline
+            val address = parsed?.address.orEmpty()
+            if (barcode.isBlank() && code.isBlank() && deadline == null) {
+                ui.update { it.copy(message = "На экране не нашёл ни QR, ни кода посылки") }
+                return@launch
+            }
+            val now = Dates.now()
+
+            // СМС пришла раньше QR → дописываем QR и снимок в свежую запись без трека.
+            val target = app.duo.home.core.parcel.ParcelParser.findReverseTarget(parcels.first(), now)
+            if (target != null) {
+                val updated = target.copy(
+                    barcodeValue = barcode.ifBlank { target.barcodeValue },
+                    qrImageBase64Webp = scan.imageBase64Webp ?: target.qrImageBase64Webp,
+                    pickupCodeDigits = code.ifBlank { target.pickupCodeDigits },
+                    pickupAddress = address.ifBlank { target.pickupAddress },
+                    storageDeadline = deadline ?: target.storageDeadline,
+                )
+                if (updated != target) {
+                    dashboard.saveParcel(m.familyId, updated).fold(
+                        onSuccess = { haptics.success(); ui.update { it.copy(message = "Посылка обновлена по QR 📦") } },
+                        onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+                    )
+                }
+                return@launch
+            }
+
+            val parcel = Parcel(
+                shop = parsed?.shop.orEmpty(),
+                barcodeValue = barcode,
+                qrImageBase64Webp = scan.imageBase64Webp.orEmpty(),
+                pickupCodeDigits = code,
+                pickupAddress = address,
+                storageDeadline = deadline,
+                status = "ожидается",
+                createdAt = now,
+            )
+            dashboard.addParcel(m.familyId, parcel).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update { it.copy(message = "Посылка добавлена по QR 📦") }
+                    viewModelScope.launch {
+                        val sent = parcelCollector.pingPartner(
+                            m.familyId, m,
+                            title = "📦 Посылка ждёт забора",
+                            detail = parcel.pickupAddress.ifBlank { parcel.shop }.ifBlank { "Забери посылку" },
+                        )
+                        if (sent) ui.update { it.copy(message = "Посылка добавлена, партнёр уведомлён 📦") }
+                    }
+                },
+                onFailure = { e ->
+                    ui.update { it.copy(message = "Не удалось добавить посылку: ${e.message}") }
+                },
+            )
+        }
+    }
+
+    /** 📦 Статус посылки: «Забрал ✓» ↔ «Вернуть» (ожидается/забрать ↔ забрано). */
+    fun setParcelStatus(parcel: Parcel, status: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || parcel.id.isBlank()) return
+        viewModelScope.launch {
+            dashboard.saveParcel(m.familyId, parcel.copy(status = status)).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update { it.copy(message = if (status == "забрано") "Посылка забрана 📦" else "Посылка снова в пути") }
+                },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 📦 Ручное добавление посылки (без QR): трек или код получения — минимум одно. */
+    fun addParcelManual(shop: String, track: String, code: String, address: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        val cleanTrack = track.trim().uppercase()
+        val cleanCode = code.trim()
+        if (cleanTrack.isBlank() && cleanCode.isBlank() && address.isBlank()) {
+            ui.update { it.copy(message = "Укажите трек-номер, код или адрес") }
+            return
+        }
+        viewModelScope.launch {
+            if (cleanTrack.isNotBlank() && parcels.first().any { it.barcodeValue.equals(cleanTrack, ignoreCase = true) }) {
+                ui.update { it.copy(message = "Такая посылка уже есть") }
+                return@launch
+            }
+            dashboard.addParcel(
+                m.familyId,
+                Parcel(
+                    shop = shop.trim(),
+                    barcodeValue = cleanTrack,
+                    pickupCodeDigits = cleanCode,
+                    pickupAddress = address.trim(),
+                    status = "ожидается",
+                    createdAt = Dates.now(),
+                ),
+            ).fold(
+                onSuccess = { haptics.success(); ui.update { it.copy(message = "Посылка добавлена 📦") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 🔗 Удаление ссылки из ленты. */
+    fun deleteLink(id: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || id.isBlank()) return
+        viewModelScope.launch {
+            dashboard.deleteLink(m.familyId, id).fold(
+                onSuccess = { ui.update { it.copy(message = "Ссылка удалена") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 🔗 «Умно отсортировать»: Gemini пересматривает категории (нужен ключ в «Разрешения и фон»). */
+    fun sortLinksSmart() {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            if (key.isEmpty()) {
+                ui.update { it.copy(message = "Укажите ключ Gemini в «Разрешения и фон»") }
+                return@launch
+            }
+            val all = links.first()
+            if (all.isEmpty()) {
+                ui.update { it.copy(message = "Ссылок пока нет") }
+                return@launch
+            }
+            var changed = 0
+            all.take(30).forEach { link ->
+                if (app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, link)) changed++
+            }
+            ui.update {
+                it.copy(message = if (changed > 0) "ИИ обновил категорий: $changed" else "Категории уже верные — ИИ ничего не нашёл лучше")
+            }
+        }
     }
 
     fun savePromo(shop: String, code: String, discount: String, expires: LocalDate?) {

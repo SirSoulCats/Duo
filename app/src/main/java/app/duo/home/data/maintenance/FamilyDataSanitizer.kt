@@ -134,7 +134,7 @@ class FamilyDataSanitizer @Inject constructor(
                 batch.commit().await()
             }
             Report(deletedProfiles = deletedProfiles, deletedDocs = deletedDocs, repairedDocs = repairedDocs, familyFixed = familyFixed)
-                .also { Log.i(TAG, "Санитайзер $familyId: ${it.summary()} (операций ${ops.size})") }
+                .also { Log.i(TAG, "Санитайзер семьи …${familyId.takeLast(4)}: ${it.summary()} (операций ${ops.size})") }
         }
     }
 

@@ -199,5 +199,7 @@ class ProfileViewModel @Inject constructor(
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        viewModelScope.launch { auth.signOut() }
+    }
 }

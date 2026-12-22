@@ -34,7 +34,8 @@ class DuoMessagingService : FirebaseMessagingService() {
         val id = data["notificationId"]?.toIntOrNull() ?: (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
         val key = data["key"]
         if (key.isNullOrBlank()) {
-            notifier.show(id = id, channelId = channel, title = title, text = body, deepLink = data["deepLink"])
+            // onMessageReceived приходит в главный поток — показ уводим в корутину (notifier читает DataStore).
+            scope.launch { notifier.show(id = id, channelId = channel, title = title, text = body, deepLink = data["deepLink"]) }
         } else {
             // Ключ общий с Firestore-слушателями: кто первый показал — тот и показал, второго раза не будет.
             scope.launch { sync.showOnce(key = key, id = id, channelId = channel, title = title, text = body, deepLink = data["deepLink"]) }

@@ -7,5 +7,6 @@
     <string name="tile_status">Статус</string>
     <string name="tile_quick_add">Быстро добавить</string>
     <string name="tile_capture">Захват буфера</string>
-    <string name="widget_description">Партнёр, задачи, покупки и дом — четыре вкладки в одном виджете.</string>
+    <string name="tile_parcel_qr">QR посылки</string>
+    <string name="widget_description">Универсальный виджет 2.0: Сегодня, Дом (покупки и рецепты), Задачи и Сводка с партнёром — четыре вкладки, четыре скина.</string>
 </resources>

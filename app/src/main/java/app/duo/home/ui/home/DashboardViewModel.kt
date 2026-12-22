@@ -22,6 +22,7 @@ import app.duo.home.data.model.Recipe
 import app.duo.home.data.model.SavedLink
 import app.duo.home.data.model.Task
 import app.duo.home.data.preferences.LocalStatePreferences
+import app.duo.home.data.preferences.NotificationPreferences
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.PokeRepository
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -93,6 +95,8 @@ data class DashboardUiState(
     val clipboard: SmartClipboard.Insight? = null,
     val refreshing: Boolean = false,
     val message: String? = null,
+    /** Диалог «Кто выполнил?» при закрытии задачи (настройка «Заботы»). */
+    val completingTask: Task? = null,
     /** ✏️ «Живая записка»: последний рисунок пары (мой или партнёра). */
     val doodle: CoupleDoodle? = null,
     val sendingDoodle: Boolean = false,
@@ -113,6 +117,7 @@ class DashboardViewModel @Inject constructor(
     private val partnerPush: app.duo.home.notifications.PartnerPush,
     private val batterySync: app.duo.home.sync.BatterySync,
     private val statusUpdater: app.duo.home.domain.usecase.StatusUpdater,
+    private val notificationPrefs: NotificationPreferences,
 ) : ViewModel() {
 
     private val me: StateFlow<Member?> = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -136,6 +141,11 @@ class DashboardViewModel @Inject constructor(
     private val doodle = perFamily<CoupleDoodle?>(null) { dashboard.observeDoodle(it) }
 
     private val transient = MutableStateFlow(DashboardUiState())
+
+    /** «Спрашивать, кто выполнил» («Забота») — та же настройка устройства, что в задачах. */
+    private val ownerAsk: StateFlow<Boolean> = notificationPrefs.settings
+        .map { it.completionOwnerAsk }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
     val state: StateFlow<DashboardUiState> = combine(
         listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient, shoppingItems, pantryItems, doodle),
@@ -308,9 +318,28 @@ class DashboardViewModel @Inject constructor(
 
     fun toggleTask(task: Task) {
         val m = me.value ?: return
+        // Спрашивать «кто выполнил» — и здесь, с домашнего экрана (замечание 22.12):
+        // раньше закрытие с чекбокса назначало задачу без диалога.
+        if (!task.done && ownerAsk.value) {
+            transient.update { it.copy(completingTask = task) }
+            return
+        }
+        runToggle(task, ownerUid = if (!task.done) m.uid else null)
+    }
+
+    /** Выбор в диалоге «Кто выполнил?» («Мне» / партнёр / «Вместе»). */
+    fun confirmComplete(task: Task, ownerUid: String) {
+        transient.update { it.copy(completingTask = null) }
+        runToggle(task, ownerUid)
+    }
+
+    fun cancelComplete() = transient.update { it.copy(completingTask = null) }
+
+    private fun runToggle(task: Task, ownerUid: String?) {
+        val m = me.value ?: return
         val memberUids = listOfNotNull(m.uid, state.value.partner?.uid)
         viewModelScope.launch {
-            completer.setDone(m.familyId, task, !task.done, m.uid, memberUids).onSuccess { out ->
+            completer.setDone(m.familyId, task, !task.done, m.uid, memberUids, ownerUid).onSuccess { out ->
                 if (out.next != null) transient.update { it.copy(message = "Готово! Повтор создан" + if (task.rotate) " — теперь очередь партнёра" else "") }
                 else if (out.loggedToCalendar) transient.update { it.copy(message = "✅ записано в календарь") }
             }
@@ -344,7 +373,13 @@ class DashboardViewModel @Inject constructor(
         val m = me.value ?: return
         viewModelScope.launch {
             dashboard.saveLink(m.familyId, SavedLink(url = url, category = category, title = title.trim()))
-                .onSuccess { haptics.success(); transient.update { it.copy(message = "Ссылка сохранена 🔗") }; dismissClipboard(markHandled = true) }
+                .onSuccess { saved ->
+                    haptics.success()
+                    transient.update { it.copy(message = "Ссылка сохранена 🔗") }
+                    dismissClipboard(markHandled = true)
+                    // ИИ-уточнение категории в фоне (молча, без ключа — без изменений).
+                    app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, saved)
+                }
                 .onFailure { e -> transient.update { it.copy(message = "Не удалось сохранить: ${e.message}") } }
         }
     }
