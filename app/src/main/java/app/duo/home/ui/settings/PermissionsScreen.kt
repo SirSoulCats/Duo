@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,6 +88,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
     val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
     // Ключ Gemini для ИИ-функций
     val geminiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
+    var geminiHelp by remember { mutableStateOf(false) }
     var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
     var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -246,7 +248,10 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DuoPrimaryButton(
                             text = if (geminiKey.isBlank()) "Сохранить ключ" else "Обновить ключ",
-                            onClick = { viewModel.saveGeminiKey(keyDraft) },
+                            onClick = {
+                                viewModel.saveGeminiKey(keyDraft)
+                                if (keyDraft.isNotBlank()) geminiHelp = true
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         if (geminiKey.isNotBlank()) {
@@ -259,6 +264,33 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                         if (geminiKey.isNotBlank()) "Ключ задан ✓ — ИИ включён" else "Ключ не задан — ИИ выключен",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (geminiKey.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Где кнопки: 🎤 микрофон — в заголовке задачи и в окне «Быстро добавить» (диктовка → задача с датой); " +
+                                "🔗 «↻ Умно отсортировать» — в «Посылках и Промо» и после «Поделиться → Duo».",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // Онбординг после сохранения ключа (замечание 22.12): где искать кнопки ИИ.
+                if (geminiHelp) {
+                    AlertDialog(
+                        onDismissRequest = { geminiHelp = false },
+                        title = { Text("✨ Gemini включён") },
+                        text = {
+                            Text(
+                                "🎤 Диктовка задач — микрофон в заголовке задачи и в окне «Быстро добавить»: говорите, Duo сделает заголовок и дату.\n\n" +
+                                    "🔗 Умная сортировка ссылок — «↻ Умно отсортировать» в «Посылках и Промо» и после «Поделиться → Duo».\n\n" +
+                                    "Чат-режима нет — Gemini работает только этими двумя кнопками.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { geminiHelp = false }) { Text("Понятно") }
+                        },
                     )
                 }
                 Spacer(Modifier.height(12.dp))

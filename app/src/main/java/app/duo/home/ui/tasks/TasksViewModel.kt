@@ -151,9 +151,17 @@ class TasksViewModel @Inject constructor(
             family = f,
             allTags = all.flatMap { it.tags }.distinct().sorted(),
             templates = tpls,
-            suggestedTags = (all.flatMap { it.tags } + tpls.flatMap { it.tags }).groupingBy { it }.eachCount().entries
-                .sortedByDescending { it.value }.map { it.key }
-                .let { used -> used + TaskTags.BASE.filter { it !in used } },
+            suggestedTags = run {
+                // «Последние используемые» (замечание 22.12): теги задач — по дате последнего
+                // изменения задач с ним (свежие впереди), затем теги шаблонов, затем база.
+                val lastUsed = all.flatMap { t -> t.tags.map { tag -> tag to t.updatedAt } }
+                    .groupBy({ it.first }, { it.second })
+                    .mapValues { (_, stamps) -> stamps.max() }
+                val fromTasks = all.flatMap { it.tags }.distinct()
+                    .sortedByDescending { lastUsed[it] ?: 0L }
+                val fromTemplates = tpls.flatMap { it.tags }.distinct().filter { it !in fromTasks }
+                fromTasks + fromTemplates + TaskTags.BASE.filter { it !in fromTasks && it !in fromTemplates }
+            },
             sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
             tasksByDay = byDay(tagFiltered, u.month),
             // Календарь фильтруется теми же чипами, что и список («свой / партнёра / все»).
@@ -297,9 +305,14 @@ class TasksViewModel @Inject constructor(
         viewModelScope.launch {
             tasks.setSubtaskDone(m.familyId, task, index, done, m.uid).onSuccess {
                 if (updated.allSubtasksDone && !task.done) {
-                    // Владелец закрытия — отметивший последний шаг.
-                    completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids, m.uid).onSuccess { out ->
-                        ui.update { it.copy(message = "Все подзадачи готовы — задача закрыта ✅" + if (out.next != null) " · повтор создан" else "") }
+                    // Спрашивать «кто выполнил» — и на автозакрытии по подзадачам (замечание 22.12).
+                    if (ownerAsk.value) {
+                        ui.update { it.copy(completingTask = updated) }
+                    } else {
+                        // Владелец закрытия — отметивший последний шаг.
+                        completer.setDone(m.familyId, updated, true, m.uid, state.value.memberUids, m.uid).onSuccess { out ->
+                            ui.update { it.copy(message = "Все подзадачи готовы — задача закрыта ✅" + if (out.next != null) " · повтор создан" else "") }
+                        }
                     }
                 } else {
                     haptics.tap()

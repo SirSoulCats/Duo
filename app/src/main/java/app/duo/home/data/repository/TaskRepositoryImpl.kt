@@ -82,7 +82,9 @@ class TaskRepositoryImpl @Inject constructor(
         if (done && assigneeOnDone != null) fields["assigneeUid"] = assigneeOnDone
         col(familyId).document(task.id).set(fields, SetOptions.merge()).await()
         if (done && effective.isRepeating) {
-            val next = nextOccurrence(effective, memberUids)
+            // Новый цикл — на исходном назначении (замечание 22.12): выбор «кто выполнил»
+            // влияет только на выполненную копию; «чья очередь» у rotate работает как раньше.
+            val next = nextOccurrence(if (effective.rotate) effective else task, memberUids)
             val ref = col(familyId).document()
             val saved = next.copy(id = ref.id, createdAt = now, updatedAt = now)
             ref.set(saved).await()

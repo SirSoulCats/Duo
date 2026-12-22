@@ -37,6 +37,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -135,6 +137,45 @@ fun DashboardScreen(
             return@DuoScreenContainer
         }
         val me = s.me!!
+
+        // Диалог «Кто выполнил?» (замечание 22.12): то же правило, что в задачах.
+        s.completingTask?.let { task ->
+            AlertDialog(
+                onDismissRequest = viewModel::cancelComplete,
+                title = { Text("Кто выполнил?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "«${task.title}»",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Назначить задачу на:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { viewModel.confirmComplete(task, s.me?.uid.orEmpty()) }) {
+                                Text("Мне")
+                            }
+                            s.partner?.let { p ->
+                                Button(onClick = { viewModel.confirmComplete(task, p.uid) }) {
+                                    Text(p.customNicknameByPartner.ifBlank { p.displayName }, maxLines = 1)
+                                }
+                            }
+                            Button(onClick = { viewModel.confirmComplete(task, "") }) {
+                                Text("Вместе")
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = viewModel::cancelComplete) { Text("Отмена") }
+                },
+            )
+        }
 
         PullToRefreshBox(
             isRefreshing = s.refreshing,

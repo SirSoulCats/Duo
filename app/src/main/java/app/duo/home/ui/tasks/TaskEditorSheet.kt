@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,7 +87,12 @@ fun TaskEditorSheet(
     onSaveAsTemplate: ((Task) -> Unit)? = null,
 ) {
     val isNew = task.id.isBlank()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Запрет свайпа «вниз» и закрытия по тапу вне листа (замечание 22.12):
+    // редактор не должен закрываться случайно и терять черновик.
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden },
+    )
     val tasksVm: TasksViewModel = androidx.hilt.navigation.compose.hiltViewModel()
     var voiceError by remember { mutableStateOf<String?>(null) }
 
@@ -123,6 +130,21 @@ fun TaskEditorSheet(
         return if (days.isEmpty()) null else days.joinToString(",", prefix = "days:")
     }
 
+    // Черновик: сверяем состояние до закрытия, чтобы не потерять правки (замечание 22.12).
+    fun draftSnapshot(): String = listOf(
+        title, notes, assignee, dueIso ?: "", dueTime, priority, repeat, rotate.toString(), tags,
+        subtasks.joinToString("|") { it.title + ":" + it.done },
+    ).joinToString("\u0001")
+
+    val initialSnapshot = remember(task.id) { draftSnapshot() }
+    val dirty = draftSnapshot() != initialSnapshot || newSubtask.isNotBlank()
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+
+    /** Закрытие: при несохранённом черновике — подтверждение, иначе — закрытие. */
+    fun requestClose() {
+        if (dirty) confirmDiscard = true else onDismiss()
+    }
+
     fun build(): Task = task.copy(
         title = title.trim(),
         notes = notes.trim(),
@@ -136,7 +158,21 @@ fun TaskEditorSheet(
         subtasks = subtasks.filter { it.title.isNotBlank() },
     )
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Закрыть без сохранения?") },
+            text = { Text("Черновик не сохранится — введённые правки пропадут.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDismiss() }) { Text("Закрыть") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить") }
+            },
+        )
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestClose() }, sheetState = sheetState) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -382,7 +418,9 @@ fun TaskEditorSheet(
                     }
                 }
             } else {
-                val visibleTags = if (showAllTags) suggestedTags else suggestedTags.take(14)
+                // Последние 5 использованных тегов; остальные — за иконкой-книжкой (замечание 22.12).
+                val recent = suggestedTags.take(5)
+                val visibleTags = (recent + committedTags).distinct()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     visibleTags.forEach { t ->
                         val on = t in allTags
@@ -394,10 +432,52 @@ fun TaskEditorSheet(
                             label = { Text("#$t") },
                         )
                     }
-                    if (suggestedTags.size > 14) {
-                        TextButton(onClick = { showAllTags = !showAllTags }) { Text(if (showAllTags) "Свернуть" else "Ещё ${suggestedTags.size - 14}…") }
+                }
+                if (suggestedTags.size > 5) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "Показаны последние ${recent.size} из ${suggestedTags.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        IconButton(onClick = { showAllTags = true }) {
+                            Icon(Icons.Filled.MenuBook, contentDescription = "Все теги")
+                        }
                     }
                 }
+            }
+
+            // --- Все теги: полный список за иконкой-книжкой (замечание 22.12). ---
+            if (showAllTags) {
+                AlertDialog(
+                    onDismissRequest = { showAllTags = false },
+                    title = { Text("Все теги") },
+                    text = {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            suggestedTags.forEach { t ->
+                                val on = t in allTags
+                                FilterChip(
+                                    selected = on,
+                                    onClick = {
+                                        tags = if (on) (allTags - t).joinToString(" ") else (allTags + t).joinToString(" ") + " "
+                                    },
+                                    label = { Text("#$t") },
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { showAllTags = false }) { Text("Готово") }
+                    },
+                )
             }
 
             // --- Подзадачи ---
