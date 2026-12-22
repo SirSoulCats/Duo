@@ -22,6 +22,7 @@ firebaseBom = "33.15.0"
 coil = "3.2.0"
 jsoup = "1.20.1"
 mlkitBarcode = "17.3.0"
+mlkitText = "16.0.1"
 camerax = "1.4.2"
 zxing = "3.5.3"
 exifinterface = "1.4.1"
@@ -80,6 +81,7 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcode" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

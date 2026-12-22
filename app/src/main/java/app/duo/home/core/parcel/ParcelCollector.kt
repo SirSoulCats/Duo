@@ -2,8 +2,12 @@ package app.duo.home.core.parcel
 
 import android.content.Context
 import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.Member
+import app.duo.home.data.model.Poke
 import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.DashboardRepository
+import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.PokeRepository
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.sync.NotificationSync
@@ -24,6 +28,8 @@ import javax.inject.Singleton
 class ParcelCollector @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userRepository: UserRepository,
+    private val familyRepository: FamilyRepository,
+    private val pokes: PokeRepository,
     private val dashboard: DashboardRepository,
     private val sync: NotificationSync,
     private val localState: LocalStatePreferences,
@@ -62,6 +68,12 @@ class ParcelCollector @Inject constructor(
             return
         }
 
+        // QR записан раньше → свежую запись без адреса дополняем, а не плодим дубль.
+        ParcelParser.findForwardTarget(existing, parsed, System.currentTimeMillis())?.let { target ->
+            refresh(familyId, target, parsed)
+            return
+        }
+
         val parcel = Parcel(
             shop = parsed.shop,
             barcodeValue = parsed.track,
@@ -73,6 +85,16 @@ class ParcelCollector @Inject constructor(
         )
         val added = dashboard.addParcel(familyId, parcel)
         if (added.isSuccess) {
+            if (parsed.arrival) {
+                val me = userRepository.observeMe().first()
+                if (me != null) {
+                    pingPartner(
+                        familyId, me,
+                        title = "📦 ${parsed.shop.ifBlank { "Посылка" }} прибыла",
+                        detail = parsed.address.ifBlank { "Забери в пункте выдачи" },
+                    )
+                }
+            }
             val key = parsed.track.ifBlank { parsed.pickupCode.ifBlank { raw.take(40) } }
             if (parsed.arrival) {
                 sync.showOnce(
@@ -110,6 +132,14 @@ class ParcelCollector @Inject constructor(
         dashboard.saveParcel(familyId, updated)
         if (arrivedNow) {
             val key = match.barcodeValue.ifBlank { match.pickupCodeDigits.ifBlank { match.id } }
+            val me = userRepository.observeMe().first()
+            if (me != null) {
+                pingPartner(
+                    familyId, me,
+                    title = "📦 ${match.shop.ifBlank { "Посылка" }} прибыла",
+                    detail = updated.pickupAddress.ifBlank { "Забери в пункте выдачи" },
+                )
+            }
             sync.showOnce(
                 key = "parcel_arr:$key",
                 channelId = DuoNotificationChannels.PARCEL_READY,
@@ -119,5 +149,20 @@ class ParcelCollector @Inject constructor(
                 deepLink = "house",
             )
         }
+    }
+
+    /**
+     * «Тык» партнёру «📦 посылка ждёт забора»: пишется в Firestore, телефон партнёра
+     * покажет уведомление своим watcher-ом — FCM-ключ не нужен (как у обычных «тыков»).
+     * true — уведомление поставлено.
+     */
+    suspend fun pingPartner(familyId: String, from: Member, title: String, detail: String): Boolean {
+        val members = runCatching { familyRepository.observeMembers(familyId).first() }.getOrDefault(emptyList())
+        val partner = members.firstOrNull { it.uid.isNotBlank() && it.uid != from.uid } ?: return false
+        val text = listOf(title, detail).filter { it.isNotBlank() }.joinToString(" — ")
+        return pokes.send(
+            familyId,
+            Poke(fromUid = from.uid, toUid = partner.uid, emoji = "📦", text = text, kind = "attention"),
+        ).isSuccess
     }
 }

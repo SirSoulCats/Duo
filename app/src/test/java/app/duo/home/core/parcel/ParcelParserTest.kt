@@ -71,6 +71,31 @@ class ParcelParserTest {
     }
 
     @Test
+    fun `reverse target — qr fills newest active trackless parcel within 72h`() {
+        val now = System.currentTimeMillis()
+        val qrReady = Parcel(id = "a", status = "ожидается", barcodeValue = "", pickupCodeDigits = "4455", createdAt = now - 1000)
+        val old = Parcel(id = "b", status = "ожидается", barcodeValue = "", createdAt = now - 73 * 3600_000L)
+        val done = Parcel(id = "c", status = "забрано", barcodeValue = "", createdAt = now - 500)
+        val withTrack = Parcel(id = "d", status = "ожидается", barcodeValue = "AB123", createdAt = now - 500)
+        assertEquals("a", ParcelParser.findReverseTarget(listOf(old, done, withTrack, qrReady), now)?.id)
+        assertNull(ParcelParser.findReverseTarget(listOf(old, done, withTrack), now))
+    }
+
+    @Test
+    fun `forward target — sms fills qr parcel without address, same shop`() {
+        val now = System.currentTimeMillis()
+        val qrParcel = Parcel(id = "q", status = "ожидается", barcodeValue = "QRDATA", shop = "Ozon", createdAt = now - 1000)
+        val parsed = ParsedParcel(shop = "Ozon", pickupCode = "4455", address = "ул. Ленина 10")
+        assertEquals("q", ParcelParser.findForwardTarget(listOf(qrParcel), parsed, now)?.id)
+        // чужой магазин — не трогаем
+        val other = parsed.copy(shop = "Магнит")
+        assertNull(ParcelParser.findForwardTarget(listOf(qrParcel), other, now))
+        // адрес уже стоит — кандидат не подходит (это уже не «пустая» QR-запись)
+        val filled = qrParcel.copy(pickupAddress = "другой адрес")
+        assertNull(ParcelParser.findForwardTarget(listOf(filled), parsed, now))
+    }
+
+    @Test
     fun `storage reminders last day and overdue only`() {
         val dayAfter = LocalDate.of(2026, 12, 13).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val todayNoon = today.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()

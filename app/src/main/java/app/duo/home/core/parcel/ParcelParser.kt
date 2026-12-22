@@ -87,6 +87,34 @@ object ParcelParser {
         )
     }
 
+    /** Свежее окно слияния QR ↔ СМС: активна, создана не раньше 72 ч назад. */
+    private const val MERGE_WINDOW_MS = 72L * 60 * 60 * 1000
+
+    /**
+     * СМС/уведомление пришло ПОСЛЕ QR (запись уже есть с QR-кодом, но без адреса):
+     * свежая активная запись с QR-кодом и незаполненным адресом — та, в которую
+     * дописываем поля сообщения, а не новая посылка.
+     */
+    fun findForwardTarget(existing: List<app.duo.home.data.model.Parcel>, parsed: ParsedParcel, now: Long): app.duo.home.data.model.Parcel? {
+        if (parsed.track.isNotBlank()) return null
+        return existing.filter { p ->
+            p.status != "забрано" &&
+                now - p.createdAt in 0..MERGE_WINDOW_MS &&
+                p.barcodeValue.isNotBlank() &&
+                p.pickupAddress.isBlank() &&
+                (parsed.shop.isBlank() || p.shop.isBlank() || p.shop == parsed.shop)
+        }.maxByOrNull { it.createdAt }
+    }
+
+    /**
+     * QR пришёл ПОСЛЕ СМС (запись без трека, поля из сообщения уже стоят):
+     * свежая активная запись без трека — та, в которую дописываем QR и снимок.
+     */
+    fun findReverseTarget(existing: List<app.duo.home.data.model.Parcel>, now: Long): app.duo.home.data.model.Parcel? =
+        existing.filter { p ->
+            p.status != "забрано" && now - p.createdAt in 0..MERGE_WINDOW_MS && p.barcodeValue.isBlank()
+        }.maxByOrNull { it.createdAt }
+
     /**
      * Напоминания о сроке хранения в ПВЗ: сегодня последний день или уже просрочено
      * (пара: посылка, сколько дней осталось — ≤ 0). Забранные не напоминают.
