@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -56,6 +55,7 @@ import app.duo.home.data.model.MaintenanceItem
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.WikiArticle
 import app.duo.home.ui.home.DuoDatePickerDialog
+import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 
 // ---------------------------------------------------------------- Вики
@@ -139,7 +139,7 @@ fun WikiEditorSheet(initial: WikiArticle, onDismiss: () -> Unit, onSave: (WikiAr
                     Text("🔒 Секретная статья", style = MaterialTheme.typography.bodyLarge)
                     Text("Пароли, PIN-коды, коды домофона: текст хранится в облаке зашифрованным (AES-256-GCM), прочитать его можно только с ваших двух телефонов.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = secret, onCheckedChange = { secret = it })
+                DuoSwitch(checked = secret, onCheckedChange = { secret = it })
             }
             Spacer(Modifier.height(14.dp))
             DuoPrimaryButton(
@@ -298,7 +298,7 @@ fun DateEditorSheet(initial: ImportantDate, onDismiss: () -> Unit, onSave: (Impo
                 Spacer(Modifier.weight(1f))
                 Text("Каждый год", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.width(6.dp))
-                Switch(checked = yearly, onCheckedChange = { yearly = it })
+                DuoSwitch(checked = yearly, onCheckedChange = { yearly = it })
             }
             Spacer(Modifier.height(10.dp))
             DuoLabel("Напомнить заранее")

@@ -34,6 +34,9 @@ class AppearanceViewModel @Inject constructor(
     fun setAmoled(enabled: Boolean) = update { it.copy(amoledBlack = enabled) }
     fun setDynamicColor(enabled: Boolean) = update { it.copy(dynamicColor = enabled, animalTheme = if (enabled) null else it.animalTheme) }
 
+    /** P3-15: уровень контраста Material You (0f/0.5f/1f). */
+    fun setContrast(level: Float) = update { it.copy(contrastLevel = level.coerceIn(0f, 1f)) }
+
     /** «Перейти на её дизайн»: включает Nothing OS Mode целиком (тема, шрифты, иконка, уведомления). */
     fun setNothingMode(enabled: Boolean) {
         haptics.nothingPulse()

@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,6 +46,7 @@ import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.data.preferences.NotificationSettings
 import app.duo.home.quick.DuoHardwareKeyService
 import app.duo.home.quick.QuickAction
+import app.duo.home.core.designsystem.DuoSwitch
 
 /**
  * «Уведомления и забота»: тихие часы, заряд батареи для партнёра, уведомления о статусах,
@@ -189,7 +189,7 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        DuoSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

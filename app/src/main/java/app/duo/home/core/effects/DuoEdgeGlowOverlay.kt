@@ -34,15 +34,17 @@ fun DuoEdgeGlowOverlay() {
     val event by EdgeGlowBus.events.collectAsStateWithLifecycle(initialValue = 0L)
     val progress = remember { Animatable(0f) }
     val accent: Color = DuoTheme.style.accent
+    val reducedMotion = rememberReducedMotion()
 
     LaunchedEffect(event) {
-        if (event > 0L) {
+        // P3-14: при системном «Убрать анимации» волна глифа не запускается.
+        if (event > 0L && !reducedMotion) {
             progress.snapTo(0f)
             progress.animateTo(1f, animationSpec = tween(durationMillis = 2_400, easing = LinearEasing))
         }
     }
 
-    if (event > 0L && progress.value < 1f) {
+    if (event > 0L && !reducedMotion && progress.value < 1f) {
         Canvas(Modifier.fillMaxSize()) {
             val p = progress.value
             // Три пульса «сердцебиения», затухающие к концу.

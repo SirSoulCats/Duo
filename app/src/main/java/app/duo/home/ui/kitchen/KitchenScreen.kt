@@ -366,6 +366,7 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
             OutlinedTextField(
                 value = s.input,
                 onValueChange = viewModel::onInput,
+                label = { Text("Добавить продукт") },
                 placeholder = { Text("Молоко 2, яйца 10 шт, сыр 300г…") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),

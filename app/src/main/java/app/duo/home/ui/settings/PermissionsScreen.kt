@@ -42,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.designsystem.DuoSwitch
 
 /**
  * Разрешения, нужные Duo для работы в фоне, и инструкция по обходу Restricted Settings
@@ -131,6 +133,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 32.dp),
             ) {
+            var advanced by rememberSaveable { mutableStateOf(false) }
                 PermissionCard(
                     title = "Уведомления",
                     granted = notificationsGranted,
@@ -166,29 +169,6 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                     },
                 )
                 Spacer(Modifier.height(12.dp))
-                DuoCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Задачи → календарь", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Задачи со сроком появляются событиями в вашем основном Google Календаре на этом телефоне (на день или на время — с напоминанием за 30 минут), перенос срока двигает событие, а закрытая задача становится «✅ название». Только на этом устройстве.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Switch(
-                            checked = calendarLog && calendarGranted,
-                            onCheckedChange = { on ->
-                                if (!on) viewModel.setCalendarLog(false)
-                                else if (calendarGranted) viewModel.setCalendarLog(true)
-                                else calendarLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
                 PermissionCard(
                     title = "Промокоды из уведомлений",
                     granted = listenerGranted,
@@ -198,83 +178,6 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
                 )
-                Spacer(Modifier.height(12.dp))
-                DuoCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("СМС от магазинов", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Промокоды и трек-номера посылок из входящих СМС Duo разбирает и сохраняет автоматически. Читаются только входящие, локально.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Switch(
-                            checked = promoFromSms && smsGranted,
-                            onCheckedChange = { on ->
-                                if (!on) viewModel.setPromoFromSms(false)
-                                else if (smsGranted) viewModel.setPromoFromSms(true)
-                                else smsLauncher.launch(Manifest.permission.RECEIVE_SMS)
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                DuoCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("ИИ-функции (Gemini)", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Сортировщик ссылок и умный голосовой ввод. Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    var keyDraft by remember(geminiKey) { mutableStateOf(geminiKey) }
-                    OutlinedTextField(
-                        value = keyDraft,
-                        onValueChange = { keyDraft = it },
-                        label = { Text("API-ключ Gemini") },
-                        singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                        trailingIcon = {
-                            if (geminiKey.isNotBlank()) Icon(Icons.Filled.CheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        DuoPrimaryButton(
-                            text = if (geminiKey.isBlank()) "Сохранить ключ" else "Обновить ключ",
-                            onClick = {
-                                viewModel.saveGeminiKey(keyDraft)
-                                if (keyDraft.isNotBlank()) geminiHelp = true
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (geminiKey.isNotBlank()) {
-                            Spacer(Modifier.width(8.dp))
-                            TextButton(onClick = { viewModel.saveGeminiKey(""); keyDraft = "" }) { Text("Очистить") }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        if (geminiKey.isNotBlank()) "Ключ задан ✓ — ИИ включён" else "Ключ не задан — ИИ выключен",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (geminiKey.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Где кнопки: 🎤 микрофон — в заголовке задачи и в окне «Быстро добавить» (диктовка → задача с датой); " +
-                                "🔗 «↻ Умно отсортировать» — в «Посылках и Промо» и после «Поделиться → Duo».",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
                 // Онбординг после сохранения ключа (замечание 22.12): где искать кнопки ИИ.
                 if (geminiHelp) {
                     AlertDialog(
@@ -322,6 +225,116 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Spacer(Modifier.height(16.dp))
+                // P2-7: редкие/специфичные разрешения — за одной кнопкой «Расширенное» (2 тапа).
+                TextButton(onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (advanced) "Скрыть расширенное ▴" else "Расширенное ▾",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                if (advanced) {
+                    Spacer(Modifier.height(12.dp))
+                    DuoCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Задачи → календарь", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Задачи со сроком появляются событиями в вашем основном Google Календаре на этом телефоне (на день или на время — с напоминанием за 30 минут), перенос срока двигает событие, а закрытая задача становится «✅ название». Только на этом устройстве.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            DuoSwitch(
+                                checked = calendarLog && calendarGranted,
+                                onCheckedChange = { on ->
+                                    if (!on) viewModel.setCalendarLog(false)
+                                    else if (calendarGranted) viewModel.setCalendarLog(true)
+                                    else calendarLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    DuoCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("СМС от магазинов", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Промокоды и трек-номера посылок из входящих СМС Duo разбирает и сохраняет автоматически. Читаются только входящие, локально.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            DuoSwitch(
+                                checked = promoFromSms && smsGranted,
+                                onCheckedChange = { on ->
+                                    if (!on) viewModel.setPromoFromSms(false)
+                                    else if (smsGranted) viewModel.setPromoFromSms(true)
+                                    else smsLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    DuoCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("ИИ-функции (Gemini)", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Сортировщик ссылок и умный голосовой ввод. Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        var keyDraft by remember(geminiKey) { mutableStateOf(geminiKey) }
+                        OutlinedTextField(
+                            value = keyDraft,
+                            onValueChange = { keyDraft = it },
+                            label = { Text("API-ключ Gemini") },
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                            trailingIcon = {
+                                if (geminiKey.isNotBlank()) Icon(Icons.Filled.CheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DuoPrimaryButton(
+                                text = if (geminiKey.isBlank()) "Сохранить ключ" else "Обновить ключ",
+                                onClick = {
+                                    viewModel.saveGeminiKey(keyDraft)
+                                    if (keyDraft.isNotBlank()) geminiHelp = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (geminiKey.isNotBlank()) {
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(onClick = { viewModel.saveGeminiKey(""); keyDraft = "" }) { Text("Очистить") }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (geminiKey.isNotBlank()) "Ключ задан ✓ — ИИ включён" else "Ключ не задан — ИИ выключен",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (geminiKey.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Где кнопки: 🎤 микрофон — в заголовке задачи и в окне «Быстро добавить» (диктовка → задача с датой); " +
+                                    "🔗 «↻ Умно отсортировать» — в «Посылках и Промо» и после «Поделиться → Duo».",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

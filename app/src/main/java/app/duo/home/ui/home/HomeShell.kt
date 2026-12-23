@@ -122,6 +122,7 @@ fun HomeShell(
     // по дереву и потому перехватывают жест раньше — иерархия разматывается шаг за шагом.
     BackHandler(enabled = tab != HomeTab.TODAY) { tab = HomeTab.TODAY }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -192,6 +193,10 @@ fun HomeShell(
                 }
             }
         }
+    }
+
+    // P2-7: точечный тур по главному экрану после сопряжения (показывается поверх вкладок).
+    CoachMarksHost()
     }
 }
 

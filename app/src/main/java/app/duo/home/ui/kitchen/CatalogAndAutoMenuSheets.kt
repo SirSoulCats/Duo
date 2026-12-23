@@ -41,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -63,6 +62,7 @@ import app.duo.home.data.model.MealType
 import app.duo.home.data.model.RecipeCatalog
 import app.duo.home.domain.usecase.AutoMenuOptions
 import app.duo.home.domain.usecase.AutoMenuPlanner
+import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -288,7 +288,7 @@ fun AutoMenuSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                     Text("Заменить уже запланированное", style = MaterialTheme.typography.bodyLarge)
                     Text(if (overwrite) "Все ячейки за эти дни перепишем" else "Заполним только пустые ячейки", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = overwrite, onCheckedChange = { overwrite = it })
+                DuoSwitch(checked = overwrite, onCheckedChange = { overwrite = it })
             }
             Spacer(Modifier.height(16.dp))
 

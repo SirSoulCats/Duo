@@ -90,6 +90,7 @@ fun PokeSheet(
             OutlinedTextField(
                 value = custom,
                 onValueChange = { custom = it.take(80); if (it.isNotBlank()) selected = null },
+                label = { Text("Своё сообщение") },
                 placeholder = { Text("Например: «Забери посылку, код 1234»") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),

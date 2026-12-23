@@ -32,6 +32,7 @@ class AppearancePreferences @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val AMOLED = booleanPreferencesKey("amoled_black")
         val NOTHING_MODE = booleanPreferencesKey("nothing_mode")
+        val CONTRAST = intPreferencesKey("contrast_level")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val PALETTE = stringPreferencesKey("palette")
         val CUSTOM_SEED = intPreferencesKey("custom_seed_argb")
@@ -49,6 +50,7 @@ class AppearancePreferences @Inject constructor(
             themeMode = p[Keys.THEME_MODE].toEnum(defaults.themeMode),
             amoledBlack = p[Keys.AMOLED] ?: defaults.amoledBlack,
             nothingMode = p[Keys.NOTHING_MODE] ?: defaults.nothingMode,
+            contrastLevel = (p[Keys.CONTRAST] ?: 0).coerceIn(0, 2) * 0.5f,
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: defaults.dynamicColor,
             palette = p[Keys.PALETTE].toEnum(defaults.palette),
             customSeedArgb = p[Keys.CUSTOM_SEED] ?: defaults.customSeedArgb,
@@ -71,6 +73,7 @@ class AppearancePreferences @Inject constructor(
             p[Keys.THEME_MODE] = new.themeMode.name
             p[Keys.AMOLED] = new.amoledBlack
             p[Keys.NOTHING_MODE] = new.nothingMode
+            p[Keys.CONTRAST] = (new.contrastLevel * 2f).toInt().coerceIn(0, 2)
             p[Keys.DYNAMIC_COLOR] = new.dynamicColor
             p[Keys.PALETTE] = new.palette.name
             p[Keys.CUSTOM_SEED] = new.customSeedArgb
@@ -89,6 +92,7 @@ class AppearancePreferences @Inject constructor(
             themeMode = p[Keys.THEME_MODE].toEnum(d.themeMode),
             amoledBlack = p[Keys.AMOLED] ?: d.amoledBlack,
             nothingMode = p[Keys.NOTHING_MODE] ?: d.nothingMode,
+            contrastLevel = (p[Keys.CONTRAST] ?: 0).coerceIn(0, 2) * 0.5f,
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: d.dynamicColor,
             palette = p[Keys.PALETTE].toEnum(d.palette),
             customSeedArgb = p[Keys.CUSTOM_SEED] ?: d.customSeedArgb,

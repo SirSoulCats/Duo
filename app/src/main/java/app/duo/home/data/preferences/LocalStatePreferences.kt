@@ -40,6 +40,7 @@ class LocalStatePreferences @Inject constructor(
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
         val PANTRY_SORT = stringPreferencesKey("pantry_sort")
+        val COACH_MARKS_PENDING = booleanPreferencesKey("coach_marks_pending")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -129,6 +130,15 @@ class LocalStatePreferences @Inject constructor(
     val documentsLock: Flow<Boolean?> = context.deviceDataStore.data.map { it[Keys.DOCUMENTS_LOCK] }
     suspend fun setDocumentsLock(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.DOCUMENTS_LOCK] = enabled }
+    }
+
+    /**
+     * P2-7 «Coach marks»: после сопряжения пары показать точечный тур по главному экрану.
+     * Флаг ставится в момент закрытия конфетти и гасится, когда тур дошёл до конца.
+     */
+    val coachMarksPending: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.COACH_MARKS_PENDING] ?: false }
+    suspend fun setCoachMarksPending(pending: Boolean) {
+        context.deviceDataStore.edit { it[Keys.COACH_MARKS_PENDING] = pending }
     }
 
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }

@@ -22,7 +22,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
+import app.duo.home.core.theme.DuoTheme
 
 /**
  * Скелетон — пульсирующий плейсхолдер в форме будущего контента.
@@ -41,11 +45,34 @@ fun DuoSkeleton(
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "skeletonAlpha",
     )
-    Box(
-        modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant, shape)
-            .alpha(alpha),
-    )
+    if (DuoTheme.style.nothingMode) {
+        // P3-17: Nothing-скелетон — точечная пульсация (dot-matrix) вместо сплошной заливки.
+        val dotColor = MaterialTheme.colorScheme.surfaceVariant
+        Box(
+            modifier
+                .clip(shape)
+                .alpha(alpha)
+                .drawBehind {
+                    val step = 7.dp.toPx()
+                    val r = 1.6.dp.toPx()
+                    var y = r
+                    while (y < size.height) {
+                        var x = r
+                        while (x < size.width) {
+                            drawCircle(color = dotColor, radius = r, center = Offset(x, y))
+                            x += step
+                        }
+                        y += step
+                    }
+                },
+        )
+    } else {
+        Box(
+            modifier
+                .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+                .alpha(alpha),
+        )
+    }
 }
 
 /** Строка-скелетон: кружок «чекбокса» + две полоски текста. */

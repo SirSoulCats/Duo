@@ -48,7 +48,8 @@ val gitSha: String = (System.getenv("GITHUB_SHA")?.take(7))
 
 android {
     namespace = "app.duo.home"
-    compileSdk = 35
+    // PR-7: compose 1.11.2 (BOM 2026.05.01, material3 1.4.0) требует compileSdk 36. targetSdk не трогаем.
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.duo.home"

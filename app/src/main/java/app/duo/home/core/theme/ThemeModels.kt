@@ -93,6 +93,11 @@ data class AppearanceSettings(
     val amoledBlack: Boolean = false,
     /** «Стиль Nothing OS (Дизайн любимой)». */
     val nothingMode: Boolean = false,
+    /**
+     * Уровень контраста динамической (Material You) палитры (P3-15): 0f — стандартный,
+     * 0.5f — повышенный, 1f — высокий. Работает только когда включён Material You.
+     */
+    val contrastLevel: Float = 0f,
     /** Material You — брать цвета из обоев (Android 12+). */
     val dynamicColor: Boolean = true,
     val palette: CozyPalette = CozyPalette.WARM_LATTE,

@@ -153,7 +153,11 @@ class MainViewModel @Inject constructor(
     fun onCelebrationFinished() {
         val id = family.value?.id ?: return
         celebrationDismissed.value = id
-        viewModelScope.launch { localState.markCelebrated(id) }
+        viewModelScope.launch {
+            localState.markCelebrated(id)
+            // P2-7: после сопряжения — точечный тур по главному экрану (coach marks).
+            localState.setCoachMarksPending(true)
+        }
     }
 
     /** Запоминаем желаемую иконку; реальная смена произойдёт в фоне (см. [AppIconManager]). */

@@ -97,7 +97,9 @@ fun DuoTheme(
             amoled = settings.amoledBlack,
         )
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val dyn = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            // P3-15: уровень контраста Material You — пост-обработкой (см. Contrast.kt).
+            val dyn = (if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+                .withContrastLevel(settings.contrastLevel)
             if (isDark && settings.amoledBlack) dyn.withAmoledSurfaces() else dyn
         }
         else -> SchemeGenerator.fromSeed(

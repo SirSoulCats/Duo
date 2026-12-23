@@ -36,7 +36,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -68,6 +67,7 @@ import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.ui.home.DuoDatePickerDialog
+import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -344,7 +344,7 @@ fun TaskEditorSheet(
                         Text("Чья очередь", style = MaterialTheme.typography.bodyLarge)
                         Text("После выполнения следующий повтор достаётся другому", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = rotate, onCheckedChange = { rotate = it; if (it && assignee.isBlank()) assignee = me?.uid.orEmpty() })
+                    DuoSwitch(checked = rotate, onCheckedChange = { rotate = it; if (it && assignee.isBlank()) assignee = me?.uid.orEmpty() })
                 }
             }
 
@@ -552,6 +552,7 @@ fun TaskEditorSheet(
                 OutlinedTextField(
                     value = newSubtask,
                     onValueChange = { newSubtask = it.take(80) },
+                    label = { Text("Новый шаг") },
                     placeholder = { Text("Добавить шаг…") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
