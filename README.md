@@ -67,9 +67,9 @@ Duo — семейное приложение ровно для **двух** ч�
 | Сборка | Ссылка | Когда обновляется | Для чего |
 |---|---|---|---|
 | **Релиз `vX.Y.Z`** («Duo») | [Releases → последний релиз](https://github.com/SirSoulCats/Duo/releases/latest) → `Duo-X.Y.Z.apk` | при выпуске версии | **основная сборка для ежедневного использования** |
-| **`test-latest`** («Duo Debug») | [Releases → test-latest](https://github.com/SirSoulCats/Duo/releases/tag/test-latest) → `Duo-debug-latest.apk` | автоматически после **каждого** изменения в репозитории | быстро посмотреть текущий шаг разработки |
+| **`test-latest`** (скользящая **релизная**) | [Releases → test-latest](https://github.com/SirSoulCats/Duo/releases/tag/test-latest) → `Duo-latest.apk` | автоматически после **каждого** изменения в репозитории (CI собирает `assembleRelease`) | свежая релизная сборка HEAD; ставится поверх официального релиза (пакет `app.duo.home`) |
 
-Обе сборки можно держать на телефоне одновременно (разные пакеты `app.duo.home` и `app.duo.home.debug`), они используют один и тот же Firebase-проект и одни данные.
+С 0.9.1 CI собирает **только релизные** сборки (`testReleaseUnitTest` + `assembleRelease`, R8). Старая «Duo Debug» (`app.duo.home.debug`) больше не обновляется автоматически — только локальной сборкой `./gradlew assembleDebug`; обе используют один Firebase-проект и одни данные.
 
 ### Установка на телефон
 
