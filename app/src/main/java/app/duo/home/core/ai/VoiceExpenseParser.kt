@@ -1,7 +1,10 @@
 package app.duo.home.core.ai
 
+import app.duo.home.data.model.ExpenseCategories
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Умный голосовой ввод траты (PR-6, диктовка): диктовка → название, сумма, категория, дата.
@@ -86,19 +89,38 @@ object VoiceExpenseParser {
     }
 
     /**
-     * Разбор без ключа: первое число в тексте → сумма (запятая = десятичная), остаток → название.
-     * Работает мгновенно, Gemini при наличии ключа перезаполняет поля умнее.
+     * Разбор без ключа: название, сумма, категория и дата — правилами, офлайн.
+     *  - сумма: у валюты («350 руб», «50₽», «500 р.»), иначе первое число (запятая = десятичная);
+     *  - дата: через [DatePhraseParser] (фраза вырезается, чтобы не попасть в сумму/название);
+     *  - категория: [ExpenseCategories.guess] по ключевым словам (магазин/сервис);
+     *  - название: убираем сумму, валюту и вводные глаголы («купил», «потратил»…).
+     * Gemini при наличии ключа перезаполняет умнее, но этот путь уже закрывает базовый
+     * голосовой ввод трат без ключа.
      */
-    fun plain(dictation: String): Structured {
+    fun plain(dictation: String, now: LocalDate = LocalDate.now()): Structured {
         val raw = dictation.trim()
-        val amountMatch = Regex("""(\d+(?:[.,]\d+)?)""").find(raw)
-        val amount = amountMatch?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
-        val title = raw.replace(Regex("""\d+(?:[.,]\d+)?"""), "")
-            .trim(' ', ',', '.', '-', ':', '«', '»')
-            .replace(Regex("""\s{2,}"""), " ")
-        return Structured(
-            title = title.ifBlank { raw },
-            amount = amount,
+        val dateMatch = DatePhraseParser.find(raw, now)
+        val withoutDate = if (dateMatch != null) raw.removeRange(dateMatch.range) else raw
+
+        val currency = Regex("""(\d+(?:[.,]\d+)?)\s*(?:рублями|рублях|рублей|рубля|руб|r\.?|₽|rub)""", RegexOption.IGNORE_CASE)
+        val plainNumber = Regex("""(\d+(?:[.,]\d+)?)""")
+        val amountMatch = currency.find(withoutDate) ?: plainNumber.find(withoutDate)
+        val amount = amountMatch?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 } ?: 0.0
+
+        var title = withoutDate
+        amountMatch?.range?.let { title = title.removeRange(it) }
+        title = title.replace(
+            Regex(
+                """^(купил[аи]?|куплю|потратил[аи]?|заплатил[аи]?|оплатил[аи]?|стоит|цена|стоимость|не забыть|надо|нужно|запланировал|заказал|заказать|оплатить|приобрёл|приобрела|взял[аи]?)\b[\s,:.!?\-–—]*""",
+                RegexOption.IGNORE_CASE,
+            ),
+            " ",
         )
+        title = title.replace(Regex("""\s{2,}"""), " ")
+            .trim(' ', ',', '.', '-', ':', '«', '»')
+        val cleanTitle = if (title.isBlank()) raw else title
+
+        val category = if (cleanTitle.isNotBlank()) ExpenseCategories.guess(cleanTitle).takeIf { it != "Другое" } else null
+        return Structured(title = cleanTitle, amount = amount, category = category, dateIso = dateMatch?.iso)
     }
 }

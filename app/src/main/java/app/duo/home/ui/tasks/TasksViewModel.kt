@@ -129,18 +129,21 @@ class TasksViewModel @Inject constructor(
     private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
-    /** «Умный» голосовой ввод (Ф10): с ключом Gemini чистит заголовок и достаёт дату; без ключа — молча. */
+    /** «Умный» голосовой ввод (Ф10): с ключом Gemini чистит заголовок и достаёт дату;
+     *  без ключа — локальный [VoiceTaskParser.plain] (дата + чистка заголовка). */
     fun polishVoice(raw: String, onResult: (title: String, dueIso: String?) -> Unit) {
         viewModelScope.launch {
             val key = localState.geminiApiKey.first().trim()
-            if (key.isEmpty()) return@launch
-            val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
-                app.duo.home.core.ai.VoiceTaskParser.decl(),
-                key,
-            )
-            val parsed = app.duo.home.core.ai.VoiceTaskParser.parseArgs(args) ?: return@launch
-            onResult(parsed.title, parsed.dueIso)
+            val parsed = if (key.isNotEmpty()) {
+                val args = app.duo.home.core.ai.GeminiClient.callFunction(
+                    app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
+                    app.duo.home.core.ai.VoiceTaskParser.decl(),
+                    key,
+                )
+                app.duo.home.core.ai.VoiceTaskParser.parseArgs(args)
+            } else null
+            val result = parsed ?: app.duo.home.core.ai.VoiceTaskParser.plain(raw)
+            onResult(result.title, result.dueIso)
         }
     }
 

@@ -162,18 +162,20 @@ class QuickActionViewModel @Inject constructor(
             .map { }
     }
 
-    /** «Умный» голосовой ввод: без ключа — вызывающий оставляет сырой текст. */
+    /** Голосовой ввод задачи: без ключа — локальный [VoiceTaskParser.plain]; с ключом — Gemini, иначе plain. */
     fun polishVoice(raw: String, onResult: (String) -> Unit) {
         viewModelScope.launch {
             val key = localState.geminiApiKey.first().trim()
-            if (key.isEmpty()) return@launch
-            val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
-                app.duo.home.core.ai.VoiceTaskParser.decl(),
-                key,
-            )
-            val parsed = app.duo.home.core.ai.VoiceTaskParser.parseArgs(args) ?: return@launch
-            onResult(parsed.title)
+            val ai = if (key.isNotEmpty()) {
+                val args = app.duo.home.core.ai.GeminiClient.callFunction(
+                    app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
+                    app.duo.home.core.ai.VoiceTaskParser.decl(),
+                    key,
+                )
+                app.duo.home.core.ai.VoiceTaskParser.parseArgs(args)
+            } else null
+            val parsed = ai ?: app.duo.home.core.ai.VoiceTaskParser.plain(raw)
+            onResult(parsed.title.take(140))
         }
     }
 

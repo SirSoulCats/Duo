@@ -26,6 +26,24 @@ class VoiceExpenseParserTest {
     }
 
     @Test
+    fun `plain guesses category from keywords offline`() {
+        val p = VoiceExpenseParser.plain("купил молоко в магните за 89 рублей")
+        assertEquals(89.0, p.amount, 0.01)
+        assertEquals("Продукты", p.category)
+        assertTrue(p.title.contains("молоко"))
+        assertTrue(p.title.contains("магнит"))
+    }
+
+    @Test
+    fun `plain extracts date without amount collision`() {
+        val p = VoiceExpenseParser.plain("заплатил за интернет 500 рублей 25 декабря", LocalDate.of(2026, 12, 24))
+        assertEquals(500.0, p.amount, 0.01)
+        assertEquals("2026-12-25", p.dateIso)
+        assertTrue(p.title.contains("интернет"))
+        assertNull(p.category) // «интернет» не ключевое слово категории → Другое → null
+    }
+
+    @Test
     fun `plain without number keeps zero and raw title`() {
         val p = VoiceExpenseParser.plain("кофе в кафе")
         assertEquals(0.0, p.amount, 0.01)
