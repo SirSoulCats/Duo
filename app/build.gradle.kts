@@ -8,6 +8,8 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services)
+    // Baseline Profile (PR-8): генератор живёт в :benchmark, задача — :app:generateBaselineProfile
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 // ---------------------------------------------------------------------------
@@ -29,9 +31,9 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreF
 // 0.x: каждый крупный релиз → +minor (0.2.0, 0.3.0 …), фиксы между релизами → +patch,
 // публичный релиз → 1.0.0. versionCode вычисляется из версии (с 0.8.2.1 — с местом под 4-й
 // сервисный компонент): major·100000 + minor·1000 + patch·10 + hotfix. 0.8.2 → 8020 (было 802), 0.8.2.1 → 8021,
-// 0.8.3 → 8030, 1.0.0 → 100000. Старая шкала (≤ 802) меньше новой — обновление поверх принимается.
+// 0.8.3 → 8030, 0.9.0 → 9000, 1.0.0 → 100000. Старая шкала (≤ 802) меньше новой — обновление поверх принимается.
 // ---------------------------------------------------------------------------
-val duoVersionName = "0.8.3"
+val duoVersionName = "0.9.0"
 val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { parts ->
     val (major, minor, patch) = parts
     val hotfix = parts.getOrElse(3) { 0 }
@@ -224,4 +226,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+
+    // Baseline Profile (PR-8): генератор из :benchmark, результат — src/main/generated/baselineProfiles
+    baselineProfile(project(":benchmark"))
 }

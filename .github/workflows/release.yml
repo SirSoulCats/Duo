@@ -51,23 +51,10 @@ jobs:
             echo "signed=debug" >> "$GITHUB_OUTPUT"
           fi
 
-      # ⚠️ PRE-PUBLIC (аудит 22.12.2026 §4-S1): ключ сервисного аккаунта кладётся в APK.
-      # Для приватной пары это приемлемо; ПЕРЕД публичным релизом шаг удалить (см. docs/SECURITY.md) —
-      # из APK ключ извлекается, а push'и уйдут на фоновую проверку (до 15 минут).
-      - name: Prepare FCM service account (прямые push-уведомления, необязательно)
-        env:
-          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
-        run: |
-          mkdir -p app/src/main/assets
-          if [ -n "$FCM_SERVICE_ACCOUNT_JSON" ]; then
-            case "$FCM_SERVICE_ACCOUNT_JSON" in
-              \{*) printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" > app/src/main/assets/fcm_service_account.json ;;
-              *)   echo "$FCM_SERVICE_ACCOUNT_JSON" | base64 -d > app/src/main/assets/fcm_service_account.json ;;
-            esac
-            python3 -c "import json; d=json.load(open('app/src/main/assets/fcm_service_account.json')); print('FCM push: ключ сервисного аккаунта для проекта', d['project_id'])"
-          else
-            echo "::notice::Секрет FCM_SERVICE_ACCOUNT_JSON не задан — прямые push-уведомления выключены, события доходят фоновой проверкой (до 15 минут). См. docs/SETUP.md → Cloud Messaging"
-          fi
+      # S1 закрыт (аудит 22.12.2026 §4-S1, релиз-хвост PR-8, 12.12.2026): ключ сервисного
+      # аккаунта Firebase в release-APK больше не подставляется — push'и в облако идут
+      # слушателями Firestore (мгновенно при живом процессе) или фоновой проверкой (≤15 мин).
+      # Прямые push-и — только в локальной сборке с ключом: docs/SETUP.md, Шаг 6.
 
       - name: Unit tests
         run: ./gradlew testReleaseUnitTest --stacktrace

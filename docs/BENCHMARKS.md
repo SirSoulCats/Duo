@@ -19,8 +19,13 @@
 значения — трендовый сигнал, не истина в последней инстанции).
 
 - Отчёты JSON/traces: `benchmark/build/outputs/connected_android_test_additional_output/`.
-- Baseline-профилей в проекте пока нет — замер идёт в `CompilationMode.None()`
-  (детерминированно). Когда появится baseline profile, добавим вариант `Partial`.
+- Baseline-профиль (PR-8): генерится `./gradlew :app:generateBaselineProfile`
+  (Gradle Managed Device `pixel6Api31`, нужен KVM) или вручную —
+  `gh workflow run baseline-profile.yml --ref <ветка>`; результат коммитится в
+  `app/src/main/generated/baselineProfiles/`. До первого прогона профиля замер
+  идёт в `CompilationMode.None()` (детерминированно); когда профиль появится —
+  добавим вариант `Partial` для сравнения. Ограничение сценария: старт до экрана
+  входа (без логина Duo).
 
 ## 2. Ручные сценарии §13 (устройство из §11)
 

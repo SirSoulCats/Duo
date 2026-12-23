@@ -1,0 +1,100 @@
+name: Baseline Profile
+
+# Ручная генерация Baseline Profile (релиз-хвост PR-8): Gradle Managed Device
+# (эмулятор, нужен KVM) + :app:generateBaselineProfile → результат коммитится
+# в app/src/main/generated/baselineProfiles/ (данные для R8/AGP-оптимизации старта).
+#
+# Запуск: gh workflow run baseline-profile.yml --ref <ветка>
+#
+# Пуш от GITHUB_TOKEN не триггерит CI-петлю (поведение GitHub) — цикла с
+# android-ci.yml не будет. CI вручную: gh workflow run android-ci.yml --ref <ветка>
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: baseline-profile
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: Generate baseline profile (GMD emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM (эмулятор GMD)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Без google-services.json проект сборить нельзя; как в android-ci.yml:
+      # секрет приоритетнее, иначе закоммиченный, иначе заглушка (вход не заработает,
+      # но старт Duo и генерация профиля пройдут).
+      - name: Prepare google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+            echo "✅ google-services.json подставлен из секрета"
+          elif [ -f app/google-services.json ]; then
+            echo "ℹ️ используется закоммиченный app/google-services.json"
+          else
+            python3 - <<'EOF'
+          import json
+          data = {
+              "project_info": {"project_number": "0", "project_id": "placeholder", "storage_bucket": "placeholder.appspot.com"},
+              "client": [{"client_info": {"mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                         "android_client_info": {"package_name": "app.duo.home"}},
+                         "api_key": [{"current_key": "AIzaSyPlaceholder"}]}],
+              "configuration_version": "1",
+          }
+          with open("app/google-services.json", "w") as f:
+              json.dump(data, f, indent=2)
+          print("⚠️ Placeholder google-services.json (секрет не задан)")
+          EOF
+          fi
+
+      - name: Generate Baseline Profile
+        run: |
+          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain | tee generate-baseline.log
+
+      - name: Commit regenerated profile
+        run: |
+          git add app/src/main/generated/baselineProfiles || true
+          if git diff --cached --quiet; then
+            echo "::notice::Baseline profile не изменился — коммит не нужен"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: обновлён baseline profile [skip ci]"
+            git push origin "HEAD:${GITHUB_REF#refs/heads/}"
+            echo "::notice::Профиль закоммичен в ${GITHUB_REF#refs/heads/}"
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-profile-reports
+          path: |
+            benchmark/build/reports/
+            app/src/main/generated/baselineProfiles/
+          if-no-files-found: ignore
+          retention-days: 7
