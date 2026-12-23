@@ -73,7 +73,37 @@ jobs:
 
       - name: Generate Baseline Profile
         run: |
-          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain | tee generate-baseline.log
+          set -o pipefail
+          # Диагностика: какие baseline-задачи видит gradle (поймает опечатку в имени задачи)
+          ./gradlew :app:tasks --all --console=plain > tasks-all.txt 2>&1 || true
+          grep -iE "collect|merge.*[Bb]aseline|copy.*[Bb]aseline|generate.*[Bb]aseline" tasks-all.txt | head -20 > tasks-bp.txt || true
+          echo "::notice::BASELINE-TASKS: $(tr '\n' ' ' < tasks-bp.txt)"
+          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain
+
+      # Copy-задача плагина (copyReleaseBaselineProfileIntoSrc) в цепочке
+      # generateBaselineProfile фактически не кладёт файлы в src (наблюдение CI,
+      # прогоны 51247925316–51256607459), при этом merge отрабатывает и пишет
+      # канонический HRF в intermediates. Копируем output merge в тот же src-каталог,
+      # который плагин регистрирует как static source dir (addStaticSourceDirectory).
+      - name: Install profile into src (ручной copy вместо copy…IntoSrc)
+        run: |
+          SRC=app/src/main/generated/baselineProfiles
+          mkdir -p "$SRC"
+          find app/build/intermediates/baselineprofiles -type f \
+            \( -name 'baseline-prof.txt' -o -name 'startup-prof.txt' \) \
+            -exec cp -f {} "$SRC/" \;
+          echo "::notice::Установлено: $(ls -la "$SRC" | tail -n +2 | tr '\n' ' ')"
+
+      - name: Verify generated profile
+        run: |
+          GEN=$(find app/src/main/generated -type f 2>/dev/null | tr '\n' ' ')
+          echo "::notice::GENERATED-DIR: ${GEN:-пусто/нет}"
+          if [ ! -s app/src/main/generated/baselineProfiles/baseline-prof.txt ]; then
+            echo "::error::baseline-prof.txt пуст или отсутствует в src — см. MERGE выше"
+            find app/build/intermediates/baselineprofiles -type f 2>/dev/null | head -10
+            exit 1
+          fi
+          echo "::notice::baseline-prof.txt: $(wc -l < app/src/main/generated/baselineProfiles/baseline-prof.txt) строк"
 
       - name: Commit regenerated profile
         run: |
