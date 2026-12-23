@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Home
@@ -89,6 +90,7 @@ fun HomeShell(
     onOpenCare: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenGlyph: () -> Unit = {},
+    onOpenTags: () -> Unit = {},
     pendingTab: String? = null,
     onPendingTabConsumed: () -> Unit = {},
 ) {
@@ -185,6 +187,7 @@ fun HomeShell(
                         onOpenCare = onOpenCare,
                         onOpenBackup = onOpenBackup,
                         onOpenGlyph = onOpenGlyph,
+                        onOpenTags = onOpenTags,
                     )
                 }
             }
@@ -202,6 +205,7 @@ fun MoreScreen(
     onOpenCare: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenGlyph: () -> Unit = {},
+    onOpenTags: () -> Unit = {},
 ) {
     val accent = DuoTheme.style.accent
     val localContext = androidx.compose.ui.platform.LocalContext.current
@@ -252,6 +256,13 @@ fun MoreScreen(
                     leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenPermissions,
+                )
+                SettingRow(
+                    title = "Категории и теги",
+                    subtitle = "Теги задач: порядок, переименование, удаление · категории трат",
+                    leading = { Icon(Icons.Filled.Sell, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenTags,
                 )
                 SettingRow(
                     title = "Настройка виджета",

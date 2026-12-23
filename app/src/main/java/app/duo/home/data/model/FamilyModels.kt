@@ -17,6 +17,12 @@ data class Family(
     val createdByUid: String = "",
     val memberUids: List<String> = emptyList(),
     val memberCount: Int = 0,
+    /**
+     * Словарь тегов задач (П.3 «Категории и теги»): порядок, переименование, удаление.
+     * `null` — не задан, значит используется базовый набор [app.duo.home.data.model.TaskTags.BASE];
+     * пустой список — владелец удалил все теги. Общий на обоих участников (семейный doc).
+     */
+    val taskTags: List<String>? = null,
 ) {
     @get:Exclude
     val isComplete: Boolean get() = memberCount >= 2

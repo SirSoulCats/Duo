@@ -163,7 +163,9 @@ class TasksViewModel @Inject constructor(
                 val fromTasks = all.flatMap { it.tags }.distinct()
                     .sortedByDescending { lastUsed[it] ?: 0L }
                 val fromTemplates = tpls.flatMap { it.tags }.distinct().filter { it !in fromTasks }
-                fromTasks + fromTemplates + TaskTags.BASE.filter { it !in fromTasks && it !in fromTemplates }
+                // Словарь П.3: семейный порядок из Family.taskTags (null — базовый набор).
+                val vocab = f?.taskTags ?: TaskTags.BASE
+                fromTasks + fromTemplates + vocab.filter { it !in fromTasks && it !in fromTemplates }
             },
             sections = if (u.filter == TaskFilter.DONE) doneSections(filtered, today) else openSections(filtered, today),
             tasksByDay = byDay(tagFiltered, u.month),
