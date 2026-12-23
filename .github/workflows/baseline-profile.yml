@@ -76,12 +76,9 @@ jobs:
           set -o pipefail
           # Диагностика: какие baseline-задачи видит gradle (поймает опечатку в имени задачи)
           ./gradlew :app:tasks --all --console=plain > tasks-all.txt 2>&1 || true
-          grep -i baseline tasks-all.txt | head -20 || echo "::notice::baseline-задачи в :app:tasks не найдены"
-          # enabledRules: whitelist правил для прогона генерации (паттерн Kmtemplate) —
-          # без него BaselineProfileRule может не отработать на GMD-прогоне
-          ./gradlew :app:generateBaselineProfile \
-            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile \
-            --stacktrace --console=plain
+          grep -iE "collect|merge.*[Bb]aseline|copy.*[Bb]aseline|generate.*[Bb]aseline" tasks-all.txt | head -20 > tasks-bp.txt || true
+          echo "::notice::BASELINE-TASKS: $(tr '\n' ' ' < tasks-bp.txt)"
+          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain
 
       - name: Verify generated profile
         run: |
@@ -91,6 +88,12 @@ jobs:
           echo "::notice::ALL-PROF (включая intermediates): ${ALL:-НЕТ}"
           GEN=$(find app/src/main/generated -type f 2>/dev/null | head -20 | tr '\n' ' ')
           echo "::notice::GENERATED-DIR: ${GEN:-пусто/нет}"
+          PB=$(find benchmark/build/outputs -name 'test-result.pb' 2>/dev/null | head -3 | tr '\n' ' ')
+          echo "::notice::TEST-RESULT.PB: ${PB:-НЕТ}"
+          CB=$(find benchmark/build/intermediates -type f 2>/dev/null | head -10 | tr '\n' ' ')
+          echo "::notice::COLLECT-OUT (benchmark/intermediates): ${CB:-пусто}"
+          MG=$(find app/build/intermediates/baselineprofiles -type f 2>/dev/null | head -10 | tr '\n' ' ')
+          echo "::notice::MERGE-OUT (app/intermediates/baselineprofiles): ${MG:-пусто}"
           TR=$(find benchmark/build/outputs -name 'test-result.textproto' 2>/dev/null | head -1)
           if [ -n "$TR" ]; then
             echo "::notice::TEST-RESULT: $(head -c 1800 "$TR" | tr '\n' ' ')"
