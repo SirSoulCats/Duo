@@ -128,7 +128,7 @@ class TagsCategoriesViewModel @Inject constructor(
     private val financeData = combine(expenses, settings) { e, s -> e to s }
 
     val state: StateFlow<TagsUiState> = combine(family, taskList, templateList, financeData, transient) { f, ts, tpls, fin, tr ->
-        val used = (ts + tpls).flatMap { it.tags }.groupingBy { it }.eachCount()
+        val used = (ts.flatMap { it.tags } + tpls.flatMap { it.tags }).groupingBy { it }.eachCount()
         TagsUiState(
             loading = false,
             // null у документа = словарь не задан → базовый набор; пустой список = «удалили всё».
