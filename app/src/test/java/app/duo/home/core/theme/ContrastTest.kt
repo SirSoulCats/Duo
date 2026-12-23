@@ -40,6 +40,6 @@ class ContrastTest {
         val base = lightColorScheme()
         val mediumShift = abs(base.withContrastLevel(0.5f).background.luminance() - base.background.luminance())
         val highShift = abs(base.withContrastLevel(1f).background.luminance() - base.background.luminance())
-        assertTrue(mediumShift in 0f..<highShift)
+        assertTrue("medium=$mediumShift high=$highShift", mediumShift < highShift)
     }
 }
