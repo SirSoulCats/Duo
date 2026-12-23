@@ -458,7 +458,7 @@ class FinanceViewModel @Inject constructor(
     /** CSV текущего месяца (разделитель `;`, BOM) — для «Поделиться» из шапки. */
     fun csvText(): String {
         val s = state.value
-        return app.duo.home.domain.usecase.CsvExport.expenses(s.days.flatMap { it.items }) { u -> name(u) }
+        return app.duo.home.domain.usecase.CsvExport.expenses(s.days.flatMap { it.items }) { u -> s.name(u) }
     }
 
     /** Тепловая карта: показать сумму дня в снекбаре. */
