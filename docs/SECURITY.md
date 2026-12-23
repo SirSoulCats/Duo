@@ -15,8 +15,9 @@
 |---|---|---|
 | Секреты семьи (вики «Секрет», ключи) | AES-256-GCM, ключ из PBKDF2-HMAC-SHA256 (100k итераций), только `javax.crypto`, SecureRandom IV 12Б | `core/security/FamilyCrypto.kt` |
 | Сохранённый пароль «запомнить логин» | AES-256-GCM, ключ в Android Keystore (не покидает устройство, не бэкапится) | `core/security/CredentialVault.kt` |
+| API-ключ Gemini | AES-256-GCM, ключ в Android Keystore, значение `enc:v1:`; легаси-плейнтекст (`AIza…`) мигрирует при старте (аудит 23.12 §5.4) | `core/security/SecureKeyStore.kt` |
 | Данные в Firestore | Правила: членство в семье на всё; одиночная семья читается только по знанию `familyId`; delete=false; join строго 1→2 участникам; тесты в CI | `firestore.rules`, `rules-tests/` |
-| Резервные копии устройства | `datastore/device_identity.preferences_pb` ИСКЛЮЧЁН из cloud-backup и device-transfer — там лежат device_id **и API-ключи Gemini**; SharedPreferences (в т.ч. `duo_vault`) в бэкап не входят (в rules только `datastore/`) | `res/xml/backup_rules.xml`, `data_extraction_rules.xml` |
+| Резервные копии устройства | `datastore/device_identity.preferences_pb` ИСКЛЮЧЁН из cloud-backup и device-transfer — там лежат device_id **и API-ключи Gemini (зашифрованные `enc:v1:`)**; SharedPreferences (в т.ч. `duo_vault`) в бэкап не входят (в rules только `datastore/`) | `res/xml/backup_rules.xml`, `data_extraction_rules.xml` |
 | Скриншоты/«недавние» | `FLAG_SECURE` на биометрии, «Сейфе»-документах, **Финансах и Профиле** (код приглашения) | `DuoBiometrics.SecureWindow()` |
 | Локальность данных | СМС/пуш-парсеры работают **на устройстве**, ничего не отправляют на сторонние серверы; Gemini — по ключу пользователя, тело запроса = только текст ссылки/диктовки | `core/promo`, `core/parcel`, `core/ai` |
 | Логи | 7 служебных строк, без PII/контента | `grep -rn "Log\." app/src/main` |
@@ -44,9 +45,10 @@
 ## 4. Чек-лист перед ПУБЛИЧНЫМ релизом
 
 - [x] S1: ключ FCM убран из APK (мера (а), §3-S1 — шаг удалён из `release.yml`, PR-8).
+- [x] Ключ Gemini шифруется (0.9.5, аудит 23.12 §5.4 — `SecureKeyStore`, миграция плейнтекста).
 - [ ] S2: включить App Check в консоли Firebase (действие владельца).
 - [ ] Прогнать `rules-tests` и расширить кейсами (баклог D-16).
 - [ ] Внешний аудит зависимостей (`./gradlew dependencies`) — обновить до свежих патчей.
 - [ ] Публичный privacy policy (что локально, что уходит в Firestore/Google).
 
-*Документ подготовлен 22.12.2026; версия кода 0.8.3.*
+*Документ подготовлен 22.12.2026; обновлён 23.12.2026 (шифрование ключа Gemini, версия 0.9.5).*
