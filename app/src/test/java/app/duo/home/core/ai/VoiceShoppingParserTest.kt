@@ -1,5 +1,6 @@
 package app.duo.home.core.ai
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -96,5 +97,36 @@ class VoiceShoppingParserTest {
         val items = VoiceShoppingParser.parse(out)!!
         assertEquals(1, items.size)
         assertEquals("бананы", items[0].title)
+    }
+
+    // ------------------------------------------------------------------ parseArgs (function calling)
+
+    @Test
+    fun `args parser reads items array with units and expiry`() {
+        val args = JSONObject(
+            """{"items":[
+                {"title":"молоко","quantity":2,"unit":"л","expiryDays":5},
+                {"title":"хлеб","quantity":1,"unit":"кулак","expiryDays":null}
+            ]}""",
+        )
+        val items = VoiceShoppingParser.parseArgs(args)!!
+        assertEquals(2, items.size)
+        assertEquals("молоко", items[0].title)
+        assertEquals(2.0, items[0].quantity, 0.01)
+        assertEquals("л", items[0].unit)
+        assertEquals(5, items[0].expiryDays)
+        // единица вне каталога → «шт», JSON-null срок → null
+        assertEquals("шт", items[1].unit)
+        assertNull(items[1].expiryDays)
+    }
+
+    @Test
+    fun `args parser rejects empty and drops broken items`() {
+        assertNull(VoiceShoppingParser.parseArgs(null))
+        assertNull(VoiceShoppingParser.parseArgs(JSONObject("{}")))
+        assertNull(VoiceShoppingParser.parseArgs(JSONObject("""{"items":[]}""")))
+        val items = VoiceShoppingParser.parseArgs(JSONObject("""{"items":[{"quantity":3},{"title":"сыр"}]}"""))!!
+        assertEquals(1, items.size)
+        assertEquals("сыр", items[0].title)
     }
 }

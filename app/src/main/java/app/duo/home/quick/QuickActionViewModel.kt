@@ -122,8 +122,12 @@ class QuickActionViewModel @Inject constructor(
         viewModelScope.launch {
             val key = localState.geminiApiKey.first().trim()
             val items = if (key.isNotEmpty()) {
-                val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceShoppingParser.prompt(raw), key)
-                app.duo.home.core.ai.VoiceShoppingParser.parse(out) ?: app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
+                val args = app.duo.home.core.ai.GeminiClient.callFunction(
+                    app.duo.home.core.ai.VoiceShoppingParser.prompt(raw),
+                    app.duo.home.core.ai.VoiceShoppingParser.decl(),
+                    key,
+                )
+                app.duo.home.core.ai.VoiceShoppingParser.parseArgs(args) ?: app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
             } else {
                 app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
             }
@@ -163,8 +167,12 @@ class QuickActionViewModel @Inject constructor(
         viewModelScope.launch {
             val key = localState.geminiApiKey.first().trim()
             if (key.isEmpty()) return@launch
-            val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceTaskParser.prompt(raw), key)
-            val parsed = app.duo.home.core.ai.VoiceTaskParser.parse(out) ?: return@launch
+            val args = app.duo.home.core.ai.GeminiClient.callFunction(
+                app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
+                app.duo.home.core.ai.VoiceTaskParser.decl(),
+                key,
+            )
+            val parsed = app.duo.home.core.ai.VoiceTaskParser.parseArgs(args) ?: return@launch
             onResult(parsed.title)
         }
     }

@@ -2,12 +2,15 @@ package app.duo.home.core.ai
 
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingInput
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Ф11 (23.12): голосовой ввод покупок — по образцу [VoiceExpenseParser].
  * [plain] работает без ключа: диктовка «2 молока, 10 яиц и хлеб» режется через запятые/«и»,
  * каждая часть разбирается [ShoppingInput.parse] («N единиц название»).
- * [prompt]/[parse] с ключом Gemini приводят диктовку к списку позиций со сроком годности.
+ * С ключом Gemini — structured output через function calling ([decl]/[parseArgs],
+ * исследование 23.12 §2.1); построчный [parse] оставлен как legacy-путь.
  */
 object VoiceShoppingParser {
 
@@ -22,14 +25,56 @@ object VoiceShoppingParser {
     fun prompt(dictation: String): String = buildString {
         appendLine("Ты помогаешь оформить список покупок в приложении для пары Duo (русский язык).")
         appendLine("Диктовка: «$dictation»")
-        appendLine("Верни по одной строке на позицию, строго в формате:")
-        appendLine("ITEM: название | количество | единица | срок в днях")
-        appendLine("Единицы: ${ShoppingCatalog.units.joinToString(", ")}.")
-        appendLine("Срок — целое число дней от покупки (молочное 3–7, фрукты и овощи 5–7, мясо и рыба 1–2, хлеб 2–3, бакалея и консервы 180–365); если срок неуместен — ровно прочерк -.")
-        appendLine("Без пояснений, нумерации и лишних строк.")
+        append("Вызови функцию set_shopping_list: по одной позиции на элемент; quantity — число (по умолчанию 1), unit — одна из единиц (${ShoppingCatalog.units.joinToString(", ")}), expiryDays — срок годности в днях от покупки (молочное 3–7, фрукты и овощи 5–7, мясо и рыба 1–2, хлеб 2–3, бакалея и консервы 180–365), если срок неуместен — не передавай.")
     }
 
-    /** Разбор ответа модели; null — ни одной валидной позиции (вызывающий оставляет plain-разбор). */
+    /** Схема function calling: массив позиций, у каждой обязателен title. */
+    fun decl(): GeminiClient.FunctionDecl = GeminiClient.FunctionDecl(
+        name = "set_shopping_list",
+        description = "Оформить список покупок из диктовки: позиции с количеством, единицей и сроком",
+        parameters = JSONObject()
+            .put("type", "object")
+            .put(
+                "properties",
+                JSONObject().put(
+                    "items",
+                    JSONObject()
+                        .put("type", "array")
+                        .put(
+                            "items",
+                            JSONObject()
+                                .put("type", "object")
+                                .put(
+                                    "properties",
+                                    JSONObject()
+                                        .put("title", JSONObject().put("type", "string").put("description", "Название позиции"))
+                                        .put("quantity", JSONObject().put("type", "number").put("description", "Количество, по умолчанию 1"))
+                                        .put("unit", JSONObject().put("type", "string").put("description", "Единица из списка"))
+                                        .put("expiryDays", JSONObject().put("type", "integer").put("description", "Срок годности в днях от покупки")),
+                                )
+                                .put("required", JSONArray().put("title")),
+                        ),
+                ),
+            )
+            .put("required", JSONArray().put("items")),
+    )
+
+    /** Разбор аргументов functionCall; null — ни одной валидной позиции (вызывающий оставляет plain). */
+    fun parseArgs(args: JSONObject?): List<Structured>? {
+        if (args == null) return null
+        val array = args.optJSONArray("items") ?: return null
+        val items = (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            val title = o.optString("title").trim().takeIf { it.isNotBlank() }?.take(140) ?: return@mapNotNull null
+            val quantity = o.optDouble("quantity", 1.0).takeIf { it > 0 } ?: 1.0
+            val unit = o.optString("unit").trim().takeIf { it.isNotBlank() && it != "-" && it in ShoppingCatalog.units } ?: "шт"
+            val days = o.optInt("expiryDays", -1).takeIf { it in 1..3650 }
+            Structured(title, quantity, unit, days)
+        }
+        return items.ifEmpty { null }
+    }
+
+    /** Разбор построчного ответа модели (legacy); null — ни одной валидной позиции. */
     fun parse(output: String?): List<Structured>? {
         if (output.isNullOrBlank()) return null
         val items = output.lineSequence().mapNotNull { line ->

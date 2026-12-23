@@ -1,5 +1,6 @@
 package app.duo.home.core.ai
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -50,10 +51,10 @@ class AiHelpersTest {
     // ---- Умный голосовой ввод ----
 
     @Test
-    fun `voice prompt contains dictation`() {
+    fun `voice prompt contains dictation and function name`() {
         val p = VoiceTaskParser.prompt("купить корм завтра")
         assert(p.contains("купить корм завтра"))
-        assert(p.contains("TITLE:") && p.contains("DUE:"))
+        assert(p.contains("set_task"))
     }
 
     @Test
@@ -73,5 +74,47 @@ class AiHelpersTest {
         assertNull(badDate.dueIso)
         assertNull(VoiceTaskParser.parse("просто какой-то текст без структуры"))
         assertNull(VoiceTaskParser.parse(null))
+    }
+
+    // ---- Function calling: разбор functionCall-ответа (structured output) ----
+
+    @Test
+    fun `function call parser extracts args by name`() {
+        val json = """{"candidates":[{"content":{"parts":[
+            {"text":"не важно"},
+            {"functionCall":{"name":"set_task","args":{"title":"Купить корм","due":"2026-12-14"}}}
+        ]}}]}"""
+        val args = GeminiClient.parseFunctionCall(json, "set_task")!!
+        assertEquals("Купить корм", args.optString("title"))
+        assertEquals("2026-12-14", args.optString("due"))
+    }
+
+    @Test
+    fun `function call parser rejects wrong name and broken payloads`() {
+        val other = """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"other","args":{}}}]}}]}"""
+        assertNull(GeminiClient.parseFunctionCall(other, "set_task"))
+        assertNull(GeminiClient.parseFunctionCall("""{"candidates":[]}""", "set_task"))
+        assertNull(GeminiClient.parseFunctionCall("""{"candidates":[{"content":{"parts":[{"text":"просто текст"}]}}]}""", "set_task"))
+        assertNull(GeminiClient.parseFunctionCall("""{"error":{"code":429,"message":"quota"}}""", "set_task"))
+        assertNull(GeminiClient.parseFunctionCall("not json at all", "set_task"))
+    }
+
+    @Test
+    fun `task args parser reads title and due`() {
+        val s = VoiceTaskParser.parseArgs(JSONObject("""{"title":"Купить корм","due":"2026-12-14"}"""))!!
+        assertEquals("Купить корм", s.title)
+        assertEquals("2026-12-14", s.dueIso)
+        assertNull(VoiceTaskParser.parseArgs(null))
+        assertNull(VoiceTaskParser.parseArgs(JSONObject("""{"title":" "}""")))
+        assertNull(VoiceTaskParser.parseArgs(JSONObject("""{"title":"Убраться","due":"завтра"}"""))!!.dueIso)
+    }
+
+    @Test
+    fun `link args parser validates enum category`() {
+        assertEquals("покупка", LinkSorter.parseArgs(JSONObject("""{"category":"покупка"}""")))
+        assertEquals("мем", LinkSorter.parseArgs(JSONObject("""{"category":" Мем "}""")))
+        assertNull(LinkSorter.parseArgs(JSONObject("""{"category":"крипта"}""")))
+        assertNull(LinkSorter.parseArgs(JSONObject("{}")))
+        assertNull(LinkSorter.parseArgs(null))
     }
 }

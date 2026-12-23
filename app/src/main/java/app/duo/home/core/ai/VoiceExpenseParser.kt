@@ -1,9 +1,13 @@
 package app.duo.home.core.ai
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * Умный голосовой ввод траты (PR-6, диктовка): диктовка → название, сумма, категория, дата.
- * [plain] работает без ключа (число из текста → сумма, остаток → название); [prompt]/[parse]
- * с ключом Gemini приводят диктовку к структуре. Формат ответа — построчно, как в VoiceTaskParser.
+ * [plain] работает без ключа (число из текста → сумма, остаток → название); с ключом Gemini
+ * structured output через function calling ([decl]/[parseArgs], исследование 23.12 §2.1) —
+ * построчный [parse] оставлен как legacy-путь.
  */
 object VoiceExpenseParser {
 
@@ -19,14 +23,39 @@ object VoiceExpenseParser {
         appendLine("Ты помогаешь оформить трату в приложении для пары Duo (русский язык).")
         appendLine("Диктовка: «$dictation»")
         appendLine("Категории: ${categories.joinToString(", ")}")
-        appendLine("Ответь строго четырьмя строками:")
-        appendLine("TITLE: короткое название траты (магазин или что купили), с большой буквы, без смайликов и вводных слов")
-        appendLine("AMOUNT: сумма в рублях — только число с точкой (350 или 1250.5); если суммы нет — ровно AMOUNT: -")
-        appendLine("CATEGORY: одна из категорий списка, если она явно названа или однозначно понятна; иначе ровно CATEGORY: -")
-        append("DATE: дата YYYY-MM-DD, если назван конкретный день (сегодня, вчера, завтра, 15 декабря); иначе ровно DATE: -")
+        append("Вызови функцию set_expense: title — короткое название (магазин или что купили), с большой буквы, без смайликов; amount — сумма в рублях числом (без единиц), если суммы нет — поле не передавай; category — только из списка, если явно названа или однозначно понятна; date — YYYY-MM-DD только если назван конкретный день (сегодня, вчера, завтра, 15 декабря).")
     }
 
-    /** Разбор ответа модели; null — нет TITLE или AMOUNT (вызывающий оставляет plain-разбор). */
+    /** Схема function calling: title обязателен; amount/category/date опциональны (нет суммы → plain). */
+    fun decl(): GeminiClient.FunctionDecl = GeminiClient.FunctionDecl(
+        name = "set_expense",
+        description = "Оформить трату из диктовки: название, сумма, категория и дата",
+        parameters = JSONObject()
+            .put("type", "object")
+            .put(
+                "properties",
+                JSONObject()
+                    .put("title", JSONObject().put("type", "string").put("description", "Короткое название траты, с большой буквы"))
+                    .put("amount", JSONObject().put("type", "number").put("description", "Сумма в рублях, число без единиц"))
+                    .put("category", JSONObject().put("type", "string").put("description", "Одна из названных категорий, если понятна"))
+                    .put("date", JSONObject().put("type", "string").put("description", "Дата YYYY-MM-DD, если назван конкретный день")),
+            )
+            .put("required", JSONArray().put("title")),
+    )
+
+    /** Разбор аргументов functionCall; null — нет title или суммы (вызывающий оставляет plain). */
+    fun parseArgs(args: JSONObject?): Structured? {
+        if (args == null) return null
+        val title = args.optString("title").trim().takeIf { it.isNotBlank() }?.take(140) ?: return null
+        val amount = args.optDouble("amount", -1.0).takeIf { it > 0 } ?: return null
+        val category = args.optString("category").trim().takeIf { it.isNotBlank() && it != "-" }
+        val dateIso = args.optString("date").trim().takeIf { it.matches(Regex("""\d{4}-\d{2}-\d{2}""")) }?.let { iso ->
+            runCatching { java.time.LocalDate.parse(iso) }.getOrNull()?.let { iso }
+        }
+        return Structured(title, amount, category, dateIso)
+    }
+
+    /** Разбор построчного ответа модели (legacy); null — нет TITLE или AMOUNT (вызывающий оставляет plain-разбор). */
     fun parse(output: String?): Structured? {
         if (output.isNullOrBlank()) return null
         var title: String? = null
