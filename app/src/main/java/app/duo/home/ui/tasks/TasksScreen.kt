@@ -9,7 +9,16 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.drawWithContent
+import androidx.compose.ui.unit.Dp
+import app.duo.home.core.designsystem.parseHexColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
@@ -137,10 +146,51 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                         TaskFilter.CHIPS.forEach { f ->
                             if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
                             val n = s.counts[f] ?: 0
+                            // П.4: единый маркер — линия 3dp в чипе; selected — тинт 12% + обводка 40%.
+                            val (top, bottom): Pair<Color, Color> = when (f) {
+                                TaskFilter.MINE -> parseHexColor(s.me?.avatarColorHex).let { it to it }
+                                TaskFilter.PARTNER -> parseHexColor(s.partner?.avatarColorHex).let { it to it }
+                                TaskFilter.TOGETHER -> {
+                                    val mine = parseHexColor(s.me?.avatarColorHex)
+                                    mine to (s.partner?.avatarColorHex?.let { parseHexColor(it) } ?: mine)
+                                }
+                                else -> MaterialTheme.colorScheme.outlineVariant.let { it to it }
+                            }
                             FilterChip(
                                 selected = s.filter == f,
                                 onClick = { viewModel.setFilter(f) },
+                                leading = {
+                                    Box(
+                                        Modifier
+                                            .width(3.dp)
+                                            .height(14.dp)
+                                            .clip(RoundedCornerShape(1.5.dp)),
+                                    ) {
+                                        Column(Modifier.fillMaxSize()) {
+                                            Box(Modifier.weight(1f).fillMaxWidth().background(top))
+                                            Box(Modifier.weight(1f).fillMaxWidth().background(bottom))
+                                        }
+                                    }
+                                },
                                 label = { Text(if (n > 0 && f != TaskFilter.ALL) "${f.title} · $n" else f.title, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = when (f) {
+                                        TaskFilter.ALL -> MaterialTheme.colorScheme.secondaryContainer
+                                        TaskFilter.TOGETHER -> DuoTheme.style.accent.copy(alpha = 0.12f)
+                                        else -> top.copy(alpha = 0.12f)
+                                    },
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = s.filter == f,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    selectedBorderColor = when (f) {
+                                        TaskFilter.ALL -> MaterialTheme.colorScheme.primary
+                                        TaskFilter.TOGETHER -> DuoTheme.style.accent.copy(alpha = 0.4f)
+                                        else -> top.copy(alpha = 0.4f)
+                                    },
+                                ),
                             )
                         }
                     }
@@ -414,6 +464,23 @@ private fun TasksMonthCalendar(s: TasksUiState, viewModel: TasksViewModel) {
 private val MONTHS = listOf("Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь")
 private fun monthTitle(month: LocalDate): String = "${MONTHS[month.monthValue - 1]} ${month.year}"
 
+/**
+ * П.4: единый маркер цвета пары — линия 3dp слева от карточки задачи.
+ * Сплит 50/50: [top] сверху, [bottom] снизу; клип по форме карточки, поверх фона.
+ */
+private fun Modifier.ownerBar(top: Color, bottom: Color, corner: Dp): Modifier = this.drawWithContent {
+    drawContent()
+    val path = Path().apply {
+        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner.toPx())))
+    }
+    clipPath(path) {
+        val w = 3.dp.toPx()
+        val half = size.height / 2f
+        drawRect(top, topLeft = Offset.Zero, size = Size(w, half))
+        drawRect(bottom, topLeft = Offset(0f, half), size = Size(w, size.height - half))
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskRow(
@@ -433,7 +500,34 @@ fun TaskRow(
         task.assigneeUid == partner?.uid -> partner
         else -> null
     }
-    DuoCard(modifier = Modifier.fillMaxWidth().animateContentSize(), onClick = onClick, contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
+    // П.4: маркер-линия цвета пары (done — без маркера, анти-коллизия = один цвет/сплит).
+    val markerHexes = if (task.done) {
+        null
+    } else {
+        OwnerMarker.markerHexes(
+            OwnerMarker.ownerOf(task.assigneeUid, me?.uid ?: "", partner?.uid),
+            me?.avatarColorHex ?: "",
+            partner?.avatarColorHex,
+        )
+    }
+    DuoCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .then(
+                if (markerHexes != null) {
+                    Modifier.ownerBar(
+                        top = parseHexColor(markerHexes[0]),
+                        bottom = parseHexColor(markerHexes[1]),
+                        corner = DuoTheme.style.cardCorner,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        onClick = onClick,
+        contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
             Checkbox(checked = task.done, onCheckedChange = { onToggle() })
             Column(Modifier.weight(1f).padding(top = 10.dp)) {

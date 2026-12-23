@@ -46,6 +46,30 @@ enum class TaskFilter(val title: String) {
     }
 }
 
+/**
+ * П.4 «Цвет партнёра»: единый маркер принадлежности (линия 3dp) для задач, чипов и бейджей.
+ * Правило анти-коллизии: элемент показывает один цвет-владелец; «вместе» = сплит 50/50
+ * (мой сверху, партнёра снизу), два цвета никогда не сливаются в одно пятно.
+ */
+object OwnerMarker {
+    enum class Owner { MINE, PARTNER, TOGETHER }
+
+    fun ownerOf(assigneeUid: String, myUid: String, partnerUid: String?): Owner = when {
+        assigneeUid.isBlank() -> Owner.TOGETHER
+        partnerUid != null && assigneeUid == partnerUid -> Owner.PARTNER
+        assigneeUid == myUid -> Owner.MINE
+        // Чужой uid (например, участник вышел из семьи) — нейтрально, как «вместе».
+        else -> Owner.TOGETHER
+    }
+
+    /** hex-цвета маркера: [0] — верх/мой, [1] — низ/партнёр (солид = один цвет дважды). */
+    fun markerHexes(owner: Owner, myHex: String, partnerHex: String?): List<String> = when (owner) {
+        Owner.MINE -> listOf(myHex, myHex)
+        Owner.PARTNER -> partnerHex?.let { listOf(it, it) } ?: listOf(myHex, myHex)
+        Owner.TOGETHER -> listOf(myHex, partnerHex ?: myHex)
+    }
+}
+
 data class TaskSection(val title: String, val tasks: List<Task>)
 
 enum class TasksMode(val title: String) { LIST("📋 Список"), CALENDAR("📅 Календарь") }
