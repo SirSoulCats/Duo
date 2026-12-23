@@ -125,7 +125,8 @@ class ShoppingRepositoryImpl @Inject constructor(
                 )
                 if (toStock) {
                     val kind = ShoppingCatalog.stockFor(category)
-                    val days = if (kind == StockKind.FOOD) ShoppingCatalog.defaultExpiryDays(category) else null
+                    // Ф11: срок из позиции (голос/каталог), иначе — стандарт отдела.
+                    val days = if (kind == StockKind.FOOD) item.expiryDays ?: ShoppingCatalog.defaultExpiryDays(category) else null
                     val ref = stock(familyId, kind).document()
                     batch.set(
                         ref,

@@ -95,13 +95,14 @@ data class HouseHubState(
     val undoMessage: String? = null,
     val undoAction: (() -> Unit)? = null,
 ) {
-    val parcelsActive: Int get() = parcels.count { it.status != "забрано" }
+    val parcelsActive: Int get() = parcels.count { it.status != "забрано" && it.status != "получено" }
     val promoActive: Int get() = promocodes.count { !it.used }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HouseHubViewModel @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val userRepository: UserRepository,
     private val shopping: ShoppingRepository,
     private val recipes: RecipeRepository,
@@ -277,7 +278,7 @@ class HouseHubViewModel @Inject constructor(
         }
     }
 
-    /** 📦 Статус посылки: «Забрал ✓» ↔ «Вернуть» (ожидается/забрать ↔ забрано). */
+    /** 📦 Статус посылки: цикл «ожидается → забрано → получено → ожидается» (Ф11: «получено» = дошло домой). */
     fun setParcelStatus(parcel: Parcel, status: String) {
         val m = me.value ?: return
         if (m.familyId.isBlank() || parcel.id.isBlank()) return
@@ -285,8 +286,63 @@ class HouseHubViewModel @Inject constructor(
             dashboard.saveParcel(m.familyId, parcel.copy(status = status)).fold(
                 onSuccess = {
                     haptics.success()
-                    ui.update { it.copy(message = if (status == "забрано") "Посылка забрана 📦" else "Посылка снова в пути") }
+                    ui.update {
+                        it.copy(
+                            message = when (status) {
+                                "забрано" -> "Посылка забрана 📦"
+                                "получено" -> "Посылка получена домой 📦"
+                                else -> "Посылка снова в пути"
+                            },
+                        )
+                    }
                 },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 📦 Лист посылки (Ф11): сохранение правок полей и скриншотов. */
+    fun updateParcel(parcel: Parcel) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || parcel.id.isBlank()) return
+        viewModelScope.launch {
+            dashboard.saveParcel(m.familyId, parcel).fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(message = "Посылка обновлена 📦") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 📷 Ф11: скриншот посылки → WebP ≤1024 в Firestore, максимум 3 (шифрование не нужно). */
+    fun addParcelScreenshot(parcel: Parcel, uri: android.net.Uri) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || parcel.id.isBlank()) return
+        if (parcel.screenshotsBase64Webp.size >= 3) {
+            ui.update { it.copy(message = "Не больше 3 скриншотов на посылку") }
+            return
+        }
+        viewModelScope.launch {
+            val bmp = app.duo.home.core.util.ImageCompressor.loadBitmap(context, uri, maxSide = 1024)
+            if (bmp == null) {
+                ui.update { it.copy(message = "Не вышло прочитать картинку") }
+                return@launch
+            }
+            val b64 = app.duo.home.core.util.ImageCompressor.toWebpBase64(bmp, maxSide = 1024, quality = 80)
+            dashboard.saveParcel(m.familyId, parcel.copy(screenshotsBase64Webp = parcel.screenshotsBase64Webp + b64)).fold(
+                onSuccess = { haptics.success(); ui.update { it.copy(message = "Скриншот добавлен 📷") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 📷 Ф11: удалить скриншот посылки по индексу. */
+    fun removeParcelScreenshot(parcel: Parcel, index: Int) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || parcel.id.isBlank() || index !in parcel.screenshotsBase64Webp.indices) return
+        viewModelScope.launch {
+            val next = parcel.screenshotsBase64Webp.filterIndexed { i, _ -> i != index }
+            dashboard.saveParcel(m.familyId, parcel.copy(screenshotsBase64Webp = next)).fold(
+                onSuccess = { haptics.tap(); ui.update { it.copy(message = "Скриншот удалён") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }
@@ -319,6 +375,36 @@ class HouseHubViewModel @Inject constructor(
                 ),
             ).fold(
                 onSuccess = { haptics.success(); ui.update { it.copy(message = "Посылка добавлена 📦") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** 🔗 Ф11 (§3.3): ручное добавление ссылки + авто-категория та же, что при «Поделиться → Duo». */
+    fun addLink(url: String, title: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        val cleaned = url.trim()
+        if (cleaned.isBlank()) {
+            ui.update { it.copy(message = "Вставьте ссылку") }
+            return
+        }
+        val normalized = if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) cleaned else "https://$cleaned"
+        if (!normalized.contains('.')) {
+            ui.update { it.copy(message = "Похоже, это не ссылка") }
+            return
+        }
+        viewModelScope.launch {
+            dashboard.saveLink(
+                m.familyId,
+                app.duo.home.data.model.SavedLink(url = normalized, title = title.trim(), createdAt = Dates.now()),
+            ).fold(
+                onSuccess = { saved ->
+                    haptics.success()
+                    ui.update { it.copy(message = "Ссылка добавлена 🔗") }
+                    // Та же фоновая сортировка, что при «Поделиться → Duo» (без ручной кнопки).
+                    app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, saved)
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }

@@ -84,6 +84,7 @@ import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.StockKind
+import app.duo.home.core.voice.VoiceMicIcon
 import app.duo.home.ui.house.HouseSection
 import java.time.LocalDate
 
@@ -357,6 +358,8 @@ private fun DeleteModeBar(s: KitchenUiState, viewModel: KitchenViewModel) {
 
 @Composable
 private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
+    // Ф11: тап по чипу «⏳ N дн» — правка срока позиции.
+    var expiryFor by remember { mutableStateOf<ShoppingItem?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
@@ -372,10 +375,17 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { viewModel.addFromInput() }),
                 trailingIcon = {
-                    if (s.input.isNotBlank()) {
-                        IconButton(onClick = { viewModel.addFromInput() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
-                    } else {
-                        IconButton(onClick = { viewModel.setCatalogOpen(true) }) { Icon(Icons.Filled.MenuBook, contentDescription = "Каталог") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 🎤 Ф11: голосовой ввод покупок прямо в строке добавления.
+                        VoiceMicIcon(
+                            onText = { raw -> viewModel.addVoiceShopping(raw) },
+                            onError = { viewModel.voiceError(it) },
+                        )
+                        if (s.input.isNotBlank()) {
+                            IconButton(onClick = { viewModel.addFromInput() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+                        } else {
+                            IconButton(onClick = { viewModel.setCatalogOpen(true) }) { Icon(Icons.Filled.MenuBook, contentDescription = "Каталог") }
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -418,6 +428,7 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
                     onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) },
                     selecting = s.deleteMode, selected = item.id in s.selectedIds,
                     onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
+                    onExpiryClick = { expiryFor = it },
                 )
             }
         }
@@ -435,10 +446,43 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
                     onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) },
                     selecting = s.deleteMode, selected = item.id in s.selectedIds,
                     onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
+                    onExpiryClick = { expiryFor = it },
                 )
             }
         }
     }
+    expiryFor?.let { item ->
+        ExpiryPickerDialog(
+            item = item,
+            onDismiss = { expiryFor = null },
+            onPick = { days ->
+                viewModel.setExpiry(item, days)
+                expiryFor = null
+            },
+        )
+    }
+}
+
+/** Ф11: правка срока позиции — быстрые чипы (как в «Сроках годности» запасов). */
+@Composable
+private fun ExpiryPickerDialog(item: ShoppingItem, onDismiss: () -> Unit, onPick: (Int?) -> Unit) {
+    val options = listOf(1 to "Завтра", 3 to "+3 дня", 7 to "+неделя", 14 to "+2 недели", 30 to "+месяц", 90 to "+3 месяца")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Срок · ${item.name}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilterChip(selected = item.expiryDays == null, onClick = { onPick(null) }, label = { Text("Без срока") })
+                options.forEach { (d, label) ->
+                    FilterChip(selected = item.expiryDays == d, onClick = { onPick(d) }, label = { Text(label) })
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+    )
 }
 
 @Composable
@@ -453,6 +497,8 @@ private fun ShoppingRow(
     selected: Boolean = false,
     onSelect: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    /** Ф11: тап по чипу «⏳ N дн» правит срок (null — чип без действия). */
+    onExpiryClick: ((ShoppingItem) -> Unit)? = null,
 ) {
     val who = when {
         item.checked && item.checkedByUid.isNotBlank() -> if (item.checkedByUid == me?.uid) me else partner
@@ -484,6 +530,20 @@ private fun ShoppingRow(
                 if (item.note.isNotBlank()) {
                     Text(item.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            // Ф11: чип срока — тап открывает быструю правку.
+            item.expiryDays?.let { days ->
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "⏳ $days дн",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(enabled = onExpiryClick != null) { onExpiryClick?.invoke(item) }
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                )
             }
             Spacer(Modifier.width(8.dp))
             Text(

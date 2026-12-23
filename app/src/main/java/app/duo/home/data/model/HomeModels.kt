@@ -311,6 +311,8 @@ data class ShoppingItem(
     val addedFromRecipeId: String = "",
     val createdAt: Long = 0L,
     val note: String = "",
+    /** Ф11 (23.12): срок в днях от покупки (голос/каталог ставят defaultExpiryDays отдела); null — без срока. */
+    val expiryDays: Int? = null,
 ) {
     @get:Exclude
     val quantityLabel: String get() = formatQuantity(quantity, unit)
@@ -563,8 +565,10 @@ data class Parcel(
     val pickupAddress: String = "",
     val comment: String = "",
     val storageDeadline: Long? = null,
-    /** ожидается / забрать / забрано */
+    /** ожидается / забрано / получено (Ф11: «получено» = дошло домой; старые документы без поля — ок). */
     val status: String = "ожидается",
+    /** Ф11 (23.12): свои скриншоты посылки, WebP ≤1024, максимум 3, без шифрования. */
+    val screenshotsBase64Webp: List<String> = emptyList(),
     val createdAt: Long = 0L,
 )
 

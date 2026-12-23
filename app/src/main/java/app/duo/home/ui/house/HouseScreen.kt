@@ -1,7 +1,11 @@
 package app.duo.home.ui.house
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -53,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -98,6 +103,7 @@ import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.HouseSkeleton
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
+import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.WikiArticle
 import java.time.LocalDate
 
@@ -441,6 +447,9 @@ private fun ParcelsSection(
     }
     var addPromo by remember { mutableStateOf(false) }
     var addParcel by remember { mutableStateOf(false) }
+    // Ф11: лист посылки по id — список живой, лист всегда показывает свежий объект.
+    var sheetParcelId by remember { mutableStateOf<String?>(null) }
+    var addLink by remember { mutableStateOf(false) }
 
     // 📦 QR, снятый плиткой «QR посылки»: забираем значение и создаём запись.
     val qrValue by app.duo.home.quick.ParcelQrBus.pending.collectAsStateWithLifecycle()
@@ -465,7 +474,11 @@ private fun ParcelsSection(
                         }
                     }
                     items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
-                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                        DuoCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { sheetParcelId = p.id },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
                                 val qrBitmap = remember(p.qrImageBase64Webp) {
@@ -499,11 +512,12 @@ private fun ParcelsSection(
                                     if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 Spacer(Modifier.width(4.dp))
+                                // Ф11: одна кнопка — цикл ожидается → забрано → получено → ожидается.
                                 TextButton(
-                                    onClick = { hub.setParcelStatus(p, if (p.status == "забрано") "ожидается" else "забрано") },
+                                    onClick = { hub.setParcelStatus(p, nextParcelStatus(p.status)) },
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
-                                    Text(if (p.status == "забрано") "Вернуть" else "Забрал ✓")
+                                    Text(parcelStatusLabel(p.status))
                                 }
                                 if (qrZoom && qrBitmap != null) {
                                     ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
@@ -535,10 +549,16 @@ private fun ParcelsSection(
                             }
                         }
                     }
-                    item(key = "links_h", contentType = "header") { DuoLabel("🔗 Ссылки · ${h.links.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    item(key = "links_h", contentType = "header") {
+                        // Ф11 (§3.3): ручное добавление — «+» прямо в шапке «Ссылки».
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DuoLabel("🔗 Ссылки · ${h.links.size}", modifier = Modifier.weight(1f).padding(top = 8.dp), color = DuoTheme.style.accent)
+                            TextButton(onClick = { addLink = true }) { Text("+ Ссылка") }
+                        }
+                    }
                     if (h.links.isEmpty()) {
                         item(key = "links_empty", contentType = "empty") {
-                            Text("Ссылки приходят из «Поделиться → Duo» — сохраняются здесь, тап открывает их в браузере. Удалить можно крестиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Ссылки приходят из «Поделиться → Duo» или добавляются кнопкой «+ Ссылка» — тап открывает их в браузере. Удалить можно крестиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         // «Сортировщик ссылок» убран по замечанию 23.12: дублировал «Дом»/«Вики»,
@@ -577,6 +597,215 @@ private fun ParcelsSection(
             },
         )
     }
+    // Ф11: лист посылки (скриншоты ≤3, статус одной кнопкой, прежние поля).
+    val sheetParcel = sheetParcelId?.let { id -> h.parcels.firstOrNull { it.id == id } }
+    if (sheetParcel != null) {
+        ParcelSheet(
+            parcel = sheetParcel,
+            hub = hub,
+            onClose = { sheetParcelId = null },
+        )
+    }
+    if (addLink) {
+        AddLinkDialog(
+            onDismiss = { addLink = false },
+            onSave = { url, title ->
+                hub.addLink(url, title)
+                addLink = false
+            },
+        )
+    }
+}
+
+/** Ф11: цикл статусов посылки одной кнопкой. */
+private fun nextParcelStatus(status: String): String = when (status) {
+    "ожидается" -> "забрано"
+    "забрано" -> "получено"
+    else -> "ожидается"
+}
+
+/** Ф11: подпись кнопки статуса по текущему статусу. */
+private fun parcelStatusLabel(status: String): String = when (status) {
+    "ожидается" -> "Забрал ✓"
+    "забрано" -> "Получено ✓"
+    else -> "Вернуть"
+}
+
+/**
+ * Ф11 (§3.2): лист посылки — галерея скриншотов (photo picker → WebP ≤1024, максимум 3,
+ * без шифрования — как QR), смена статуса одной кнопкой и прежние поля (код, адрес, «хранится до»).
+ */
+@Composable
+private fun ParcelSheet(parcel: Parcel, hub: HouseHubViewModel, onClose: () -> Unit) {
+    var code by remember(parcel.id, parcel.pickupCodeDigits) { mutableStateOf(parcel.pickupCodeDigits) }
+    var address by remember(parcel.id, parcel.pickupAddress) { mutableStateOf(parcel.pickupAddress) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) hub.addParcelScreenshot(parcel, uri)
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
+        ) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "📦 ${parcel.shop.ifBlank { "Посылка" }}",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
+                }
+                Text(
+                    parcel.status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { hub.setParcelStatus(parcel, nextParcelStatus(parcel.status)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(parcelStatusLabel(parcel.status))
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("Скриншоты · ${parcel.screenshotsBase64Webp.size}/3", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    parcel.screenshotsBase64Webp.forEachIndexed { index, b64 ->
+                        val bmp = remember(b64) {
+                            runCatching {
+                                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            }.getOrNull()
+                        }
+                        if (bmp != null) {
+                            Box {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Скриншот ${index + 1}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)),
+                                )
+                                IconButton(
+                                    onClick = { hub.removeParcelScreenshot(parcel, index) },
+                                    modifier = Modifier.align(Alignment.TopEnd).size(26.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(13.dp)),
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Удалить скриншот", tint = Color.White, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (parcel.screenshotsBase64Webp.size < 3) {
+                        Box(
+                            modifier = Modifier
+                                .size(96.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("+ скрин", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.take(16) },
+                    label = { Text("Код получения") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it.take(120) },
+                    label = { Text("Адрес ПВЗ") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val deadline = parcel.storageDeadline?.let {
+                    "Хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}"
+                }
+                val details = listOfNotNull(
+                    deadline,
+                    parcel.barcodeValue.takeIf { it.isNotBlank() },
+                    parcel.comment.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (details.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        hub.updateParcel(parcel.copy(pickupCodeDigits = code.trim(), pickupAddress = address.trim()))
+                        onClose()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Сохранить")
+                }
+                Text(
+                    "Скриншоты хранятся в Firestore семьи, WebP ≤1024 px, шифрование не нужно.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Ф11 (§3.3): ручное добавление ссылки; категорию сразу уточняет LinkSorter.refine. */
+@Composable
+private fun AddLinkDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var url by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Новая ссылка") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it.take(300) },
+                    label = { Text("Ссылка") },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(120) },
+                    label = { Text("Название (необязательно)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(url, title) }) { Text("Добавить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 /** Полноэкранный просмотр QR-скриншота: щипок — масштаб, тап — закрыть. */
