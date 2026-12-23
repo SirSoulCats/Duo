@@ -9,7 +9,10 @@ coreKtx = "1.16.0"
 coreSplashscreen = "1.0.1"
 lifecycle = "2.9.0"
 activityCompose = "1.10.1"
-composeBom = "2026.09.00"  # свежайший стабильный канал (12.12.2026): material3 1.4.x → MotionScheme.standard() дефолтом (PR-7, P2-11)
+# PR-7 P2-11: material3 1.4.0 (Expressive, MotionScheme.standard() дефолтом). Состав проверен по bom-data
+# (keymusicman/compose-bom-changelog): 2026.05.01 = material3 1.4.0 + compose 1.11.2 (нужен compileSdk 36);
+# более свежие 2026.08+/09+ тянут compose 1.12 → SDK 37, который не поддерживает AGP 8.10.1.
+composeBom = "2026.05.01"
 navigation = "2.9.0"
 datastore = "1.1.7"
 workManager = "2.10.1"
