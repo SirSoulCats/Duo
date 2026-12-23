@@ -572,9 +572,12 @@ data class Parcel(
 data class WikiArticle(
     @DocumentId val id: String = "",
     val title: String = "",
-    /** Раздел вики: «О нас», «Размеры», «Дом», «Питомцы», «Разное». */
+    /** Раздел вики: «О нас», «Размеры», «Документы», «Здоровье», «Разное» («Дом»/«Питомцы»
+     *  убраны из вики по замечанию 23.12 — живут в своих экранах). */
     val category: String = "",
     val content: String = "",
+    /** Кому относится: "" — общая, иначе uid владельца (замечание 23.12). */
+    val ownerUid: String = "",
     /** 🔒 Секретная статья: текст хранится в Firestore зашифрованным (FamilyCrypto, AES-256-GCM). */
     val secret: Boolean = false,
     val updatedAt: Long = 0L,

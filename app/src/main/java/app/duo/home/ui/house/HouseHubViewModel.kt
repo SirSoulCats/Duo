@@ -351,30 +351,8 @@ class HouseHubViewModel @Inject constructor(
         viewModelScope.launch { dashboard.saveLink(m.familyId, link) }
     }
 
-    /** 🔗 «Умно отсортировать»: Gemini пересматривает категории (нужен ключ в «Разрешения и фон»). */
-    fun sortLinksSmart() {
-        val m = me.value ?: return
-        if (m.familyId.isBlank()) return
-        viewModelScope.launch {
-            val key = localState.geminiApiKey.first().trim()
-            if (key.isEmpty()) {
-                ui.update { it.copy(message = "Укажите ключ Gemini в «Разрешения и фон»") }
-                return@launch
-            }
-            val all = links.first()
-            if (all.isEmpty()) {
-                ui.update { it.copy(message = "Ссылок пока нет") }
-                return@launch
-            }
-            var changed = 0
-            all.take(30).forEach { link ->
-                if (app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, link)) changed++
-            }
-            ui.update {
-                it.copy(message = if (changed > 0) "ИИ обновил категорий: $changed" else "Категории уже верные — ИИ ничего не нашёл лучше")
-            }
-        }
-    }
+    // «Умно отсортировать» (ручной сортировщик ссылок) убран по замечанию 23.12:
+    // автоматический refine при «Поделиться → Duo» остался.
 
     fun savePromo(shop: String, code: String, discount: String, expires: LocalDate?) {
         val m = me.value ?: return

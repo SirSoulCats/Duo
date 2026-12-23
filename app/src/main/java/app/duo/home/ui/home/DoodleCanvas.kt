@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,36 +173,60 @@ fun DoodleCanvasDialog(
             }
 
             Spacer(Modifier.height(10.dp))
-            // Цвета
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                palette.forEach { c ->
-                    val selected = !eraser && color == c
-                    Box(
-                        Modifier.size(if (selected) 34.dp else 28.dp).clip(CircleShape).background(c)
-                            .border(if (selected) 3.dp else 1.dp, if (selected) style.accent else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            .clickable { color = c; eraser = false },
+            // Цвета. Замечание 23.12: палитра прокручивается, а «Ластик»/кнопки измеряются
+            // первыми — иначе узкий экран сжимал текст в вертикальный столбик.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                ) {
+                    palette.forEach { c ->
+                        val selected = !eraser && color == c
+                        Box(
+                            Modifier.size(if (selected) 34.dp else 28.dp).clip(CircleShape).background(c)
+                                .border(if (selected) 3.dp else 1.dp, if (selected) style.accent else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                .clickable { color = c; eraser = false },
+                        )
+                    }
+                }
+                FilterChip(
+                    selected = eraser,
+                    onClick = { eraser = !eraser },
+                    label = { Text("🧽 Ластик", maxLines = 1, softWrap = false) },
+                )
+                if (nothing) {
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = dots,
+                        onClick = { dots = !dots },
+                        label = { Text(if (dots) "⠿ Dot-Matrix" else "〰 Линия", maxLines = 1, softWrap = false) },
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                FilterChip(selected = eraser, onClick = { eraser = !eraser }, label = { Text("🧽 Ластик") })
             }
             Spacer(Modifier.height(8.dp))
-            // Толщина + кисть
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DoodlePalette.widthsDp.forEachIndexed { i, w ->
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape)
-                            .background(if (widthIndex == i) style.accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable { widthIndex = i },
-                        contentAlignment = Alignment.Center,
-                    ) { Box(Modifier.size((w + 4).dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
+            // Толщина + кисть слева, действия — справа (замечание 23.12: кнопки не сжимаются).
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                ) {
+                    DoodlePalette.widthsDp.forEachIndexed { i, w ->
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape)
+                                .background(if (widthIndex == i) style.accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { widthIndex = i },
+                            contentAlignment = Alignment.Center,
+                        ) { Box(Modifier.size((w + 4).dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)) }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                if (nothing) {
-                    FilterChip(selected = dots, onClick = { dots = !dots }, label = { Text(if (dots) "⠿ Dot-Matrix" else "〰 Линия") })
+                TextButton(onClick = { strokes.removeLastOrNull() }, enabled = strokes.isNotEmpty()) {
+                    Text("↶ Отменить", maxLines = 1, softWrap = false)
                 }
-                TextButton(onClick = { strokes.removeLastOrNull() }, enabled = strokes.isNotEmpty()) { Text("↶ Отменить") }
-                TextButton(onClick = { strokes.clear() }, enabled = strokes.isNotEmpty()) { Text("Очистить") }
+                TextButton(onClick = { strokes.clear() }, enabled = strokes.isNotEmpty()) {
+                    Text("Очистить", maxLines = 1, softWrap = false)
+                }
             }
 
             Spacer(Modifier.height(8.dp))

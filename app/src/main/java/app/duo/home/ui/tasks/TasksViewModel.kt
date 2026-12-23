@@ -332,6 +332,22 @@ class TasksViewModel @Inject constructor(
 
     fun cancelComplete() = ui.update { it.copy(completingTask = null) }
 
+    /** Закрытие из редактора — по последней отмеченной подзадаче (замечание 23.12):
+     *  черновик (шаги) уходит в облако, затем тот же поток «Кто выполнил?»/автозакрытие с циклом,
+     *  что и в списке. */
+    fun completeFromEditor(draft: Task) {
+        val m = me.value ?: return
+        if (draft.id.isBlank()) return
+        viewModelScope.launch {
+            tasks.update(m.familyId, draft)
+            if (ownerAsk.value) {
+                ui.update { it.copy(completingTask = draft) }
+            } else {
+                runComplete(draft, ownerUid = m.uid)
+            }
+        }
+    }
+
     private fun runComplete(task: Task, ownerUid: String?) {
         val m = me.value ?: return
         viewModelScope.launch {
@@ -341,7 +357,10 @@ class TasksViewModel @Inject constructor(
                         if (out.next != null) add(if (task.rotate) "Повтор создан — теперь очередь ${assigneeName(out.next.assigneeUid)}" else "Повтор создан на ${Dates.human(out.next.dueDate?.let { Dates.toIso(Dates.epochMillisToLocalDate(it)) })}")
                         if (out.loggedToCalendar) add("✅ записано в календарь")
                     }.joinToString(" · ")
-                    if (msg.isNotBlank()) ui.update { it.copy(message = msg) }
+                    ui.update { s ->
+                        // Закрыли задачу, открытую в редакторе — лист больше не нужен (замечание 23.12).
+                        s.copy(message = msg.ifBlank { s.message }, editing = if (s.editing?.id == task.id) null else s.editing)
+                    }
                 },
                 onFailure = { e -> ui.update { it.copy(message = "Ошибка: ${e.message}") } },
             )
@@ -435,11 +454,16 @@ class TasksViewModel @Inject constructor(
             return (0 until cells).map { i -> val d = i - lead; if (d in 0 until days) first.plusDays(d.toLong()) else null }
         }
 
+        /** Принадлежность с учётом подзадач (замечание 23.12): пока основная задача «вместе»,
+         *  фильтры «моё/партнёра» смотрят и на шаги — чья очередь в подзадачах. */
+        fun ownsTask(t: Task, uid: String): Boolean =
+            t.assigneeUid == uid || (t.assigneeUid.isBlank() && t.subtasks.any { it.assigneeUid == uid })
+
         /** Правило «чьи задачи» для вкладки — действует и для закрытых задач (секция «Выполнено»). */
         fun matchesScope(t: Task, f: TaskFilter, myUid: String, partnerUid: String?): Boolean = when (f) {
             TaskFilter.ALL -> true
-            TaskFilter.MINE -> t.assigneeUid == myUid
-            TaskFilter.PARTNER -> partnerUid != null && t.assigneeUid == partnerUid
+            TaskFilter.MINE -> ownsTask(t, myUid)
+            TaskFilter.PARTNER -> partnerUid != null && ownsTask(t, partnerUid)
             TaskFilter.TOGETHER -> t.assigneeUid.isBlank()
             else -> true
         }
@@ -450,8 +474,8 @@ class TasksViewModel @Inject constructor(
             val due = t.dueDate?.let { Dates.epochMillisToLocalDate(it) }
             return when (f) {
                 TaskFilter.ALL -> true
-                TaskFilter.MINE -> t.assigneeUid == myUid
-                TaskFilter.PARTNER -> partnerUid != null && t.assigneeUid == partnerUid
+                TaskFilter.MINE -> ownsTask(t, myUid)
+                TaskFilter.PARTNER -> partnerUid != null && ownsTask(t, partnerUid)
                 TaskFilter.TOGETHER -> t.assigneeUid.isBlank()
                 TaskFilter.TODAY -> due != null && !due.isAfter(today)
                 TaskFilter.OVERDUE -> due != null && due.isBefore(today)

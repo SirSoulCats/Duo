@@ -486,7 +486,18 @@ fun TaskEditorSheet(
             subtasks.forEachIndexed { i, st ->
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Checkbox(checked = st.done, onCheckedChange = { c -> subtasks = subtasks.mapIndexed { j, x -> if (j == i) x.copy(done = c) else x } })
+                        Checkbox(
+                            checked = st.done,
+                            onCheckedChange = { c ->
+                                subtasks = subtasks.mapIndexed { j, x -> if (j == i) x.copy(done = c) else x }
+                                // Последний шаг в расширенном экране закрывает задачу тем же потоком,
+                                // что и в списке: «Кто выполнил?» (если включён тумблер) и запуск цикла
+                                // (замечание 23.12 — раньше цикл не стартовал).
+                                if (c && !isNew && !task.done && subtasks.isNotEmpty() && subtasks.all { it.done }) {
+                                    tasksVm.completeFromEditor(build())
+                                }
+                            },
+                        )
                         Text(st.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2)
                         IconButton(onClick = { subtasks = subtasks.filterIndexed { j, _ -> j != i } }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))

@@ -31,6 +31,9 @@ import javax.inject.Inject
 
 enum class HouseTab(val title: String) { WIKI("Вики"), MAINTENANCE("ТО дома"), DATES("Даты") }
 
+/** Вкладки «кому относится» статьи вики (замечание 23.12): общие / мои / партнёра. */
+enum class WikiOwnerFilter { COMMON, MINE, PARTNER }
+
 /** Разделы семейной вики (чипы в редакторе и группировка в списке). */
 object WikiCategories {
     const val ABOUT = "О нас"
@@ -97,6 +100,8 @@ data class HouseUiState(
     // --- вики ---
     val wikiQuery: String = "",
     val wikiCategory: String? = null,
+    /** Вкладка «кому относится»: null — все (замечание 23.12). */
+    val wikiOwner: WikiOwnerFilter? = null,
     val wiki: List<WikiArticle> = emptyList(),
     val wikiCounts: Map<String, Int> = emptyMap(),
     val editingWiki: WikiArticle? = null,
@@ -147,7 +152,7 @@ class HouseViewModel @Inject constructor(
             me = m,
             partner = list.firstOrNull { it.uid != m?.uid },
             family = f,
-            wiki = filterWiki(w, u.wikiQuery, u.wikiCategory),
+            wiki = filterWiki(w, u.wikiQuery, u.wikiCategory, u.wikiOwner, m?.uid, list.firstOrNull { it.uid != m?.uid }?.uid),
             wikiCounts = w.groupingBy { it.category.ifBlank { WikiCategories.OTHER } }.eachCount(),
             maintenance = rows,
             overdueCount = rows.count { it.overdue || it.daysLeft == 0L },
@@ -166,6 +171,7 @@ class HouseViewModel @Inject constructor(
 
     fun setWikiQuery(q: String) = ui.update { it.copy(wikiQuery = q.take(60)) }
     fun setWikiCategory(c: String?) = ui.update { it.copy(wikiCategory = if (it.wikiCategory == c) null else c) }
+    fun setWikiOwner(f: WikiOwnerFilter) = ui.update { it.copy(wikiOwner = if (it.wikiOwner == f) null else f) }
     fun openWiki(a: WikiArticle?) = ui.update { it.copy(openWiki = a) }
     fun editWiki(a: WikiArticle?) = ui.update { it.copy(editingWiki = a ?: WikiArticle(category = it.wikiCategory ?: WikiCategories.OTHER), openWiki = null) }
     fun newWikiFromStarter(title: String, category: String) = ui.update { it.copy(editingWiki = WikiArticle(title = title, category = category)) }
@@ -288,11 +294,29 @@ class HouseViewModel @Inject constructor(
     }
 
     companion object {
-        /** Поиск по названию, разделу и тексту; фильтр по разделу. */
-        fun filterWiki(all: List<WikiArticle>, query: String, category: String?): List<WikiArticle> {
+        /** Поиск по названию, разделу и тексту; фильтры по разделу и по принадлежности.
+         *  Разделы «Дом» и «Питомцы» из вики исключены (замечание 23.12) — они живут
+         *  в отдельных экранах; статьи тех разделов показываются там. */
+        fun filterWiki(
+            all: List<WikiArticle>,
+            query: String,
+            category: String?,
+            owner: WikiOwnerFilter? = null,
+            myUid: String? = null,
+            partnerUid: String? = null,
+        ): List<WikiArticle> {
             val q = query.trim().lowercase()
             return all
+                .filter { it.category != WikiCategories.HOME && it.category != WikiCategories.PETS }
                 .filter { category == null || it.category.ifBlank { WikiCategories.OTHER } == category }
+                .filter {
+                    when (owner) {
+                        null -> true
+                        WikiOwnerFilter.COMMON -> it.ownerUid.isBlank()
+                        WikiOwnerFilter.MINE -> myUid != null && it.ownerUid == myUid
+                        WikiOwnerFilter.PARTNER -> partnerUid != null && it.ownerUid == partnerUid
+                    }
+                }
                 .filter { q.isBlank() || it.title.lowercase().contains(q) || it.content.lowercase().contains(q) || it.category.lowercase().contains(q) }
                 .sortedWith(compareBy<WikiArticle> { WikiCategories.all.indexOf(it.category.ifBlank { WikiCategories.OTHER }).let { i -> if (i < 0) 99 else i } }.thenByDescending { it.updatedAt })
         }

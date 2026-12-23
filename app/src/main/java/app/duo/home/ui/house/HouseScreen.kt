@@ -317,7 +317,7 @@ private fun HouseTabSection(
 @Composable
 private fun HouseSheets(s: HouseUiState, viewModel: HouseViewModel) {
     s.openWiki?.let { a -> WikiArticleSheet(article = a, me = s.me, partner = s.partner, onDismiss = { viewModel.openWiki(null) }, onEdit = { viewModel.editWiki(a) }) }
-    s.editingWiki?.let { a -> WikiEditorSheet(initial = a, onDismiss = viewModel::closeWikiEditor, onSave = viewModel::saveWiki, onDelete = viewModel::deleteWiki) }
+    s.editingWiki?.let { a -> WikiEditorSheet(initial = a, me = s.me, partner = s.partner, onDismiss = viewModel::closeWikiEditor, onSave = viewModel::saveWiki, onDelete = viewModel::deleteWiki) }
     s.editingMaintenance?.let { m -> MaintenanceEditorSheet(initial = m, onDismiss = viewModel::closeMaintenanceEditor, onSave = viewModel::saveMaintenance, onDelete = viewModel::deleteMaintenance) }
     s.editingDate?.let { d -> DateEditorSheet(initial = d, onDismiss = viewModel::closeDateEditor, onSave = viewModel::saveDate, onDelete = viewModel::deleteDate) }
 }
@@ -441,7 +441,6 @@ private fun ParcelsSection(
     }
     var addPromo by remember { mutableStateOf(false) }
     var addParcel by remember { mutableStateOf(false) }
-    var linkFilter by rememberSaveable { mutableStateOf("все") }
 
     // 📦 QR, снятый плиткой «QR посылки»: забираем значение и создаём запись.
     val qrValue by app.duo.home.quick.ParcelQrBus.pending.collectAsStateWithLifecycle()
@@ -539,22 +538,12 @@ private fun ParcelsSection(
                     item(key = "links_h", contentType = "header") { DuoLabel("🔗 Ссылки · ${h.links.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
                     if (h.links.isEmpty()) {
                         item(key = "links_empty", contentType = "empty") {
-                            Text("Ссылки приходят из «Поделиться → Duo». С ключом Gemini Duo сам раскладывает их по категориям.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Ссылки приходят из «Поделиться → Duo» — сохраняются здесь, тап открывает их в браузере. Удалить можно крестиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
-                        item(key = "links_filter", contentType = "filter") {
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (listOf("все") + app.duo.home.core.ai.LinkSorter.CATEGORIES.toList()).forEach { c ->
-                                    FilterChip(selected = linkFilter == c, onClick = { linkFilter = c }, label = { Text(c) })
-                                }
-                            }
-                        }
-                        item(key = "links_sort", contentType = "action") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { hub.sortLinksSmart() }) { Text("↻ Умно отсортировать") }
-                            }
-                        }
-                        items(h.links.filter { linkFilter == "все" || it.category == linkFilter }, key = { it.id }, contentType = { "link" }) { l ->
+                        // «Сортировщик ссылок» убран по замечанию 23.12: дублировал «Дом»/«Вики»,
+                        // ручного добавления не было — категории теперь не навязываются.
+                        items(h.links, key = { it.id }, contentType = { "link" }) { l ->
                             val linkContext = LocalContext.current
                             DuoCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -675,13 +664,29 @@ private fun WikiList(s: HouseUiState, viewModel: HouseViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(6.dp))
+            // Разделы «Дом» и «Питомцы» убраны из вики (замечание 23.12) — живут в своих экранах.
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                WikiCategories.all.forEach { c ->
+                WikiCategories.all.filterNot { it == WikiCategories.HOME || it == WikiCategories.PETS }.forEach { c ->
                     val n = s.wikiCounts[c] ?: 0
                     FilterChip(
                         selected = s.wikiCategory == c,
                         onClick = { viewModel.setWikiCategory(c) },
                         label = { Text(if (n > 0) "${WikiCategories.emoji(c)} $c · $n" else "${WikiCategories.emoji(c)} $c", maxLines = 1) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            // Вкладки «кому относится» (замечание 23.12): общие / мои / партнёра.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    WikiOwnerFilter.COMMON to "Общие",
+                    WikiOwnerFilter.MINE to "Мои",
+                    WikiOwnerFilter.PARTNER to "Партнёра",
+                ).forEach { (f, label) ->
+                    FilterChip(
+                        selected = s.wikiOwner == f,
+                        onClick = { viewModel.setWikiOwner(f) },
+                        label = { Text(label, maxLines = 1) },
                     )
                 }
             }
@@ -695,7 +700,7 @@ private fun WikiList(s: HouseUiState, viewModel: HouseViewModel) {
                         hint = "Всё, что вы вечно переспрашиваете друг у друга: размеры, пароль от Wi-Fi, номера документов, аллергии, где лежит отвёртка. С чего начать:",
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp), modifier = Modifier.fillMaxWidth()) {
-                        WikiCategories.starters.forEach { (title, cat) ->
+                        WikiCategories.starters.filterNot { it.second == WikiCategories.HOME || it.second == WikiCategories.PETS }.forEach { (title, cat) ->
                             SuggestionChip(onClick = { viewModel.newWikiFromStarter(title, cat) }, label = { Text("${WikiCategories.emoji(cat)} $title", maxLines = 1) })
                         }
                     }

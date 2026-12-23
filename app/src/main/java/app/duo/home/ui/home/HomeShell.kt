@@ -225,7 +225,9 @@ fun MoreScreen(
             Spacer(Modifier.height(12.dp))
             DuoHeadline("Ещё", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(horizontal = 16.dp))
 
-            SectionTitle("Настройки")
+            // Перегруппировка «Ещё» (замечание 23.12): раньше был один плоский список —
+            // теперь три блока: наш дом, оформление, система.
+            SectionTitle("Наш дом")
             DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
                 SettingRow(
                     title = "Профиль и пара",
@@ -235,18 +237,22 @@ fun MoreScreen(
                     onClick = onOpenProfile,
                 )
                 SettingRow(
+                    title = "Категории и теги",
+                    subtitle = "Теги задач: порядок, переименование, удаление · категории трат",
+                    leading = { Icon(Icons.Filled.Sell, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenTags,
+                )
+            }
+
+            SectionTitle("Оформление")
+            DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
+                SettingRow(
                     title = "Внешний вид",
                     subtitle = "Тема, палитры, зверо-темы, стиль Nothing OS, иконка",
                     leading = { Icon(Icons.Filled.Palette, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenAppearance,
-                )
-                SettingRow(
-                    title = "Уведомления и забота",
-                    subtitle = "Тихие часы, заряд партнёру, «еду домой», плитки, виджет, кнопка",
-                    leading = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    onClick = onOpenCare,
                 )
                 SettingRow(
                     title = "Глифы",
@@ -256,20 +262,6 @@ fun MoreScreen(
                     onClick = onOpenGlyph,
                 )
                 SettingRow(
-                    title = "Разрешения и фон",
-                    subtitle = "Уведомления, батарея, ограниченный доступ, ИИ (Gemini)",
-                    leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    onClick = onOpenPermissions,
-                )
-                SettingRow(
-                    title = "Категории и теги",
-                    subtitle = "Теги задач: порядок, переименование, удаление · категории трат",
-                    leading = { Icon(Icons.Filled.Sell, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    onClick = onOpenTags,
-                )
-                SettingRow(
                     title = "Настройка виджета",
                     subtitle = "4 скина: Cozy, Magic Glass, Warm Paper, Nothing Dot-Matrix + прозрачность",
                     leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
@@ -277,6 +269,24 @@ fun MoreScreen(
                     onClick = {
                         localContext.startActivity(android.content.Intent(localContext, app.duo.home.widget.DuoWidgetConfigActivity::class.java))
                     },
+                )
+            }
+
+            SectionTitle("Система")
+            DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
+                SettingRow(
+                    title = "Уведомления и забота",
+                    subtitle = "Тихие часы, заряд партнёру, «еду домой», плитки, виджет, кнопка",
+                    leading = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenCare,
+                )
+                SettingRow(
+                    title = "Разрешения и фон",
+                    subtitle = "Уведомления, батарея, спец. возможности, ограниченный доступ, ИИ (Gemini)",
+                    leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenPermissions,
                 )
                 SettingRow(
                     title = "Бэкап и обновления",

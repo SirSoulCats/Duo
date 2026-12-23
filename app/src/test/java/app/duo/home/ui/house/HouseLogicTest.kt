@@ -24,11 +24,29 @@ class HouseLogicTest {
             WikiArticle(id = "2", title = "Размеры", category = WikiCategories.SIZES, content = "обувь 37", updatedAt = 5),
             WikiArticle(id = "3", title = "Без раздела", category = "", content = "пароль от домофона", updatedAt = 1),
         )
-        assertEquals(listOf("2", "1", "3"), HouseViewModel.filterWiki(all, "", null).map { it.id })
-        assertEquals(listOf("1", "3"), HouseViewModel.filterWiki(all, "ПАРОЛЬ", null).map { it.id })
+        // Разделы «Дом»/«Питомцы» из вики исключены (замечание 23.12) — статья «1» видна
+        // только в своём отдельном экране, а не в списке вики.
+        assertEquals(listOf("2", "3"), HouseViewModel.filterWiki(all, "", null).map { it.id })
+        assertEquals(listOf("3"), HouseViewModel.filterWiki(all, "ПАРОЛЬ", null).map { it.id })
         assertEquals(listOf("2"), HouseViewModel.filterWiki(all, "обувь", null).map { it.id })
         assertEquals(listOf("3"), HouseViewModel.filterWiki(all, "", WikiCategories.OTHER).map { it.id })
-        assertEquals(listOf("1"), HouseViewModel.filterWiki(all, "дом", WikiCategories.HOME).map { it.id })
+        assertEquals(emptyList<String>(), HouseViewModel.filterWiki(all, "", WikiCategories.HOME).map { it.id })
+    }
+
+    @Test
+    fun `wiki owner tabs split common mine and partner articles`() {
+        val all = listOf(
+            WikiArticle(id = "c", title = "Общая", ownerUid = ""),
+            WikiArticle(id = "m", title = "Моя", ownerUid = "uid-me"),
+            WikiArticle(id = "p", title = "Её", ownerUid = "uid-partner"),
+        )
+        fun ids(owner: WikiOwnerFilter) = HouseViewModel.filterWiki(all, "", null, owner, "uid-me", "uid-partner").map { it.id }
+        assertEquals(listOf("c"), ids(WikiOwnerFilter.COMMON))
+        assertEquals(listOf("m"), ids(WikiOwnerFilter.MINE))
+        assertEquals(listOf("p"), ids(WikiOwnerFilter.PARTNER))
+        assertEquals(listOf("c", "m", "p"), HouseViewModel.filterWiki(all, "", null, null, "uid-me", "uid-partner").map { it.id })
+        // Без партнёра вкладка «Партнёра» пуста.
+        assertEquals(emptyList<String>(), HouseViewModel.filterWiki(all, "", null, WikiOwnerFilter.PARTNER, "uid-me", null).map { it.id })
     }
 
     @Test

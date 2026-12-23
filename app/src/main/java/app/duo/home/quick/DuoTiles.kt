@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
@@ -70,11 +71,26 @@ class DuoParcelQrTileService : TileService() {
         super.onClick()
         val captured = DuoHardwareKeyService.requestParcelQrCapture()
         if (captured) return
+        // Замечание 23.12: различаем «выключена» и «включена, но не подключена» —
+        // и в первом случае сразу открываем настройки спец. возможностей.
+        val serviceOn = DuoHardwareKeyService.isEnabled(this)
         Toast.makeText(
             this,
-            "Включите службу специальных возможностей Duo — она нужна для снимка экрана с QR",
+            if (serviceOn) {
+                "Служба Duo включена, но ещё подключается — нажмите плитку через секунду. Если не поможет, переподключите её в настройках спец. возможностей"
+            } else {
+                "Служба спец. возможностей Duo выключена — открываю настройки"
+            },
             Toast.LENGTH_LONG,
         ).show()
+        if (!serviceOn) {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            return
+        }
         val intent = Intent(this, MainActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
             .setData(android.net.Uri.parse(WidgetNav.uri("house/parcels")))

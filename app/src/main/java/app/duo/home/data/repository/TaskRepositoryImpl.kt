@@ -82,9 +82,10 @@ class TaskRepositoryImpl @Inject constructor(
         if (done && assigneeOnDone != null) fields["assigneeUid"] = assigneeOnDone
         col(familyId).document(task.id).set(fields, SetOptions.merge()).await()
         if (done && effective.isRepeating) {
-            // Новый цикл — на исходном назначении (замечание 22.12): выбор «кто выполнил»
-            // влияет только на выполненную копию; «чья очередь» у rotate работает как раньше.
-            val next = nextOccurrence(if (effective.rotate) effective else task, memberUids)
+            // Новый цикл — на исходном назначении (замечание 22.12 и 23.12): выбор «кто выполнил»
+            // влияет только на выполненную копию; rotate продолжает очередь с ИСХОДНОГО
+            // исполнителя, а не с отметившего (иначе у «вместе» цикл «съезжал» на выполнившего).
+            val next = nextOccurrence(task, memberUids)
             val ref = col(familyId).document()
             val saved = next.copy(id = ref.id, createdAt = now, updatedAt = now)
             ref.set(saved).await()

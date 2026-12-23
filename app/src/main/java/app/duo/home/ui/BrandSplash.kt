@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Брендовая заставка после системного сплэша: иконка приложения и название «Duo» в типографике текущей темы
- * (Cozy — мягкая, Nothing — точечная). Показывается ~1 с при холодном старте и растворяется;
+ * (Cozy — мягкая, Nothing — точечная). Показывается ~0,7 с при холодном старте и растворяется;
  * при повороте экрана не повторяется.
  */
 @Composable
@@ -40,7 +40,8 @@ fun BrandSplash(icon: DuoIcon, modifier: Modifier = Modifier) {
     var visible by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         if (visible) {
-            delay(1_000)
+            // 23.12: 1000 → 700 мс — после чистки системного сплэша заставка не должна задерживать приложение.
+            delay(700)
             visible = false
         }
     }

@@ -227,7 +227,8 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Пред.") }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(FinanceMath.monthTitle(s.month), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    // maxLines=1 (замечание 23.12): длинный месяц не переносится в столбик рядом с кнопкой.
+                    Text(FinanceMath.monthTitle(s.month), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!s.isCurrentMonth) TextButton(onClick = viewModel::toToday, contentPadding = PaddingValues(0.dp)) { Text("к текущему", style = MaterialTheme.typography.labelSmall) }
                 }
                 TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
@@ -616,7 +617,9 @@ private fun RecurringRow(st: RecurringStatus, s: FinanceUiState, viewModel: Fina
     val r = st.payment
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editRecurring(r) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(app.duo.home.data.model.ExpenseCategories.emojiFor(r.category), fontSize = 22.sp)
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Text(app.duo.home.data.model.ExpenseCategories.emojiFor(r.category), fontSize = 24.sp)
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -685,7 +688,9 @@ private fun MeterCard(t: MeterType, s: FinanceUiState, viewModel: FinanceViewMod
     val last = rows.firstOrNull()
     DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(t.emoji, fontSize = 24.sp)
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Text(t.emoji, fontSize = 24.sp)
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

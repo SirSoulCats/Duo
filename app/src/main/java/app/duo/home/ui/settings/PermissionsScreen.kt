@@ -81,6 +81,9 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
     val lifecycleOwner = LocalLifecycleOwner.current
     var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     var batteryIgnored by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    // Единый хаб (замечание 23.12): статус службы спец. возможностей — той же, что
+    // нужны аппаратной кнопке и плитке «QR посылки».
+    var accessibilityGranted by remember { mutableStateOf(app.duo.home.quick.DuoHardwareKeyService.isEnabled(context)) }
 
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationsGranted = hasNotificationPermission(context)
@@ -107,6 +110,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                 calendarGranted = hasCalendarPermission(context)
                 smsGranted = hasSmsPermission(context)
                 listenerGranted = isNotificationListenerEnabled(context)
+                accessibilityGranted = app.duo.home.quick.DuoHardwareKeyService.isEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -151,6 +155,18 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                     },
                 )
                 Spacer(Modifier.height(12.dp))
+                // Единый хаб разрешений (замечание 23.12): всё, что просит Duo, — сюда
+                // и с живым статусом; включённая, но «висящая» служба тоже видна.
+                PermissionCard(
+                    title = "Служба спец. возможностей",
+                    granted = accessibilityGranted,
+                    description = "Нужна аппаратной кнопке Duo и плитке «QR посылки» (снимок экрана с кодом). Duo читает нажатия и делает скриншот только по вашему действию.",
+                    actionText = if (accessibilityGranted) "Включена — открыть" else "Открыть настройки",
+                    onAction = {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
                 PermissionCard(
                     title = "Без ограничений батареи",
                     granted = batteryIgnored,
@@ -186,8 +202,8 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                         text = {
                             Text(
                                 "🎤 Диктовка задач — микрофон в заголовке задачи и в окне «Быстро добавить»: говорите, Duo сделает заголовок и дату.\n\n" +
-                                    "🔗 Умная сортировка ссылок — «↻ Умно отсортировать» в «Посылках и Промо» и после «Поделиться → Duo».\n\n" +
-                                    "Чат-режима нет — Gemini работает только этими двумя кнопками.",
+                                    "🔗 Автосортировка ссылок — срабатывает сама после «Поделиться → Duo» (ручная кнопка-сортировщик убрана).\n\n" +
+                                    "Чат-режима нет — Gemini работает только этой диктовкой и автосортировкой.",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         },
@@ -286,7 +302,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                         Text("ИИ-функции (Gemini)", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Сортировщик ссылок и умный голосовой ввод. Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
+                            "Умный голосовой ввод и автосортировка ссылок при «Поделиться». Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -329,7 +345,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 "Где кнопки: 🎤 микрофон — в заголовке задачи и в окне «Быстро добавить» (диктовка → задача с датой); " +
-                                    "🔗 «↻ Умно отсортировать» — в «Посылках и Промо» и после «Поделиться → Duo».",
+                                    "🔗 автосортировка ссылок — сама после «Поделиться → Duo».",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
