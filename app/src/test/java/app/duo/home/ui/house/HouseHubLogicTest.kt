@@ -14,21 +14,31 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** 0.8.1: хаб «Дом» (12 плиток) и «Документы». */
+/** 0.8.1: хаб «Дом» (10 плиток после П.1: «Запасы» объединяет Продукты/Химию/Аптечку) и «Документы». */
 class HouseHubLogicTest {
 
     private val today = LocalDate.of(2026, 12, 9)
     private fun millis(d: LocalDate) = d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Test
-    fun `house hub has exactly 12 sections with unique ids and deep-link lookup`() {
-        assertEquals(12, HouseSection.entries.size)
-        assertEquals(12, HouseSection.entries.map { it.id }.distinct().size)
+    fun `house hub has 10 tiles with unique ids and deep-link lookup`() {
+        // П.1 (22.12): 13 секций = 10 плиток бенто + 3 легаси-якоря (Продукты/Химия/Аптечка).
+        assertEquals(13, HouseSection.entries.size)
+        assertEquals(13, HouseSection.entries.map { it.id }.distinct().size)
+        assertEquals(10, HouseSection.entries.count { it.tile })
         assertEquals(HouseSection.SHOPPING, HouseSection.of("shopping"))
+        assertEquals(HouseSection.STOCK, HouseSection.of("stock"))
         assertEquals(HouseSection.DOCUMENTS, HouseSection.of("documents"))
+        // Якоря/deep-links: старые id продолжают открывать прежние разделы.
+        assertEquals(HouseSection.FOOD, HouseSection.of("food"))
+        assertEquals(HouseSection.CHEMISTRY, HouseSection.of("chemistry"))
+        assertEquals(HouseSection.MEDICINE, HouseSection.of("medicine"))
+        assertFalse(HouseSection.FOOD.tile)
+        assertFalse(HouseSection.CHEMISTRY.tile)
+        assertFalse(HouseSection.MEDICINE.tile)
         assertNull(HouseSection.of("kitchen"))
         assertNull(HouseSection.of(null))
-        assertEquals(listOf("Закупки", "Продукты дома", "Книга рецептов", "Меню на неделю", "Бытовая химия", "Аптечка", "Документы", "Семейная Вики", "ТО дома", "Питомцы", "Радар дат", "Посылки и Промо"), HouseSection.entries.map { it.title })
+        assertEquals(listOf("Закупки", "Запасы", "Продукты дома", "Книга рецептов", "Меню на неделю", "Бытовая химия", "Аптечка", "Документы", "Семейная Вики", "ТО дома", "Питомцы", "Радар дат", "Посылки и Промо"), HouseSection.entries.map { it.title })
     }
 
     @Test
@@ -36,6 +46,9 @@ class HouseHubLogicTest {
         val s = HouseHubState(shoppingOpen = 7, foodCount = 12, foodSoon = 2, recipesCount = 291, medsCount = 10, medsSoon = 0, docsCount = 3, todayDish = "🍝 Паста")
         assertEquals("Купить: 7 поз. • Каталог" to false, tileBadge(HouseSection.SHOPPING, s))
         assertEquals("Запасов: 12 • Скоро истекут: 2" to true, tileBadge(HouseSection.FOOD, s))
+        // П.1: плитка «Запасы» суммирует три подраздела.
+        assertEquals("Запасов: 22 • Скоро истекут: 2" to true, tileBadge(HouseSection.STOCK, s))
+        assertEquals("Продукты, химия, аптечка" to false, tileBadge(HouseSection.STOCK, HouseHubState()))
         assertEquals("291 рецепт • 🎲 Удиви меня" to false, tileBadge(HouseSection.RECIPES, s))
         assertEquals("Сегодня: 🍝 Паста" to false, tileBadge(HouseSection.MENU, s))
         assertEquals("Лекарств: 10 • Проверить срок: 0" to false, tileBadge(HouseSection.MEDICINE, s))

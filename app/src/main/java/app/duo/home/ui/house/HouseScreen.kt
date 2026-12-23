@@ -28,12 +28,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,17 +52,36 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -74,14 +95,15 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.HouseSkeleton
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.WikiArticle
 import java.time.LocalDate
 
 /**
- * Вкладка «Дом» (0.8.1): Bento-сетка 2×6 из 12 плиток с живыми бейджами. Каждая плитка открывает отдельный
+ * Вкладка «Дом» (0.8.1): Bento-сетка 2×5 из 10 плиток с живыми бейджами (П.1: «Запасы» объединяет
+ * Продукты/Химию/Аптечку). Каждая плитка открывает отдельный
  * экран с шапкой «← Дом» и горизонтальной лентой чипов для перехода между разделами.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,14 +124,14 @@ fun HouseScreen(
         HouseHubGrid(contentPadding = contentPadding, hub = hub, onOpen = { section = it })
         return
     }
-    // «Назад» из любого из 12 разделов — на сетку «Дома» 2×6, а не из вкладки. Более глубокие состояния
+    // «Назад» из любого раздела — на сетку «Дома», а не из вкладки. Более глубокие состояния
     // (режим готовки, режим магазина, удаление, поиск в каталоге) перехватывают жест своими BackHandler.
     BackHandler { section = null }
     val header: @Composable (actions: @Composable RowScope.() -> Unit) -> Unit = { actions ->
         HouseSectionHeader(section = current, onBack = { section = null }, onJump = { section = it }, actions = actions)
     }
     when (current) {
-        HouseSection.SHOPPING, HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE, HouseSection.RECIPES, HouseSection.MENU ->
+        HouseSection.SHOPPING, HouseSection.STOCK, HouseSection.FOOD, HouseSection.CHEMISTRY, HouseSection.MEDICINE, HouseSection.RECIPES, HouseSection.MENU ->
             KitchenSection(section = current, contentPadding = contentPadding, header = header)
         HouseSection.WIKI, HouseSection.MAINTENANCE, HouseSection.DATES ->
             HouseTabSection(section = current, contentPadding = contentPadding, header = header, viewModel = viewModel)
@@ -119,7 +141,7 @@ fun HouseScreen(
     }
 }
 
-/** Шапка раздела: «← Дом» + название + действия, под ней — лента чипов для прыжка между 12 разделами. */
+/** Шапка раздела: «← Дом» + название + действия, под ней — лента чипов для прыжка между разделами. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (HouseSection) -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
@@ -137,10 +159,13 @@ fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (House
             windowInsets = WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
+        // Чипы — только «живые» разделы (плитки); легаси-якоря (Продукты/Химия/Аптечка) показываем,
+        // только если открыт сам раздел (П.1: глубокие ссылки продолжают работать).
+        val visible = HouseSection.entries.filter { it.tile || it == section }
         val listState = rememberLazyListState()
-        LaunchedEffect(section) { listState.animateScrollToItem(section.ordinal.coerceAtLeast(0)) }
+        LaunchedEffect(section) { listState.animateScrollToItem(visible.indexOf(section).coerceAtLeast(0)) }
         LazyRow(state = listState, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(HouseSection.entries, key = { it.id }, contentType = { "chip" }) { sec ->
+            items(visible, key = { it.id }, contentType = { "chip" }) { sec ->
                 FilterChip(selected = sec == section, onClick = { onJump(sec) }, label = { Text("${sec.emoji} ${sec.title}", maxLines = 1) })
             }
         }
@@ -154,7 +179,7 @@ private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, 
     val s by hub.state.collectAsStateWithLifecycle()
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading) {
-            LoadingState()
+            HouseSkeleton()
             return@DuoScreenContainer
         }
         LazyVerticalGrid(
@@ -167,11 +192,12 @@ private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, 
             item(key = "title", span = { GridItemSpan(2) }, contentType = "title") {
                 Column {
                     DuoHeadline("Дом", style = MaterialTheme.typography.headlineMedium)
-                    Text("Всё хозяйство в 12 плитках — закупки, запасы, рецепты, документы, даты", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Всё хозяйство в 10 плитках — закупки, запасы, рецепты, документы, даты", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
                 }
             }
-            items(HouseSection.entries, key = { it.id }, contentType = { "tile" }) { sec ->
+            val tiles = HouseSection.entries.filter { it.tile }
+            items(tiles, key = { it.id }, contentType = { "tile" }) { sec ->
                 val (badge, alert) = tileBadge(sec, s)
                 HouseTile(section = sec, badge = badge, alert = alert, onClick = { onOpen(sec) })
             }
@@ -182,6 +208,13 @@ private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, 
 /** Подпись плитки по живым данным. Второй элемент — подсветить ли бейдж (просрочки, скоро истекает). */
 internal fun tileBadge(sec: HouseSection, s: HouseHubState): Pair<String, Boolean> = when (sec) {
     HouseSection.SHOPPING -> (if (s.shoppingOpen > 0) "Купить: ${s.shoppingOpen} поз. • Каталог" else "Список пуст • Каталог") to false
+    HouseSection.STOCK -> (
+        if (s.foodCount + s.chemistryCount + s.medsCount > 0) {
+            "Запасов: ${s.foodCount + s.chemistryCount + s.medsCount} • Скоро истекут: ${s.foodSoon + s.medsSoon}"
+        } else {
+            "Продукты, химия, аптечка"
+        }
+        ) to (s.foodSoon + s.medsSoon > 0)
     HouseSection.FOOD -> "Запасов: ${s.foodCount} • Скоро истекут: ${s.foodSoon}" to (s.foodSoon > 0)
     HouseSection.RECIPES -> "${s.recipesCount} ${HouseViewModel.plural(s.recipesCount, "рецепт", "рецепта", "рецептов")} • 🎲 Удиви меня" to false
     HouseSection.MENU -> (s.todayDish?.let { "Сегодня: $it" } ?: "План питания") to false
@@ -233,12 +266,20 @@ private fun HouseTabSection(
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить» для статей/дат/дел.
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
+        }
+    }
     val tab = when (section) { HouseSection.MAINTENANCE -> HouseTab.MAINTENANCE; HouseSection.DATES -> HouseTab.DATES; else -> HouseTab.WIKI }
     LaunchedEffect(tab) { viewModel.setTab(tab) }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading) {
-            LoadingState()
+            HouseSkeleton()
             return@DuoScreenContainer
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -296,6 +337,21 @@ private fun PetsSection(
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить».
+    LaunchedEffect(h.undoMessage) {
+        h.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) h.undoAction?.invoke()
+            hub.consumeUndo()
+        }
+    }
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
+        }
+    }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -329,7 +385,7 @@ private fun PetsSection(
                                     Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(app.duo.home.data.model.formatQuantity(item.quantity, item.unit) + if (item.note.isNotBlank()) " · ${item.note}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick = { hub.petSupplyOut(item) }) { Text("Кончилось") }
+                                TextButton(onClick = { hub.petSupplyOut(item) }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Кончилось") }
                             }
                         }
                     }
@@ -375,12 +431,29 @@ private fun ParcelsSection(
     val h by hub.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
+    // Undo (P1-5): «Удалено · Отменить» для ссылок/посылок.
+    LaunchedEffect(h.undoMessage) {
+        h.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) h.undoAction?.invoke()
+            hub.consumeUndo()
+        }
+    }
     var addPromo by remember { mutableStateOf(false) }
+    var addParcel by remember { mutableStateOf(false) }
+    var linkFilter by rememberSaveable { mutableStateOf("все") }
+
+    // 📦 QR, снятый плиткой «QR посылки»: забираем значение и создаём запись.
+    val qrValue by app.duo.home.quick.ParcelQrBus.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(qrValue) { qrValue?.let { hub.addParcelFromQr(it); app.duo.home.quick.ParcelQrBus.consume() } }
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                header { TextButton(onClick = { addPromo = true }) { Text("+ Промокод") } }
+                header {
+                    TextButton(onClick = { addParcel = true }) { Text("+ Посылка") }
+                    TextButton(onClick = { addPromo = true }) { Text("+ Промокод") }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
@@ -389,19 +462,54 @@ private fun ParcelsSection(
                     item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${h.parcelsActive}", color = DuoTheme.style.accent) }
                     if (h.parcels.isEmpty()) {
                         item(key = "parcels_empty", contentType = "empty") {
-                            Text("Посылки появляются из уведомлений ПВЗ и QR-кодов (авто-парсер — Фаза 8). Пока здесь пусто.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Посылки приходят сами из СМС и уведомлений ПВЗ, добавляются QR-кодом плитки «QR посылки» или кнопкой «+ Посылка».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
-                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val sub = listOfNotNull(
-                                p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
-                                p.pickupAddress.takeIf { it.isNotBlank() },
-                                p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
-                                p.comment.takeIf { it.isNotBlank() },
-                            ).joinToString(" · ")
-                            if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
+                                val qrBitmap = remember(p.qrImageBase64Webp) {
+                                    if (p.qrImageBase64Webp.isBlank()) null else runCatching {
+                                        val bytes = android.util.Base64.decode(p.qrImageBase64Webp, android.util.Base64.DEFAULT)
+                                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                    }.getOrNull()
+                                }
+                                var qrZoom by remember { mutableStateOf(false) }
+                                if (qrBitmap != null) {
+                                    Image(
+                                        bitmap = qrBitmap.asImageBitmap(),
+                                        contentDescription = "QR посылки",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { qrZoom = true },
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val sub = listOfNotNull(
+                                        p.barcodeValue.takeIf { it.isNotBlank() },
+                                        p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
+                                        p.pickupAddress.takeIf { it.isNotBlank() },
+                                        p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
+                                        p.comment.takeIf { it.isNotBlank() },
+                                    ).joinToString(" · ")
+                                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                TextButton(
+                                    onClick = { hub.setParcelStatus(p, if (p.status == "забрано") "ожидается" else "забрано") },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Text(if (p.status == "забрано") "Вернуть" else "Забрал ✓")
+                                }
+                                if (qrZoom && qrBitmap != null) {
+                                    ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
+                                }
+                            }
                         }
                     }
                     item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
@@ -428,6 +536,41 @@ private fun ParcelsSection(
                             }
                         }
                     }
+                    item(key = "links_h", contentType = "header") { DuoLabel("🔗 Ссылки · ${h.links.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    if (h.links.isEmpty()) {
+                        item(key = "links_empty", contentType = "empty") {
+                            Text("Ссылки приходят из «Поделиться → Duo». С ключом Gemini Duo сам раскладывает их по категориям.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        item(key = "links_filter", contentType = "filter") {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (listOf("все") + app.duo.home.core.ai.LinkSorter.CATEGORIES.toList()).forEach { c ->
+                                    FilterChip(selected = linkFilter == c, onClick = { linkFilter = c }, label = { Text(c) })
+                                }
+                            }
+                        }
+                        item(key = "links_sort", contentType = "action") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { hub.sortLinksSmart() }) { Text("↻ Умно отсортировать") }
+                            }
+                        }
+                        items(h.links.filter { linkFilter == "все" || it.category == linkFilter }, key = { it.id }, contentType = { "link" }) { l ->
+                            val linkContext = LocalContext.current
+                            DuoCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { runCatching { linkContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url))) } },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(l.title.ifBlank { l.url }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${l.category} · тап — открыть", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(onClick = { hub.deleteLink(l.id) }) { Icon(Icons.Filled.Close, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
@@ -436,6 +579,78 @@ private fun ParcelsSection(
     if (addPromo) {
         app.duo.home.ui.home.SavePromoDialog(initialCode = "", onDismiss = { addPromo = false }, onSave = { shop, code, discount, exp -> hub.savePromo(shop, code, discount, exp); addPromo = false })
     }
+    if (addParcel) {
+        AddParcelDialog(
+            onDismiss = { addParcel = false },
+            onSave = { shop, track, code, address ->
+                hub.addParcelManual(shop, track, code, address)
+                addParcel = false
+            },
+        )
+    }
+}
+
+/** Полноэкранный просмотр QR-скриншота: щипок — масштаб, тап — закрыть. */
+@Composable
+private fun ParcelQrZoomDialog(bitmap: android.graphics.Bitmap, onClose: () -> Unit) {
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f))
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 6f)
+                        offset = if (scale <= 1.05f) Offset.Zero else offset + pan
+                    }
+                }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClose() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "QR посылки",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+            )
+            Text(
+                "Щипок — масштаб · тап — закрыть",
+                color = Color.White.copy(alpha = 0.7f),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/** Ручное добавление посылки: минимум одно из полей (трек, код или адрес). */
+@Composable
+private fun AddParcelDialog(onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var shop by rememberSaveable { mutableStateOf("") }
+    var track by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Новая посылка") },
+        text = {
+            Column {
+                OutlinedTextField(value = shop, onValueChange = { shop = it }, label = { Text("Магазин (необязательно)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = track, onValueChange = { track = it }, label = { Text("Трек-номер") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Код получения") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Адрес ПВЗ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(shop, track, code, address) }) { Text("Добавить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 // ---------------------------------------------------------------- Вики

@@ -54,14 +54,38 @@ class NotificationSync @Inject constructor(
         val now = Dates.now()
         statuses.filter { it.uid != me.uid && it.uid.isNotBlank() }.forEach { st ->
             val name = members.displayNameOf(st.uid) ?: "Партнёр"
-            if (st.etaArriveAt != null && st.etaMinutes != null && now - st.updatedAt < STATUS_TTL_MS) {
-                showOnce(
-                    key = etaKey(st.uid, st.updatedAt),
-                    channelId = DuoNotificationChannels.ETA_HOME,
-                    title = etaTitle(name),
-                    text = etaText(st),
-                    deepLink = "today",
-                )
+            val arriveAt = st.etaArriveAt
+            val etaFresh = arriveAt != null && st.etaMinutes != null && now - st.updatedAt < STATUS_TTL_MS
+            if (!etaFresh) notifier.cancel(etaPillId(st.uid))
+            if (etaFresh && arriveAt != null) {
+                if (now >= arriveAt) {
+                    // Партнёр уже дома — снимаем живую капсулу с обратным отсчётом.
+                    notifier.cancel(etaPillId(st.uid))
+                } else {
+                    // Live Pill: постоянная капсула с хронометром до прибытия (Android 15/16),
+                    // на старых версиях — обычное уведомление с таймером.
+                    notifier.showLive(
+                        id = etaPillId(st.uid),
+                        channelId = DuoNotificationChannels.ETA_HOME,
+                        title = etaTitle(name),
+                        text = etaText(st),
+                        whenMillis = arriveAt,
+                        countdown = true,
+                        category = android.app.Notification.CATEGORY_NAVIGATION,
+                        shortCritical = "ETA",
+                        deepLink = "today",
+                    )
+                    // Glyph Progress на Nothing Phone: сколько диодов из 24 залито на маршруте.
+                    runCatching {
+                        val total = st.etaMinutes ?: 0
+                        if (total > 0) {
+                            val left = ((arriveAt - now) / 60_000L).toInt().coerceIn(0, total)
+                            app.duo.home.core.nothing.DuoGlyphManager.setProgress(
+                                ((total - left) * app.duo.home.core.nothing.DuoGlyphManager.LED_COUNT) / total,
+                            )
+                        }
+                    }
+                }
             } else if (statusChangeAlerts && st.statusText.isNotBlank() && now - st.updatedAt < STATUS_TTL_MS) {
                 showOnce(
                     key = "status:${st.uid}:${st.updatedAt}",
@@ -88,13 +112,15 @@ class NotificationSync @Inject constructor(
         val d = doodle ?: return
         if (d.authorUid.isBlank() || d.authorUid == me.uid || Dates.now() - d.createdAt > STATUS_TTL_MS) return
         val name = members.displayNameOf(d.authorUid) ?: "Партнёр"
-        showOnce(
+        val shown = showOnce(
             key = doodleKey(d.authorUid, d.createdAt),
             channelId = DuoNotificationChannels.POKE_LOVE,
             title = doodleTitle(name),
             text = d.caption.ifBlank { "Откройте Duo — на Главной вас ждёт рисунок от руки ❤️" },
             deepLink = "today",
         )
+        // Световая волна по краям экрана + Glyph-импульс (только когда приложение открыто).
+        if (shown) app.duo.home.core.effects.EdgeGlowBus.emit()
     }
 
     /** «Тык» адресован мне, не старше [POKE_TTL_MS]. */
@@ -105,14 +131,17 @@ class NotificationSync @Inject constructor(
             .sortedBy { it.createdAt }
             .forEach { poke ->
                 val senderName = members.displayNameOf(poke.fromUid) ?: "Партнёр"
-                showOnce(
+                val shown = showOnce(
                     key = pokeKey(poke.id),
                     id = poke.id.notificationId(),
                     channelId = DuoNotificationChannels.forPoke(poke.kind),
                     title = pokeTitle(senderName, poke.emoji),
-                    text = poke.text,
-                    deepLink = "today",
-                )
+                text = poke.text,
+                // 📦 посылка — сразу в раздел «Посылки», остальные «тыки» — на «Сегодня».
+                deepLink = if (poke.emoji == "📦") "house" else "today",
+            )
+                // «❤️ Обнимашки» (kind=love): световая волна по краям + Glyph-сердцебиение.
+                if (shown && poke.kind == "love") app.duo.home.core.effects.EdgeGlowBus.emit()
             }
     }
 
@@ -234,10 +263,42 @@ class NotificationSync @Inject constructor(
         }
     }
 
+    /**
+     * Срок хранения посылки в ПВЗ: сегодня последний день или просрочка (≤ 0 дней) —
+     * раз в день на посылку, пока статус не «забрано». Тихие часы — не показываем.
+     */
+    suspend fun handleParcelReminders(
+        parcels: List<app.duo.home.data.model.Parcel>,
+        today: LocalDate = LocalDate.now(),
+        now: LocalTime = LocalTime.now(),
+    ) {
+        if (now < QUIET_UNTIL || now >= QUIET_FROM) return
+        app.duo.home.core.parcel.ParcelParser.storageReminders(parcels, today).forEach { (p, days) ->
+            val deadlineDay = Dates.toIso(Dates.epochMillisToLocalDate(p.storageDeadline ?: return@forEach))
+            showOnce(
+                key = "parcel_store:${p.id}:$deadlineDay:$today",
+                channelId = DuoNotificationChannels.PARCEL_READY,
+                title = if (days == 0L) {
+                    "📦 Сегодня последний день хранения: ${p.shop.ifBlank { "посылка" }}"
+                } else {
+                    "📦 Срок хранения истёк: ${p.shop.ifBlank { "посылка" }}"
+                },
+                text = listOfNotNull(
+                    p.pickupAddress.takeIf { it.isNotBlank() },
+                    p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
+                ).joinToString(" · ").ifBlank { "Заберите посылку, иначе её вернут" },
+                deepLink = "house",
+            )
+        }
+    }
+
     private fun List<Member>.displayNameOf(uid: String): String? =
         if (uid.isBlank()) null else firstOrNull { it.uid == uid }?.let { it.customNicknameByPartner.ifBlank { it.displayName } }?.takeIf { it.isNotBlank() }
 
     private fun String.notificationId(): Int = hashCode() and 0x7fffffff
+
+    /** Фиксированный id живой капсулы ETA на пользователя: новая поездка перезаписывает старую. */
+    private fun etaPillId(uid: String): Int = "etalive:$uid".notificationId()
 
     companion object {
         const val POKE_TTL_MS = 6 * 60 * 60_000L

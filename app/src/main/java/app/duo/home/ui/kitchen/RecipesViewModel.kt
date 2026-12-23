@@ -3,6 +3,7 @@ package app.duo.home.ui.kitchen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.duo.home.core.haptics.DuoHaptics
+import app.duo.home.core.nothing.DuoGlyphManager
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Ingredient
 import app.duo.home.data.model.IngredientParser
@@ -218,13 +219,18 @@ class RecipesViewModel @Inject constructor(
     fun closeSurprise() = ui.update { it.copy(surprise = null) }
 
     /** «📅 В меню»: на сегодняшний ужин, если он свободен, иначе — на ближайший свободный ужин недели. */
-    fun surpriseToMenu() {
-        val r = state.value.surprise ?: return
+    fun addToMenu(r: Recipe) {
         val today = LocalDate.now()
         val week = state.value.week
         val slot = (0..6).map { today.plusDays(it.toLong()) }.firstOrNull { d -> week.firstOrNull { it.date == d }?.entries?.get(MealType.DINNER) == null } ?: today
         setMenu(slot, MealType.DINNER, r)
-        ui.update { it.copy(surprise = null, message = "«${r.title}» — ужин ${if (slot == today) "сегодня" else Dates.human(Dates.toIso(slot))}") }
+        ui.update { it.copy(message = "«${r.title}» — ужин ${if (slot == today) "сегодня" else Dates.human(Dates.toIso(slot))}") }
+    }
+
+    fun surpriseToMenu() {
+        val r = state.value.surprise ?: return
+        addToMenu(r)
+        ui.update { it.copy(surprise = null) }
     }
 
     /** «🛒 Ингредиенты в Закупки»: недостающее одним WriteBatch. */
@@ -401,25 +407,60 @@ class RecipesViewModel @Inject constructor(
     fun startTimer(seconds: Int, label: String) {
         timerJob?.cancel()
         ui.update { it.copy(timer = CookTimer(label, seconds, seconds, running = true)) }
+        // Live Pill: постоянная капсула с обратным отсчётом в статус-баре + Glyph Progress (24 диода).
+        showLiveTimer(CookTimer(label, seconds, seconds, running = true))
+        DuoGlyphManager.setProgress(0)
         timerJob = viewModelScope.launch {
+            var lastLed = -1
             while (true) {
                 delay(1_000)
                 val t = ui.value.timer ?: break
                 if (!t.running) continue
                 val left = t.remainingSec - 1
                 ui.update { it.copy(timer = t.copy(remainingSec = left)) }
+                val leds = if (t.totalSec > 0) ((t.totalSec - left) * DuoGlyphManager.LED_COUNT) / t.totalSec else 0
+                if (leds != lastLed) {
+                    lastLed = leds
+                    DuoGlyphManager.setProgress(leds)
+                }
                 if (left <= 0) {
                     haptics.heartbeat()
                     val step = ui.value.cooking?.steps?.getOrNull(ui.value.cookStep).orEmpty()
                     notifier.show(TIMER_ID, DuoNotificationChannels.TIMERS, "⏱ ${t.label} — готово!", step.ifBlank { ui.value.cooking?.title.orEmpty() })
+                    DuoGlyphManager.clearProgress()
                     break
                 }
             }
         }
     }
 
-    fun pauseTimer() = ui.update { s -> s.copy(timer = s.timer?.let { t -> t.copy(running = !t.running) }) }
-    fun stopTimer() { timerJob?.cancel(); ui.update { it.copy(timer = null) } }
+    /** Капсула таймера: постоянная, с хронометром до момента «готово» (CATEGORY_ALARM). */
+    private fun showLiveTimer(t: CookTimer) {
+        notifier.showLive(
+            id = TIMER_ID,
+            channelId = DuoNotificationChannels.TIMERS,
+            title = "⏱ ${t.label}",
+            text = "Осталось ${t.remainingSec / 60}:${(t.remainingSec % 60).toString().padStart(2, '0')}",
+            whenMillis = System.currentTimeMillis() + t.remainingSec * 1_000L,
+            countdown = true,
+            category = android.app.Notification.CATEGORY_ALARM,
+            shortCritical = "Таймер",
+            deepLink = "house/recipes",
+        )
+    }
+
+    fun pauseTimer() {
+        ui.update { s -> s.copy(timer = s.timer?.let { t -> t.copy(running = !t.running) }) }
+        val t = ui.value.timer ?: return
+        if (t.running) showLiveTimer(t) else notifier.cancel(TIMER_ID)
+    }
+
+    fun stopTimer() {
+        timerJob?.cancel()
+        ui.update { it.copy(timer = null) }
+        notifier.cancel(TIMER_ID)
+        DuoGlyphManager.clearProgress()
+    }
 
     fun finishCooking(removeUsedFromPantry: Boolean) {
         val fid = familyId ?: return

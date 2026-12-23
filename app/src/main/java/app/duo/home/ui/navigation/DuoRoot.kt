@@ -31,7 +31,6 @@ import app.duo.home.ui.pairing.QrScannerScreen
 import app.duo.home.ui.profile.ProfileScreen
 import app.duo.home.ui.profile.ProfileSetupScreen
 import app.duo.home.ui.settings.AppearanceScreen
-import app.duo.home.ui.dev.DevScreen
 import app.duo.home.ui.settings.PermissionsScreen
 import kotlinx.serialization.Serializable
 
@@ -41,7 +40,8 @@ import kotlinx.serialization.Serializable
 @Serializable object ProfileRoute
 @Serializable object PermissionsRoute
 @Serializable object CareRoute
-@Serializable object DevRoute
+@Serializable object BackupRoute
+@Serializable object GlyphRoute
 @Serializable object PairingRoute
 @Serializable object QrScannerRoute
 
@@ -148,14 +148,16 @@ private fun HomeNavHost(pendingTab: String?, onPendingTabConsumed: () -> Unit) {
                 onOpenAppearance = { navController.navigate(AppearanceRoute) },
                 onOpenPermissions = { navController.navigate(PermissionsRoute) },
                 onOpenCare = { navController.navigate(CareRoute) },
-                onOpenDev = { navController.navigate(DevRoute) },
+                onOpenBackup = { navController.navigate(BackupRoute) },
+                onOpenGlyph = { navController.navigate(GlyphRoute) },
             )
         }
         composable<AppearanceRoute> { AppearanceScreen(onBack = { navController.popBackStack() }) }
         composable<ProfileRoute> { ProfileScreen(onBack = { navController.popBackStack() }) }
         composable<PermissionsRoute> { PermissionsScreen(onBack = { navController.popBackStack() }) }
         composable<CareRoute> { app.duo.home.ui.settings.CareSettingsScreen(onBack = { navController.popBackStack() }) }
-        composable<DevRoute> { DevScreen(onBack = { navController.popBackStack() }) }
+        composable<BackupRoute> { app.duo.home.ui.settings.BackupUpdateScreen(onBack = { navController.popBackStack() }) }
+        composable<GlyphRoute> { app.duo.home.ui.settings.GlyphSettingsScreen(onBack = { navController.popBackStack() }) }
     }
 }
 

@@ -2,6 +2,7 @@ package app.duo.home.ui.tasks
 
 import app.duo.home.data.model.Subtask
 import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.data.repository.TaskRepositoryImpl
@@ -138,10 +139,87 @@ class TasksLogicTest {
     }
 
     @Test
+    fun `done pill shows completion date and who closed it, not the due date`() {
+        val partnerName = "Нюта"
+        // срок был 3 дня назад, закрыли вчера партнёром → чип про ВЫПОЛНЕНИЕ
+        val closedByPartner = Task(
+            done = true, doneAt = millis(today.minusDays(1)) + 1000, doneByUid = partner,
+            dueDate = millis(today.minusDays(3)),
+        )
+        assertEquals("✓ вчера · Нюта", donePill(closedByPartner, today, me, partner, partnerName))
+        // закрыто мной сегодня
+        val mine = Task(done = true, doneAt = millis(today) + 1000, doneByUid = me)
+        assertEquals("✓ сегодня · я", donePill(mine, today, me, partner, partnerName))
+        // старые записи без doneAt — только кто
+        assertEquals("✓ я", donePill(Task(done = true, doneByUid = me), today, me, partner, partnerName))
+        // без данных о ком — только дата
+        assertEquals("✓ 5 дек", donePill(Task(done = true, doneAt = millis(today.minusDays(4)) + 1000), today, me, partner, partnerName))
+        // у открытой задачи чипа нет
+        assertNull(donePill(Task(title = "открыта"), today, me, partner, partnerName))
+    }
+
+    @Test
+    fun `scope filter applies to closed tasks too`() {
+        val mineDone = Task(done = true, assigneeUid = me, doneAt = millis(today))
+        val herDone = Task(done = true, assigneeUid = partner, doneAt = millis(today))
+        val togetherDone = Task(done = true, assigneeUid = "", doneAt = millis(today))
+        assertTrue(TasksViewModel.matchesScope(mineDone, TaskFilter.MINE, me, partner))
+        assertFalse(TasksViewModel.matchesScope(herDone, TaskFilter.MINE, me, partner))
+        assertTrue(TasksViewModel.matchesScope(herDone, TaskFilter.PARTNER, me, partner))
+        assertTrue(TasksViewModel.matchesScope(togetherDone, TaskFilter.TOGETHER, me, partner))
+        assertTrue(TasksViewModel.matchesScope(mineDone, TaskFilter.ALL, me, partner))
+        assertFalse(TasksViewModel.matchesScope(Task(assigneeUid = me), TaskFilter.PARTNER, me, partner))
+    }
+
+    @Test
     fun `task helpers`() {
         assertTrue(Task(repeatRule = "weekly").isRepeating)
         assertFalse(Task(repeatRule = "none").isRepeating)
         assertEquals(1, Task(subtasks = listOf(Subtask("a", true), Subtask("b"))).subtasksDone)
+    }
+
+    // ---------- циклы подзадач и пользовательские повторы ----------
+
+    @Test
+    fun `subtask cycles reset independently of the parent task`() {
+        val stale = Subtask(
+            title = "кухня", done = true, repeatRule = "daily",
+            cycleKey = TaskRepeats.cycleKeyFor("daily", today.minusDays(1)),
+            doneByUid = partner, doneAt = millis(today.minusDays(1)),
+        )
+        val plain = Subtask(title = "ванная", done = true)
+        // вчера ≠ сегодня → циклический шаг сброшен, обычный не тронут (родитель не участвует)
+        val reset = TaskRepeats.resetCycles(listOf(stale, plain), today)
+        assertFalse(reset[0].done)
+        assertEquals("", reset[0].doneByUid)
+        assertNull(reset[0].doneAt)
+        assertEquals(TaskRepeats.cycleKeyFor("daily", today), reset[0].cycleKey)
+        assertTrue(reset[1].done)
+        // в ту же эпоху цикла — не сбрасываем
+        val fresh = stale.copy(cycleKey = TaskRepeats.cycleKeyFor("daily", today))
+        assertTrue(TaskRepeats.resetCycles(listOf(fresh), today)[0].done)
+        // недельный цикл: ключ — понедельник, вторник и воскресенье одной недели
+        assertEquals(
+            TaskRepeats.cycleKeyFor("weekly", LocalDate.of(2026, 12, 7)),
+            TaskRepeats.cycleKeyFor("weekly", LocalDate.of(2026, 12, 13)),
+        )
+        assertTrue(TaskRepeats.resetCycles(emptyList(), today).isEmpty())
+    }
+
+    @Test
+    fun `custom repeat rules move the due date and label themselves`() {
+        assertEquals(today.plusDays(7), date(TaskRepositoryImpl.nextOccurrence(Task(id = "1", repeatRule = "every:7d", dueDate = millis(today)), members, today)))
+        assertEquals(today.plusWeeks(2), TaskRepeats.nextRepeatDate(today, "every:2w"))
+        assertEquals(today.plusMonths(3), TaskRepeats.nextRepeatDate(today, "every:3m"))
+        // 9.12.2026 — среда; days:1,3 → ближайший понедельник 14.12
+        assertEquals(LocalDate.of(2026, 12, 14), TaskRepeats.nextRepeatDate(LocalDate.of(2026, 12, 9), "days:1,3"))
+        // просроченный «каждые 2 дня» не догоняет пропущенные — следующий от сегодня
+        assertEquals(today.plusDays(2), date(TaskRepositoryImpl.nextOccurrence(Task(id = "1", repeatRule = "every:2d", dueDate = millis(today.minusDays(9))), members, today)))
+        assertEquals("каждые 7 дн.", repeatLabel("every:7d"))
+        assertEquals("каждую неделю", repeatLabel("every:1w"))
+        assertEquals("пн, ср", repeatLabel("days:1,3"))
+        assertEquals("ежедневно", repeatLabel("daily"))
+        assertEquals("", repeatLabel("none"))
     }
 
     // ---------- шаблоны и теги ----------

@@ -117,7 +117,7 @@ class FamilyCrypto @Inject constructor(
         val invite = doc.getString(FirestorePaths.FIELD_INVITE_CODE).orEmpty()
         val founder = doc.getString("createdByUid").orEmpty()
         if (invite.isBlank() || founder.isBlank()) {
-            Log.w(TAG, "Нет секрета пары для $familyId — шифрование пока выключено")
+            Log.w(TAG, "Нет секрета пары для семьи …${familyId.takeLast(4)} — шифрование пока выключено")
             return null
         }
         val salt = familySalt(invite, founder)

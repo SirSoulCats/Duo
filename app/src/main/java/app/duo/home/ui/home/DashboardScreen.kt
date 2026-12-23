@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -78,7 +81,7 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
-import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.DashboardSkeleton
 import app.duo.home.core.designsystem.PairAvatars
 import app.duo.home.core.designsystem.StatusDot
 import app.duo.home.core.theme.DuoTheme
@@ -103,7 +106,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.aspectRatio
 
 /**
- * Дашборд «Сегодня» (Фаза 1): шапка пары, умный буфер обмена, карточки
+ * Дашборд «Сегодня»: шапка пары, умный буфер обмена, карточки
  * партнёр/задачи/ужин/посылки/промокоды/даты/баланс, pull-to-refresh.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,10 +134,49 @@ fun DashboardScreen(
 
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading || s.me == null) {
-            LoadingState()
+            DashboardSkeleton()
             return@DuoScreenContainer
         }
         val me = s.me!!
+
+        // Диалог «Кто выполнил?» (замечание 22.12): то же правило, что в задачах.
+        s.completingTask?.let { task ->
+            AlertDialog(
+                onDismissRequest = viewModel::cancelComplete,
+                title = { Text("Кто выполнил?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "«${task.title}»",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Назначить задачу на:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { viewModel.confirmComplete(task, s.me?.uid.orEmpty()) }) {
+                                Text("Мне")
+                            }
+                            s.partner?.let { p ->
+                                Button(onClick = { viewModel.confirmComplete(task, p.uid) }) {
+                                    Text(p.customNicknameByPartner.ifBlank { p.displayName }, maxLines = 1)
+                                }
+                            }
+                            Button(onClick = { viewModel.confirmComplete(task, "") }) {
+                                Text("Вместе")
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = viewModel::cancelComplete) { Text("Отмена") }
+                },
+            )
+        }
 
         PullToRefreshBox(
             isRefreshing = s.refreshing,
@@ -164,7 +206,12 @@ fun DashboardScreen(
                             onSave = {
                                 dialog = when (insight) {
                                     is SmartClipboard.Insight.Link -> DashboardDialog.SaveLink(insight)
-                                    is SmartClipboard.Insight.Promo -> DashboardDialog.SavePromo(insight.code)
+                                    is SmartClipboard.Insight.Promo -> DashboardDialog.SavePromo(
+                                        code = insight.code,
+                                        shop = insight.shop,
+                                        discount = insight.discount,
+                                        expiresAt = insight.expiresAt,
+                                    )
                                 }
                             },
                             onDismiss = { viewModel.dismissClipboard() },
@@ -365,7 +412,16 @@ private fun ClipboardCard(insight: SmartClipboard.Insight, onSave: () -> Unit, o
                 Text(
                     when (insight) {
                         is SmartClipboard.Insight.Link -> "В буфере ссылка: ${insight.host.ifBlank { "сайт" }}"
-                        is SmartClipboard.Insight.Promo -> "Похоже на промокод: ${insight.code}"
+                        is SmartClipboard.Insight.Promo -> buildString {
+                            append("Похоже на промокод: ${insight.code}")
+                            if (insight.shop.isNotBlank()) append(" · ${insight.shop}")
+                            if (insight.discount.isNotBlank()) append(" · ${insight.discount}")
+                            insight.expiresAt?.let {
+                                val d = java.time.Instant.ofEpochMilli(it)
+                                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                                append(" · до %02d.%02d".format(d.monthValue, d.dayOfMonth))
+                            }
+                        }
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -576,11 +632,21 @@ private fun TasksCard(
     onOpen: () -> Unit,
 ) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
-        CardTitle("✅", "Задачи на сегодня") {
+        // «Один герой» (P1-2): загрузка дня — главный CTA экрана, крупнее остальных карточек.
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("✅", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Задачи на сегодня",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             AnimatedContent(targetState = tasks.size, label = "count") { n ->
-                Text(if (n == 0) "" else "$n", style = MaterialTheme.typography.titleMedium, color = DuoTheme.style.accent)
+                Text(if (n == 0) "" else "$n", style = MaterialTheme.typography.titleLarge, color = DuoTheme.style.accent)
             }
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить задачу") }
+            IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить задачу") }
         }
         if (tasks.isEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -590,7 +656,11 @@ private fun TasksCard(
                 Text("Просрочено: $overdue", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
             }
             tasks.take(4).forEach { task ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                // Тап-цели ≥48dp (P1-3): строка-задача с чекбоксом — не меньше половины дюйма.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                ) {
                     Checkbox(checked = task.done, onCheckedChange = { onToggle(task) })
                     Column(Modifier.weight(1f)) {
                         Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -662,7 +732,7 @@ private fun ParcelsCard(count: Int, nearest: String?, modifier: Modifier = Modif
             Text("$count в пути", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             nearest?.let { Hint(it) }
         } else {
-            Hint("Ничего не ждём. Учёт посылок — Фаза 8.")
+            Hint("Ничего не ждём — новые посылки придут сюда сами из СМС и уведомлений ПВЗ.")
         }
     }
 }
@@ -675,7 +745,7 @@ private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUse
         }
         if (promocodes.isEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Hint("Скопируйте промокод — Duo предложит сохранить его в 1 тап. Авто-парсер уведомлений — Фаза 7.")
+            Hint("Скопируйте промокод — Duo предложит сохранить его в 1 тап.")
         } else {
             promocodes.take(3).forEach { p ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {

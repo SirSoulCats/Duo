@@ -12,5 +12,10 @@ interface AuthRepository {
     suspend fun signIn(email: String, password: String): Result<Unit>
     suspend fun register(email: String, password: String): Result<Unit>
     suspend fun sendPasswordReset(email: String): Result<Unit>
-    fun signOut()
+    /**
+     * Выход с очисткой: запись устройства и FCM-токен, локальные данные аккаунта,
+     * офлайн-кэш Firestore (решения владельца Q5/Q6 от 12.12.2026).
+     * Может перезапускать процесс приложения для очистки кэша до старта Firestore SDK.
+     */
+    suspend fun signOut()
 }

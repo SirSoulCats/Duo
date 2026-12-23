@@ -24,14 +24,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -80,6 +84,18 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
         notificationsGranted = hasNotificationPermission(context)
     }
 
+    // Промо из уведомлений и СМС
+    val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
+    // Ключ Gemini для ИИ-функций
+    val geminiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
+    var geminiHelp by remember { mutableStateOf(false) }
+    var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
+    var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        smsGranted = hasSmsPermission(context)
+        if (smsGranted) viewModel.setPromoFromSms(true)
+    }
+
     // Обновляем статусы, когда возвращаемся из системных настроек
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -87,6 +103,8 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                 notificationsGranted = hasNotificationPermission(context)
                 batteryIgnored = isIgnoringBatteryOptimizations(context)
                 calendarGranted = hasCalendarPermission(context)
+                smsGranted = hasSmsPermission(context)
+                listenerGranted = isNotificationListenerEnabled(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -171,6 +189,111 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                PermissionCard(
+                    title = "Промокоды из уведомлений",
+                    granted = listenerGranted,
+                    description = "Duo читает тексты пушей других приложений, находит в них промокоды и сам сохраняет их в список. Обработка только на телефоне — наружу ничего не уходит. Сначала Android 13–16 для APK потребует «Разрешить настройки с ограниченным доступом» (инструкция ниже).",
+                    actionText = if (listenerGranted) "Включено" else "Включить слушатель",
+                    onAction = {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("СМС от магазинов", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Промокоды и трек-номера посылок из входящих СМС Duo разбирает и сохраняет автоматически. Читаются только входящие, локально.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = promoFromSms && smsGranted,
+                            onCheckedChange = { on ->
+                                if (!on) viewModel.setPromoFromSms(false)
+                                else if (smsGranted) viewModel.setPromoFromSms(true)
+                                else smsLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("ИИ-функции (Gemini)", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Сортировщик ссылок и умный голосовой ввод. Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    var keyDraft by remember(geminiKey) { mutableStateOf(geminiKey) }
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        label = { Text("API-ключ Gemini") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                        trailingIcon = {
+                            if (geminiKey.isNotBlank()) Icon(Icons.Filled.CheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DuoPrimaryButton(
+                            text = if (geminiKey.isBlank()) "Сохранить ключ" else "Обновить ключ",
+                            onClick = {
+                                viewModel.saveGeminiKey(keyDraft)
+                                if (keyDraft.isNotBlank()) geminiHelp = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (geminiKey.isNotBlank()) {
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(onClick = { viewModel.saveGeminiKey(""); keyDraft = "" }) { Text("Очистить") }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (geminiKey.isNotBlank()) "Ключ задан ✓ — ИИ включён" else "Ключ не задан — ИИ выключен",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (geminiKey.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Где кнопки: 🎤 микрофон — в заголовке задачи и в окне «Быстро добавить» (диктовка → задача с датой); " +
+                                "🔗 «↻ Умно отсортировать» — в «Посылках и Промо» и после «Поделиться → Duo».",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                // Онбординг после сохранения ключа (замечание 22.12): где искать кнопки ИИ.
+                if (geminiHelp) {
+                    AlertDialog(
+                        onDismissRequest = { geminiHelp = false },
+                        title = { Text("✨ Gemini включён") },
+                        text = {
+                            Text(
+                                "🎤 Диктовка задач — микрофон в заголовке задачи и в окне «Быстро добавить»: говорите, Duo сделает заголовок и дату.\n\n" +
+                                    "🔗 Умная сортировка ссылок — «↻ Умно отсортировать» в «Посылках и Промо» и после «Поделиться → Duo».\n\n" +
+                                    "Чат-режима нет — Gemini работает только этими двумя кнопками.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { geminiHelp = false }) { Text("Понятно") }
+                        },
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Настройки с ограниченным доступом", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
@@ -235,6 +358,12 @@ private fun Step(n: Int, text: String) {
 
 private fun hasCalendarPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+private fun hasSmsPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+
+private fun isNotificationListenerEnabled(context: Context): Boolean =
+    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
 private fun hasNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < 33 ||

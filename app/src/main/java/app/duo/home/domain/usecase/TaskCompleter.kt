@@ -19,8 +19,12 @@ class TaskCompleter @Inject constructor(
 ) {
     data class Outcome(val next: Task?, val loggedToCalendar: Boolean)
 
-    suspend fun setDone(familyId: String, task: Task, done: Boolean, myUid: String, memberUids: List<String>): Result<Outcome> {
-        val result = tasks.setDone(familyId, task, done, myUid, memberUids)
+    /**
+     * @param assigneeOnDone владелец выполнения при закрытии (null — не менять): по умолчанию —
+     * отметивший; в «Заботе» можно включить уточняющий диалог (Я / партнёр / вместе).
+     */
+    suspend fun setDone(familyId: String, task: Task, done: Boolean, myUid: String, memberUids: List<String>, assigneeOnDone: String? = null): Result<Outcome> {
+        val result = tasks.setDone(familyId, task, done, myUid, memberUids, assigneeOnDone)
         return result.map { next ->
             if (done) haptics.success() else haptics.tap()
             val logged = calendar.afterDone(task, done, myUid, Dates.now())

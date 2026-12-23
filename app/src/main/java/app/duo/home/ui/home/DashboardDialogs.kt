@@ -42,7 +42,13 @@ import java.time.LocalDate
 sealed interface DashboardDialog {
     data object CustomStatus : DashboardDialog
     data object QuickTask : DashboardDialog
-    data class SavePromo(val code: String) : DashboardDialog
+    /** Префилл из авто-парсера: код + магазин/скидка/срок, если парсер их вытащил. */
+    data class SavePromo(
+        val code: String,
+        val shop: String = "",
+        val discount: String = "",
+        val expiresAt: Long? = null,
+    ) : DashboardDialog
     data class SaveLink(val insight: SmartClipboard.Insight.Link) : DashboardDialog
     data object AddDate : DashboardDialog
     /** ✏️ Холст «живой записки» — рисуется в DashboardScreen отдельно (полноэкранный Dialog). */
@@ -72,7 +78,14 @@ fun DashboardDialogs(
         DashboardDialog.Poke -> if (partner != null) PokeSheet(partner, onDismiss, onPoke) else onDismiss()
         DashboardDialog.CustomStatus -> CustomStatusDialog(onDismiss, onStatus)
         DashboardDialog.QuickTask -> QuickTaskDialog(me, partner, onDismiss, onQuickTask)
-        is DashboardDialog.SavePromo -> SavePromoDialog(dialog.code, onDismiss, onPromo)
+        is DashboardDialog.SavePromo -> SavePromoDialog(
+            initialCode = dialog.code,
+            initialShop = dialog.shop,
+            initialDiscount = dialog.discount,
+            initialExpiresAt = dialog.expiresAt,
+            onDismiss = onDismiss,
+            onSave = onPromo,
+        )
         is DashboardDialog.SaveLink -> SaveLinkDialog(dialog.insight, onDismiss, onLink)
         DashboardDialog.AddDate -> AddDateDialog(onDismiss, onDate)
         DashboardDialog.Doodle -> Unit // холст рисует DashboardScreen
@@ -188,11 +201,22 @@ private fun QuickTaskDialog(me: Member?, partner: Member?, onDismiss: () -> Unit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SavePromoDialog(initialCode: String, onDismiss: () -> Unit, onSave: (String, String, String, LocalDate?) -> Unit) {
-    var shop by rememberSaveable { mutableStateOf("") }
+internal fun SavePromoDialog(
+    initialCode: String,
+    initialShop: String = "",
+    initialDiscount: String = "",
+    initialExpiresAt: Long? = null,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, LocalDate?) -> Unit,
+) {
+    var shop by rememberSaveable { mutableStateOf(initialShop) }
     var code by rememberSaveable { mutableStateOf(initialCode) }
-    var discount by rememberSaveable { mutableStateOf("") }
-    var expires by rememberSaveable { mutableStateOf<String?>(null) }
+    var discount by rememberSaveable { mutableStateOf(initialDiscount) }
+    var expires by rememberSaveable {
+        mutableStateOf(initialExpiresAt?.let {
+            Dates.toIso(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        })
+    }
     var showPicker by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,

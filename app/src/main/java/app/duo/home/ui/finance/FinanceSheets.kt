@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +15,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -69,6 +77,9 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
     var showPicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var categoryQuery by rememberSaveable { mutableStateOf("") }
+    var showAddCategory by remember { mutableStateOf(false) }
+    var showCalc by remember { mutableStateOf(false) }
 
     // Категория подсказывается по названию, пока пользователь не выбрал её вручную.
     val guessed = remember(title) { ExpenseCategories.guess(title) }
@@ -93,6 +104,11 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 label = { Text("Сумма, ₽") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                trailingIcon = {
+                    IconButton(onClick = { showCalc = true }) {
+                        Icon(Icons.Filled.Calculate, contentDescription = "Калькулятор")
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 isError = amount.isNotBlank() && parsedAmount == null,
             )
@@ -105,14 +121,35 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 modifier = Modifier.fillMaxWidth(),
             )
             DuoLabel("Категория")
+            OutlinedTextField(
+                value = categoryQuery,
+                onValueChange = { categoryQuery = it },
+                singleLine = true,
+                placeholder = { Text("Поиск категории") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (categoryQuery.isNotEmpty()) {
+                        IconButton(onClick = { categoryQuery = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ExpenseCategories.ALL.forEach { c ->
-                    FilterChip(
-                        selected = effectiveCategory == c.name,
-                        onClick = { category = c.name; categoryTouched = true },
-                        label = { Text("${c.emoji} ${c.name}", maxLines = 1) },
-                    )
-                }
+                val query = categoryQuery.trim()
+                ExpenseCategories.allWith(s.settings.customCategories)
+                    .filter { c -> query.isEmpty() || c.name.contains(query, ignoreCase = true) }
+                    .forEach { c ->
+                        FilterChip(
+                            selected = effectiveCategory == c.name,
+                            onClick = { category = c.name; categoryTouched = true },
+                            label = { Text("${c.emoji} ${c.name}", maxLines = 1) },
+                        )
+                    }
+                FilterChip(
+                    selected = false,
+                    onClick = { showAddCategory = true },
+                    label = { Text(if (query.isNotEmpty()) "＋ «$query»" else "＋ Своя категория", maxLines = 1) },
+                )
             }
             if (s.partner != null) {
                 DuoLabel("Кто платил")
@@ -162,6 +199,126 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )
     }
+    if (showCalc) {
+        CalcDialog(
+            onResult = { amount = it; showCalc = false },
+            onDismiss = { showCalc = false },
+        )
+    }
+    if (showAddCategory) {
+        AddCategoryDialog(
+            prefill = categoryQuery.trim(),
+            onAdd = { name, emoji ->
+                viewModel.addCustomCategory(name, emoji)
+                category = name
+                categoryTouched = true
+                categoryQuery = ""
+                showAddCategory = false
+            },
+            onDismiss = { showAddCategory = false },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Калькулятор и своя категория
+
+/** Мини-калькулятор: «150+30×2» → готовая сумма в поле траты. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalcDialog(onResult: (String) -> Unit, onDismiss: () -> Unit) {
+    var expr by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val keys = listOf(
+        listOf("7", "8", "9", "÷"),
+        listOf("4", "5", "6", "×"),
+        listOf("1", "2", "3", "−"),
+        listOf("0", ",", "+", "⌫"),
+        listOf("C", "(", ")", "."),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Калькулятор") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = expr,
+                    onValueChange = { expr = it.filter { c -> c.isDigit() || c in "+-*/()., " }; error = null },
+                    singleLine = true,
+                    placeholder = { Text("150+30") },
+                    isError = error != null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                keys.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { key ->
+                            Button(
+                                onClick = {
+                                    when (key) {
+                                        "C" -> { expr = ""; error = null }
+                                        "⌫" -> expr = expr.dropLast(1)
+                                        else -> expr += when (key) {
+                                            "÷" -> "/"
+                                            "×" -> "*"
+                                            "−" -> "-"
+                                            else -> key
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                            ) { Text(key, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val v = FinanceMath.evalExpression(expr)
+                    when {
+                        v == null -> error = "Не получилось посчитать — проверьте выражение"
+                        v <= 0.0 -> error = "Сумма должна быть больше нуля"
+                        else -> onResult(FinanceMath.formatReading(v).replace('.', ','))
+                    }
+                },
+            ) { Text("Вставить сумму") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+/** Своя категория трат: имя + эмодзи, сохраняется в настройки семьи. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddCategoryDialog(prefill: String, onAdd: (String, String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(prefill) }
+    var emoji by rememberSaveable { mutableStateOf("💸") }
+    val emojis = listOf("🛒", "☕", "🏠", "💡", "📶", "🔁", "🚌", "💊", "💅", "👕", "🎬", "🎁", "🐾", "✈️", "📚", "📱", "🎮", "🛠️", "🍀", "💸")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Своя категория") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DuoLabel("Эмодзи")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    emojis.forEach { e ->
+                        FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onAdd(name.trim(), emoji) }) { Text("Добавить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 /** Чтобы трата «за прошлую дату» попадала в полдень, а не в полночь (стабильно внутри дня в любых зонах). */

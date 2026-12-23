@@ -21,8 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
@@ -85,19 +87,23 @@ fun HomeShell(
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenCare: () -> Unit,
-    onOpenDev: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenGlyph: () -> Unit = {},
     pendingTab: String? = null,
     onPendingTabConsumed: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableStateOf(HomeTab.TODAY) }
     // Раздел «Дома», который нужно открыть по диплинку (виджет «Покупки» → Закупки).
     var houseSection by rememberSaveable { mutableStateOf<String?>(null) }
-    // Тап по уведомлению («тык» → Главная, «подпихнуть» → Задачи, платёж → Финансы, покупки → Дом/Закупки).
+    // Тап по уведомлению («тык» → Главная, «подпихнуть» → Задачи, платёж → Финансы) или
+    // по кнопке виджета 2.0 (duo://widget_nav/{route} — уникальные URI, см. WidgetNav).
     LaunchedEffect(pendingTab) {
         val target = when (pendingTab) {
             "today" -> HomeTab.TODAY
             "tasks" -> HomeTab.TASKS
-            "kitchen" -> { houseSection = "shopping"; HomeTab.HOUSE }
+            "kitchen", "house/shopping" -> { houseSection = "shopping"; HomeTab.HOUSE }
+            "house/recipes" -> { houseSection = "recipes"; HomeTab.HOUSE }
+            "house/parcels" -> { houseSection = "parcels"; HomeTab.HOUSE }
             "house" -> HomeTab.HOUSE
             "finance" -> HomeTab.FINANCE
             "more" -> HomeTab.MORE
@@ -177,7 +183,8 @@ fun HomeShell(
                         onOpenAppearance = onOpenAppearance,
                         onOpenPermissions = onOpenPermissions,
                         onOpenCare = onOpenCare,
-                        onOpenDev = onOpenDev,
+                        onOpenBackup = onOpenBackup,
+                        onOpenGlyph = onOpenGlyph,
                     )
                 }
             }
@@ -185,28 +192,7 @@ fun HomeShell(
     }
 }
 
-/** Заглушка раздела, который появится в следующей фазе (с Фазы 5 все вкладки готовы; оставлено для будущих разделов). */
-@Composable
-fun ComingSoonScreen(tab: HomeTab, contentPadding: PaddingValues) {
-    val animal = DuoTheme.style.animalTheme
-    val emoji = animal?.emoji ?: when (tab) {
-        HomeTab.TASKS -> "✅"
-        HomeTab.FINANCE -> "💸"
-        else -> "✨"
-    }
-    val (title, hint) = when (tab) {
-        HomeTab.FINANCE -> "Финансы" to "Общие расходы, чеки по QR, регулярные платежи и счётчики — Фаза 5."
-        else -> tab.title to "Скоро."
-    }
-    DuoScreenContainer(kind = tab.background) {
-        Column(Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding()) {
-            Spacer(Modifier.height(64.dp))
-            EmptyState(emoji = emoji, title = title, hint = hint)
-        }
-    }
-}
-
-/** Вкладка «Ещё»: настройки и будущие разделы. */
+/** Вкладка «Ещё»ущие разделы. */
 @Composable
 fun MoreScreen(
     contentPadding: PaddingValues,
@@ -214,9 +200,11 @@ fun MoreScreen(
     onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenCare: () -> Unit,
-    onOpenDev: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenGlyph: () -> Unit = {},
 ) {
     val accent = DuoTheme.style.accent
+    val localContext = androidx.compose.ui.platform.LocalContext.current
     DuoScreenContainer(kind = BackgroundKind.PLAIN) {
         Column(
             Modifier
@@ -252,33 +240,39 @@ fun MoreScreen(
                     onClick = onOpenCare,
                 )
                 SettingRow(
+                    title = "Глифы",
+                    subtitle = "Световые паттерны на уведомления и прогресс (Nothing Phone)",
+                    leading = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenGlyph,
+                )
+                SettingRow(
                     title = "Разрешения и фон",
-                    subtitle = "Уведомления, батарея, настройки с ограниченным доступом",
+                    subtitle = "Уведомления, батарея, ограниченный доступ, ИИ (Gemini)",
                     leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenPermissions,
                 )
                 SettingRow(
-                    title = "Разработчику",
-                    subtitle = "Тестовая половинка, сброс состояния, сборка, последний сбой",
+                    title = "Настройка виджета",
+                    subtitle = "4 скина: Cozy, Magic Glass, Warm Paper, Nothing Dot-Matrix + прозрачность",
                     leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                    onClick = onOpenDev,
+                    onClick = {
+                        localContext.startActivity(android.content.Intent(localContext, app.duo.home.widget.DuoWidgetConfigActivity::class.java))
+                    },
+                )
+                SettingRow(
+                    title = "Бэкап и обновления",
+                    subtitle = "Экспорт/импорт JSON-бэкапа семьи, проверка новых версий",
+                    leading = { Icon(Icons.Filled.Backup, contentDescription = null, tint = accent) },
+                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    onClick = onOpenBackup,
                 )
             }
 
             SecuritySection()
 
-            SectionTitle("Скоро в Duo")
-            DuoCard(modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
-                listOf(
-                    "🎟️  Промокоды — авто-парсер из уведомлений" to "Фаза 7",
-                    "📦  Посылки и ПВЗ" to "Фаза 8",
-                    "🔗  Сортировщик ссылок и голосовой ввод" to "Фаза 10",
-                ).forEach { (title, phase) ->
-                    SettingRow(title = title, subtitle = phase)
-                }
-            }
             Spacer(Modifier.height(16.dp))
             Text(
                 "Duo · приватное приложение для двоих\n${BuildInfo.summary}",

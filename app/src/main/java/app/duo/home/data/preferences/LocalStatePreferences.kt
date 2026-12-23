@@ -35,8 +35,11 @@ class LocalStatePreferences @Inject constructor(
         val ONBOARDING_INTRO_SEEN = booleanPreferencesKey("onboarding_intro_seen")
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
+        val PROMO_FROM_SMS = booleanPreferencesKey("promo_from_sms")
+        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
+        val PANTRY_SORT = stringPreferencesKey("pantry_sort")
     }
 
     /** Стабильный идентификатор устройства: ANDROID_ID, а при его отсутствии — сгенерированный UUID. */
@@ -76,10 +79,28 @@ class LocalStatePreferences @Inject constructor(
         context.deviceDataStore.edit { it[Keys.LAST_CLIPBOARD_HASH] = hash }
     }
 
-    /** Записывать выполненные задачи в личный календарь (Фаза 2). Настройка на устройство. */
+    /** Записывать выполненные задачи в личный календарь. Настройка на устройство. */
     val calendarLogEnabled: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.CALENDAR_LOG] ?: false }
     suspend fun setCalendarLogEnabled(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.CALENDAR_LOG] = enabled }
+    }
+
+    /** Собирать промокоды из входящих СМС. Настройка на устройство. */
+    val promoFromSms: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.PROMO_FROM_SMS] ?: false }
+    suspend fun setPromoFromSms(enabled: Boolean) {
+        context.deviceDataStore.edit { it[Keys.PROMO_FROM_SMS] = enabled }
+    }
+
+    /** Ключ Gemini API для ИИ-функций: сортировщик ссылок, умный голосовой ввод. Только на устройстве. */
+    val geminiApiKey: Flow<String> = context.deviceDataStore.data.map { it[Keys.GEMINI_API_KEY] ?: "" }
+    suspend fun setGeminiApiKey(key: String) {
+        context.deviceDataStore.edit { it[Keys.GEMINI_API_KEY] = key.trim() }
+    }
+
+    /** Сортировка «Запасов» (По сроку / По названию / По отделу) — настройка на устройство. */
+    val pantrySort: Flow<String?> = context.deviceDataStore.data.map { it[Keys.PANTRY_SORT] }
+    suspend fun setPantrySort(value: String) {
+        context.deviceDataStore.edit { it[Keys.PANTRY_SORT] = value }
     }
 
     /**
@@ -113,6 +134,20 @@ class LocalStatePreferences @Inject constructor(
     val introSeen: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.ONBOARDING_INTRO_SEEN] ?: false }
     suspend fun markIntroSeen() {
         context.deviceDataStore.edit { it[Keys.ONBOARDING_INTRO_SEEN] = true }
+    }
+
+    /**
+     * Данные, принадлежащие АККАУНТУ, а не устройству: чистим при выходе / смене
+     * аккаунта (решение владельца Q6, 12.12.2026). Идентификатор устройства,
+     * онбординг, календарь и биометрическая блокировка — настройки устройства, остаются.
+     */
+    suspend fun clearAccountScopedState() {
+        context.deviceDataStore.edit { prefs ->
+            prefs.remove(Keys.CELEBRATED_FAMILY_ID)
+            prefs.remove(Keys.NEW_DEVICE_DIALOG_SHOWN_FOR_UID)
+            prefs.remove(Keys.LAST_CLIPBOARD_HASH)
+            prefs.remove(Keys.SEEN_NOTIFICATIONS)
+        }
     }
 
     private companion object {

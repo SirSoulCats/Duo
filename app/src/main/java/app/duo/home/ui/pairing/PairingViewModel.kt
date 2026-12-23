@@ -7,7 +7,6 @@ import app.duo.home.core.util.InviteCodes
 import app.duo.home.data.model.Member
 import app.duo.home.domain.repository.AuthRepository
 import app.duo.home.domain.repository.FamilyRepository
-import app.duo.home.domain.repository.OpenFamily
 import app.duo.home.domain.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,9 +17,6 @@ import javax.inject.Inject
 
 data class PairingUiState(
     val me: Member? = null,
-    val discovering: Boolean = true,
-    val openFamilies: List<OpenFamily> = emptyList(),
-    val discoveryError: String? = null,
     val codeInput: String = "",
     val familyName: String = "Наш дом",
     val busy: Boolean = false,
@@ -29,7 +25,13 @@ data class PairingUiState(
     val canJoinByCode: Boolean get() = InviteCodes.isValidCode(codeInput) && !busy
 }
 
-/** Шаг 3 онбординга: создать дом или присоединиться (авто-поиск / QR / 4-значный код). */
+/**
+ * Шаг 3 онбординга: создать дом или присоединиться.
+ *
+ * v0.8.3 (**изоляция семей**): авто-поиск чужих семей при регистрации УДАЛЁН —
+ * сопряжение только строго по 4-значному коду приглашения или сканированию QR-кода
+ * с экрана партнёра. Новые пары друзей больше не видят существующие дома.
+ */
 @HiltViewModel
 class PairingViewModel @Inject constructor(
     private val auth: AuthRepository,
@@ -43,18 +45,6 @@ class PairingViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { userRepository.observeMe().collect { me -> _state.update { it.copy(me = me) } } }
-        discover()
-    }
-
-    fun discover() {
-        val uid = auth.currentUid ?: return
-        _state.update { it.copy(discovering = true, discoveryError = null) }
-        viewModelScope.launch {
-            familyRepository.discoverOpenFamilies(uid).fold(
-                onSuccess = { list -> _state.update { it.copy(discovering = false, openFamilies = list) } },
-                onFailure = { e -> _state.update { it.copy(discovering = false, discoveryError = e.message) } },
-            )
-        }
     }
 
     fun onCodeInput(v: String) = _state.update { it.copy(codeInput = v.filter(Char::isDigit).take(4), error = null) }
@@ -70,8 +60,6 @@ class PairingViewModel @Inject constructor(
             )
         }
     }
-
-    fun joinOpenFamily(open: OpenFamily) = join(open.family.id, open.family.inviteCode)
 
     fun joinByCode() {
         val code = _state.value.codeInput
@@ -115,5 +103,7 @@ class PairingViewModel @Inject constructor(
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        viewModelScope.launch { auth.signOut() }
+    }
 }

@@ -15,7 +15,7 @@ enum class IconMode { AUTO, MANUAL }
 enum class DuoIcon(val aliasName: String, val title: String, val bgArgb: Long, val figureKey: String? = null) {
     LIGHT("DuoIconLight", "Светлая", 0xFFFFF4E6),
     DARK("DuoIconDark", "Тёмная", 0xFF1B1A24),
-    NOTHING("DuoIconNothing", "Nothing", 0xFF000000),
+    NOTHING("DuoIconNothing", "Nothing", 0xFFFFFFFF),
     COZY("DuoIconCozy", "Уютная", 0xFFF6E3D3),
     CATS("DuoIconCats", "Два котика", 0xFFF3E9EE, "cats"),
     DUCKS("DuoIconDucks", "Уточки", 0xFFDDEFF7, "ducks"),

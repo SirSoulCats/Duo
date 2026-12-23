@@ -26,12 +26,12 @@ val hasReleaseKeystore = !releaseStoreFile.isNullOrBlank() && file(releaseStoreF
 
 // ---------------------------------------------------------------------------
 // Версия приложения (SemVer, см. docs/RELEASING.md).
-// 0.x: каждая завершённая фаза ROADMAP → +minor (Фаза 1 = 0.2.0, Фаза 2 = 0.3.0 …), фиксы между фазами → +patch,
-// Фаза 11 «Полировка и релиз» → 1.0.0. versionCode вычисляется из версии (с 0.8.2.1 — с местом под 4-й
+// 0.x: каждый крупный релиз → +minor (0.2.0, 0.3.0 …), фиксы между релизами → +patch,
+// публичный релиз → 1.0.0. versionCode вычисляется из версии (с 0.8.2.1 — с местом под 4-й
 // сервисный компонент): major·100000 + minor·1000 + patch·10 + hotfix. 0.8.2 → 8020 (было 802), 0.8.2.1 → 8021,
 // 0.8.3 → 8030, 1.0.0 → 100000. Старая шкала (≤ 802) меньше новой — обновление поверх принимается.
 // ---------------------------------------------------------------------------
-val duoVersionName = "0.8.2.1"
+val duoVersionName = "0.8.3"
 val duoVersionCode: Int = duoVersionName.split(".").map { it.toInt() }.let { parts ->
     val (major, minor, patch) = parts
     val hotfix = parts.getOrElse(3) { 0 }
@@ -90,6 +90,13 @@ android {
             versionNameSuffix = "-debug"
             resValue("string", "app_name", "Duo Debug")
         }
+        // Macrobenchmark (R9): копия release для замеров — R8 как в проде,
+        // подпись debug (CI без release-ключей), fallback зависимостей на release.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -120,6 +127,13 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        // Текстовый отчёт для CI-аннотаций. Baseline не используется: на момент
+        // внедрения (12.12.2026) — 0 ошибок (79 предупреждений не блокируют build);
+        // любая новая ошибка уровня Error будет красным job'ом «Lint».
+        textReport = true
+    }
 }
 
 kotlin {
@@ -131,6 +145,8 @@ kotlin {
 
 dependencies {
     // AndroidX core
+    // Glyph SDK (Glyph Developer Kit, com.nothing.ketchum) — световые паттерны Nothing Phone.
+    implementation(files("libs/glyph-matrix-sdk-2.0.aar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -185,6 +201,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.mlkit.vision)
     implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.zxing.core)
     implementation(libs.androidx.exifinterface)
 
@@ -193,9 +210,15 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.jsoup)
 
+    // Macrobenchmark (R9): профилировщик профилей — нужен библиотеке замеров
+    implementation(libs.androidx.profileinstaller)
+
     // Тесты
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Ф10: GeminiClient парсит ответ через org.json — в unit-тестах иначе
+    // заглушка из android.jar возвращает null (unitTests.isReturnDefaultValues)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

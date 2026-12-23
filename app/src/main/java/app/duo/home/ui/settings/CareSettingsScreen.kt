@@ -98,9 +98,14 @@ fun CareSettingsScreen(onBack: () -> Unit, viewModel: CareSettingsViewModel = hi
                 DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                     DuoLabel("Забота")
                     Spacer(Modifier.height(6.dp))
-                    ToggleRow("Делиться зарядом", "Партнёр видит 🔋 % рядом с моим статусом (обновляется при открытии и раз в 15 минут)", s.shareBattery) { v -> viewModel.update { it.copy(shareBattery = v) } }
+                    ToggleRow("Делиться зарядом", "Партнёр видит 🔋 % рядом с моим статусом — только с основного телефона (обновляется при открытии и раз в 15 минут)", s.shareBattery) { v -> viewModel.update { it.copy(shareBattery = v) } }
                     ToggleRow("«Телефон садится»", "Когда заряд ≤ ${NotificationSettings.LOW_BATTERY_THRESHOLD}% не на зарядке — партнёру придёт уведомление (раз в день)", s.lowBatteryAlerts && s.shareBattery, enabled = s.shareBattery) { v -> viewModel.update { it.copy(lowBatteryAlerts = v) } }
                     ToggleRow("Любая смена статуса", "Уведомлять не только о «Еду домой», но и о других статусах партнёра", s.statusChangeAlerts) { v -> viewModel.update { it.copy(statusChangeAlerts = v) } }
+                    ToggleRow(
+                        "Спрашивать, кто выполнил",
+                        "При закрытии задачи Duo спросит, на кого её назначить: на отметившего (по умолчанию), на партнёра или «вместе». Без переключателя задача сразу достаётся отметившему",
+                        s.completionOwnerAsk,
+                    ) { v -> viewModel.update { it.copy(completionOwnerAsk = v) } }
                 }
 
                 // ---------------- Push
@@ -120,13 +125,19 @@ fun CareSettingsScreen(onBack: () -> Unit, viewModel: CareSettingsViewModel = hi
                     Spacer(Modifier.height(6.dp))
                     Text("Плитки в шторке", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Потяните шторку → карандаш → добавьте плитки Duo: «Статус», «Быстро добавить», «Захват буфера». Они открывают маленькое окно поверх любого приложения.",
+                        "Потяните шторку → карандаш → добавьте 4 плитки Duo: «Статус», «Быстро добавить», «Захват буфера» и «QR посылки» (снимок экрана через спец. возможности).",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
+                    ToggleRow(
+                        "Долгое удержание громкости",
+                        "Зажать кнопку громкости на 0,6 с — откроется быстрая шторка Duo поверх любого приложения (в «Режиме готовки» кнопки по-прежнему листают шаги)",
+                        s.volumeLongPressQuickAdd,
+                    ) { v -> viewModel.update { it.copy(volumeLongPressQuickAdd = v) } }
+                    Spacer(Modifier.height(10.dp))
                     Text("Виджет", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Долгое нажатие на рабочий стол → Виджеты → Duo. Четыре вкладки (Партнёр · Задачи · Покупки · Дом), два скина — уютный и Nothing, работает и на экране блокировки.",
+                        "Долгое нажатие на рабочий стол → Виджеты → Duo. Универсальный виджет 2.0: 4 вкладки (📅 Сегодня · 🏠 Дом: покупки и рецепты · ✅ Задачи · ❤️ Сводка с партнёром), отметки прямо на виджете, 4 скина (Cozy, Magic Glass, Warm Paper, Nothing Dot-Matrix) и ползунок прозрачности — всё в «Ещё → Настройка виджета». Работает и на экране блокировки.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))

@@ -53,7 +53,17 @@ interface DashboardRepository {
     suspend fun setTaskDone(familyId: String, taskId: String, done: Boolean, byUid: String): Result<Unit>
     suspend fun savePromocode(familyId: String, promocode: Promocode): Result<Unit>
     suspend fun setPromocodeUsed(familyId: String, id: String, used: Boolean): Result<Unit>
-    suspend fun saveLink(familyId: String, link: SavedLink): Result<Unit>
+    /** Новая посылка (в т.ч. из QR-квадрата, снятого плиткой «QR посылки»). */
+    suspend fun addParcel(familyId: String, parcel: Parcel): Result<Unit>
+    /** Обновление посылки по id (статус, заполнение полей из авто-парсера). */
+    suspend fun saveParcel(familyId: String, parcel: Parcel): Result<Unit>
+    /** Однократное чтение списка посылок (воркер напоминаний о сроке хранения). */
+    suspend fun fetchParcels(familyId: String): Result<List<Parcel>>
+    suspend fun saveLink(familyId: String, link: SavedLink): Result<SavedLink>
+    /** Обновление ссылки по id (ИИ-пересортировка категории). */
+    suspend fun updateLink(familyId: String, link: SavedLink): Result<Unit>
+    suspend fun deleteLink(familyId: String, id: String): Result<Unit>
+    fun observeSavedLinks(familyId: String): Flow<List<SavedLink>>
     suspend fun addImportantDate(familyId: String, date: ImportantDate): Result<Unit>
 
     /** Pull-to-refresh: принудительно сходить на сервер за свежими данными. */

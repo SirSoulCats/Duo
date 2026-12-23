@@ -8,7 +8,6 @@ import app.duo.home.data.firestore.toObjectOrNull
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.Member
 import app.duo.home.domain.repository.FamilyRepository
-import app.duo.home.domain.repository.OpenFamily
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -69,22 +68,6 @@ class FamilyRepositoryImpl @Inject constructor(
         batch.set(userDoc(me.uid), mapOf(FirestorePaths.FIELD_FAMILY_ID to ref.id, "updatedAt" to Dates.now()), SetOptions.merge())
         batch.commit().await()
         family
-    }
-
-    override suspend fun discoverOpenFamilies(excludeUid: String): Result<List<OpenFamily>> = runCatching {
-        val snapshot = db.collection(FirestorePaths.FAMILIES)
-            .whereEqualTo(FirestorePaths.FIELD_MEMBER_COUNT, 1)
-            .limit(5)
-            .get()
-            .await()
-        snapshot.documents
-            .mapNotNull { it.toObjectOrNull<Family>() }
-            .filter { excludeUid !in it.memberUids }
-            .map { family ->
-                val founderUid = family.memberUids.firstOrNull() ?: family.createdByUid
-                val founder = runCatching { memberDoc(family.id, founderUid).get().await().toMemberOrNull() }.getOrNull()
-                OpenFamily(family, founder)
-            }
     }
 
     override suspend fun findByInviteCode(code: String): Result<Family?> = runCatching {
