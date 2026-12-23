@@ -8,6 +8,8 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services)
+    // Baseline Profile (PR-8): генератор живёт в :benchmark, задача — :app:generateBaselineProfile
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 // ---------------------------------------------------------------------------
@@ -224,4 +226,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+
+    // Baseline Profile (PR-8): генератор из :benchmark, результат — src/main/generated/baselineProfiles
+    baselineProfile(project(":benchmark"))
 }

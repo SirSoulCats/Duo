@@ -167,9 +167,10 @@ jobs:
             echo "::warning::Нет ни секрета GOOGLE_SERVICES_JSON_BASE64, ни app/google-services.json — собран APK с заглушкой Firebase (вход не заработает)"
           fi
 
-      # FCM service account в CI-сборки НЕ подставляется (аудит 22.12.2026 §4-S1):
-      # ключ сервисного аккаунта не должен попадать в артефакты CI/PR. Меж-устройственные
-      # push'и для приватной пары собирает release.yml; перед публичным релизом — см. docs/SECURITY.md.
+      # FCM service account не подставляется ни в одну CI-сборку (S1, аудит 22.12.2026;
+      # шаг из release.yml удалён, релиз-хвост PR-8): в CI-версиях прямых push-ов нет,
+      # доставка — слушателями Firestore или фоновой проверкой (≤15 мин).
+      # Прямые push-и — только локальная сборка с ключом: docs/SETUP.md, Шаг 6.
 
       - name: Unit tests
         run: |

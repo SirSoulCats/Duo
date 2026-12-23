@@ -50,15 +50,16 @@
 4. Напишите в чате «пересобери» (или дождитесь следующего изменения) — новая сборка в `test-latest` будет уже с вашим Firebase (в описании релиза появится ✅).
 
 ### Шаг 6. Cloud Messaging (пуши) — мгновенные «тыки», «еду домой», «телефон садится»
-FCM включается вместе с проектом, а вот **прямые push-и между телефонами** (без сервера и Cloud Functions, 0 ₽) требуют ключа сервисного аккаунта — телефон отправителя сам ходит в FCM HTTP v1 и будит телефон партнёра. Без ключа всё тоже работает, но события доходят фоновой проверкой — до 15 минут, пока приложение закрыто.
+FCM включается вместе с проектом, а вот **прямые push-и между телефонами** (без сервера и Cloud Functions, 0 ₽) требуют ключа сервисного аккаунта — телефон отправителя сам ходит в FCM HTTP v1 и будит телефон партнёра.
+
+> **С12.12.2026 (релиз-хвост PR-8) ключ в CI-сборки больше не подставляется** — `release.yml` очищен, секрет `FCM_SERVICE_ACCOUNT_JSON` для сборок не нужен: в test-latest и релизных APK push'и идут слушателями Firestore (мгновенно при живом процессе) или фоновой проверкой (≤15 мин). Прямые push-и — только если собрать APK **локально** с ключом ниже.
 
 1. Firebase Console → ⚙️ *Project settings* → вкладка **Service accounts** → **Generate new private key** → скачается `duo-xxxx-firebase-adminsdk-….json`.
-2. Убедитесь, что в Google Cloud включён API **Firebase Cloud Messaging API (V1)** (*Project settings → Cloud Messaging*; если выключен — ссылка «Manage API in Google Cloud Console» → Enable).
-3. Положите содержимое файла в секрет GitHub **`FCM_SERVICE_ACCOUNT_JSON`** (как есть или в base64). CI подставит его в `app/src/main/assets/fcm_service_account.json` при сборке debug и release APK.
-4. Для локальной сборки скопируйте файл в `app/src/main/assets/fcm_service_account.json` сам — путь уже в `.gitignore`, в репозиторий он не попадёт.
-5. Проверка: *Ещё → Уведомления и забота → «Мгновенная доставка»* должно показать «✅ Прямые push-уведомления включены».
+2. Убедитесь, что Google Cloud API **Firebase Cloud Messaging API (V1)** включён (*Project settings → Cloud Messaging*).
+3. Положите файл в `app/src/main/assets/fcm_service_account.json` (путь в `.gitignore`, в git не попадёт) и соберите APK локально: `./gradlew assembleDebug`.
+4. Проверка: *Ещё → Уведомления и забота → «Мгновенная доставка»* показывает «✅ Прямые push-уведомления включены». В CI-сборках там будет ⚠️ — это нормально (см. выше).
 
-> Ключ даёт право слать push-и от имени вашего проекта. Приложение приватное, на двоих, APK раздаётся только вам — поэтому ключ внутри APK допустим. Если APK утёк — отзовите ключ там же, в *Service accounts → Manage service account permissions*, и сгенерируйте новый.
+> Ключ даёт право слать push-и от имени проекта. Локальный APK не уходит никуда, кроме вашего устройства; если файл утёк — отзовите ключ в *Service accounts → Manage service account permissions* и сгенерируйте новый. На публичном релизе прямые push-и идут через серверный-отправитель или restricted SA + App Check (`docs/SECURITY.md`, §S1).
 
 ### Шаг 7. После регистрации обоих
 *Authentication → Settings → User actions → снять галочку **Enable create (sign-up)*** — база приватная, лишние аккаунты не нужны.
@@ -102,7 +103,6 @@ keyPassword=...
 | Секрет | Как получить |
 |---|---|
 | `GOOGLE_SERVICES_JSON_BASE64` | содержимое `google-services.json` как есть **или** `base64 -w0 app/google-services.json` |
-| `FCM_SERVICE_ACCOUNT_JSON` | (необязательно) ключ сервисного аккаунта Firebase для прямых push-ей — см. Шаг 6 |
 | `KEYSTORE_BASE64` | `base64 -w0 duo-release.jks` |
 | `KEYSTORE_PASSWORD` | пароль хранилища |
 | `KEY_ALIAS` | `duo` |

@@ -1,6 +1,9 @@
+import com.android.build.api.dsl.ManagedVirtualDevice
+
 plugins {
     alias(libs.plugins.android.test)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 // Macrobenchmark (план R9/§13): com.android.test-модуль — тесты производительности
@@ -53,4 +56,12 @@ androidComponents {
 dependencies {
     implementation(libs.androidx.benchmark.macro.junit4)
     implementation(libs.androidx.junit)
+    implementation(libs.androidx.uiautomator)
+}
+
+// Генерация Baseline Profile идёт на Gradle Managed Device (нужен KVM),
+// а не на подключённых устройствах: ./gradlew :app:generateBaselineProfile (PR-8).
+baselineProfile {
+    managedDevices += "pixel6Api31"
+    useConnectedDevices = false
 }
