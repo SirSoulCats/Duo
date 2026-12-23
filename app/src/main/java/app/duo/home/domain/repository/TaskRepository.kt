@@ -38,4 +38,13 @@ interface TaskRepository {
     suspend fun deleteTemplate(familyId: String, templateId: String): Result<Unit>
     /** Создать задачу из шаблона (и увеличить счётчик использований). */
     suspend fun applyTemplate(familyId: String, template: TaskTemplate, task: Task): Result<Task>
+
+    /**
+     * П.3: переименовать тег во всех задачах и шаблонах (по значению, case-insensitive).
+     * @return количество обновлённых документов.
+     */
+    suspend fun renameTag(familyId: String, from: String, to: String): Result<Int>
+
+    /** П.3: убрать тег из всех задач и шаблонов. @return количество обновлённых документов. */
+    suspend fun removeTag(familyId: String, tag: String): Result<Int>
 }

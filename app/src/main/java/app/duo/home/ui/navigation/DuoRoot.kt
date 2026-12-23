@@ -42,6 +42,7 @@ import kotlinx.serialization.Serializable
 @Serializable object CareRoute
 @Serializable object BackupRoute
 @Serializable object GlyphRoute
+@Serializable object TagsRoute
 @Serializable object PairingRoute
 @Serializable object QrScannerRoute
 
@@ -150,6 +151,7 @@ private fun HomeNavHost(pendingTab: String?, onPendingTabConsumed: () -> Unit) {
                 onOpenCare = { navController.navigate(CareRoute) },
                 onOpenBackup = { navController.navigate(BackupRoute) },
                 onOpenGlyph = { navController.navigate(GlyphRoute) },
+                onOpenTags = { navController.navigate(TagsRoute) },
             )
         }
         composable<AppearanceRoute> { AppearanceScreen(onBack = { navController.popBackStack() }) }
@@ -158,6 +160,7 @@ private fun HomeNavHost(pendingTab: String?, onPendingTabConsumed: () -> Unit) {
         composable<CareRoute> { app.duo.home.ui.settings.CareSettingsScreen(onBack = { navController.popBackStack() }) }
         composable<BackupRoute> { app.duo.home.ui.settings.BackupUpdateScreen(onBack = { navController.popBackStack() }) }
         composable<GlyphRoute> { app.duo.home.ui.settings.GlyphSettingsScreen(onBack = { navController.popBackStack() }) }
+        composable<TagsRoute> { app.duo.home.ui.settings.TagsCategoriesScreen(onBack = { navController.popBackStack() }) }
     }
 }
 

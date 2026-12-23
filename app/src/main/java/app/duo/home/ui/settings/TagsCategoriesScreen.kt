@@ -1,0 +1,378 @@
+package app.duo.home.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.data.model.ExpenseCategories
+import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoLabel
+import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.LoadingState
+
+/**
+ * П.3 «Категории и теги» (Ещё → Настройки): словарь тегов задач (порядок ↑↓, переименование
+ * с миграцией задач и шаблонов, удаление) + справочник категорий трат (встроенные read-only,
+ * свои: добавление/переименование с переносом истории/удаление).
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel = hiltViewModel()) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    androidx.compose.runtime.LaunchedEffect(s.message) {
+        s.message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeMessage()
+        }
+    }
+
+    DuoScreenContainer(kind = BackgroundKind.HOME) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    title = { DuoHeadline("Категории и теги", style = MaterialTheme.typography.titleLarge, rows = 8) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                )
+            },
+        ) { padding ->
+            if (s.loading) {
+                LoadingState(modifier = Modifier.padding(padding))
+                return@Scaffold
+            }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // ---------------- Теги задач
+                Text("Теги задач", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Порядок задаёт подсказки в редакторе задач. Переименование и удаление проходят " +
+                        "по задачам и шаблонам — ничего не потеряется.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                AddTagRow(onAdd = viewModel::addTag)
+                s.tags.forEachIndexed { index, tag ->
+                    val used = s.usedTags.entries.filter { it.key.equals(tag, true) }.sumOf { it.value }
+                    TagRow(
+                        tag = tag,
+                        used = used,
+                        isFirst = index == 0,
+                        isLast = index == s.tags.lastIndex,
+                        onMove = viewModel::moveTag,
+                        onRename = viewModel::openRenameTag,
+                        onDelete = viewModel::openDeleteTag,
+                        index = index,
+                    )
+                }
+                if (s.tags.isEmpty()) {
+                    Text(
+                        "Словарь пуст — в редакторе задач останутся только используемые теги.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                // ---------------- Категории трат
+                Text("Категории трат", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Встроенные категории постоянные. Свои: добавляются, переименовываются " +
+                        "(история трат переносится на новое имя) и убираются из списка.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ExpenseCategories.ALL.forEach { builtin ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {},
+                            enabled = false,
+                            label = { Text("${builtin.emoji} ${builtin.name}") },
+                        )
+                    }
+                }
+                if (s.customCategories.isNotEmpty()) {
+                    Text("Свои", style = MaterialTheme.typography.titleSmall)
+                }
+                s.customCategories.forEach { cat ->
+                    val count = s.categoryCounts.entries.filter { it.key.equals(cat.name, true) }.sumOf { it.value }
+                    DuoCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(cat.emoji, style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(cat.name, style = MaterialTheme.typography.titleMedium)
+                                if (count > 0) {
+                                    Text(
+                                        "трат: $count",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { viewModel.openRenameCategory(cat) }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
+                            }
+                            IconButton(onClick = { viewModel.openDeleteCategory(cat) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Убрать")
+                            }
+                        }
+                    }
+                }
+                FilledTonalButton(
+                    onClick = viewModel::openAddCategory,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Sell, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Своя категория")
+                }
+            }
+        }
+    }
+
+    // ---------------- Диалоги
+    s.renameTagFrom?.let { from ->
+        var to by rememberSaveable(from) { mutableStateOf(from) }
+        AlertDialog(
+            onDismissRequest = viewModel::closeRenameTag,
+            title = { Text("Переименовать тег") },
+            text = {
+                OutlinedTextField(
+                    value = to,
+                    onValueChange = { to = it },
+                    label = { Text("Новый тег") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.renameTag(to) },
+                    enabled = TagOps.normalize(to) != null,
+                ) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = viewModel::closeRenameTag) { Text("Отмена") } },
+        )
+    }
+    s.deleteTag?.let { tag ->
+        val used = s.usedTags.entries.filter { it.key.equals(tag, true) }.sumOf { it.value }
+        AlertDialog(
+            onDismissRequest = viewModel::closeDeleteTag,
+            title = { Text("Убрать тег?") },
+            text = {
+                Text(
+                    if (used > 0) {
+                        "«$tag» уйдёт из словаря и будет убран из $used задач и шаблонов — " +
+                            "названия и сроки не пострадают, пропадёт только метка."
+                    } else {
+                        "«$tag» уйдёт из словаря предложений. Задач с этим тегом сейчас нет."
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmDeleteTag) { Text("Убрать") } },
+            dismissButton = { TextButton(onClick = viewModel::closeDeleteTag) { Text("Отмена") } },
+        )
+    }
+    if (s.addCategoryOpen) {
+        CategoryDialog(
+            title = "Своя категория",
+            prefill = "",
+            prefillEmoji = "💸",
+            confirmText = "Добавить",
+            onConfirm = viewModel::addCategory,
+            onDismiss = viewModel::closeAddCategory,
+        )
+    }
+    s.renameCategory?.let { cat ->
+        CategoryDialog(
+            title = "Переименовать категорию",
+            prefill = cat.name,
+            prefillEmoji = cat.emoji,
+            confirmText = "Сохранить",
+            onConfirm = viewModel::renameCategory,
+            onDismiss = viewModel::closeRenameCategory,
+        )
+    }
+    s.deleteCategory?.let { cat ->
+        val count = s.categoryCounts.entries.filter { it.key.equals(cat.name, true) }.sumOf { it.value }
+        AlertDialog(
+            onDismissRequest = viewModel::closeDeleteCategory,
+            title = { Text("Убрать категорию?") },
+            text = {
+                Text(
+                    "«${cat.emoji} ${cat.name}» исчезнет из справочника" +
+                        (if (count > 0) ", но у $count трат название сохранится (эмодзи станет 💸)." else "."),
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmDeleteCategory) { Text("Убрать") } },
+            dismissButton = { TextButton(onClick = viewModel::closeDeleteCategory) { Text("Отмена") } },
+        )
+    }
+}
+
+/** Строка добавления тега: поле + кнопка. */
+@Composable
+private fun AddTagRow(onAdd: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Новый тег") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(
+            onClick = {
+                onAdd(text)
+                text = ""
+            },
+            enabled = text.isNotBlank(),
+        ) { Text("Добавить") }
+    }
+}
+
+/** Строка тега: имя + счётчик использования + порядок (↑↓) + переименование + удаление. */
+@Composable
+private fun TagRow(
+    tag: String,
+    used: Int,
+    index: Int,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onMove: (Int, Int) -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    DuoCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tag, style = MaterialTheme.typography.titleMedium)
+                if (used > 0) {
+                    Text(
+                        "в задачах: $used",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = { onMove(index, -1) }, enabled = !isFirst) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Выше")
+            }
+            IconButton(onClick = { onMove(index, 1) }, enabled = !isLast) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже")
+            }
+            IconButton(onClick = { onRename(tag) }) {
+                Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
+            }
+            IconButton(onClick = { onDelete(tag) }) {
+                Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+            }
+        }
+    }
+}
+
+/** Диалог категории (имя + эмодзи) — общий для добавления и переименования. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryDialog(
+    title: String,
+    prefill: String,
+    prefillEmoji: String,
+    confirmText: String,
+    onConfirm: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(prefill) }
+    var emoji by rememberSaveable { mutableStateOf(prefillEmoji) }
+    val emojis = listOf(
+        "🛒", "☕", "🏠", "💡", "📶", "🔁", "🚌", "💊", "💅", "👕",
+        "🎬", "🎁", "🐾", "✈️", "📚", "📱", "🎮", "🛠️", "🍀", "💸",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DuoLabel("Эмодзи")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    emojis.forEach { e ->
+                        FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name.trim(), emoji) }) { Text(confirmText) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}

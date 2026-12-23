@@ -139,6 +139,32 @@ class TaskRepositoryImpl @Inject constructor(
         awaitClose { reg.remove() }
     }
 
+    override suspend fun renameTag(familyId: String, from: String, to: String): Result<Int> =
+        rewriteTag(familyId, from) { if (it.equals(from, true)) to else it }
+
+    override suspend fun removeTag(familyId: String, tag: String): Result<Int> =
+        rewriteTag(familyId, tag) { t -> if (t.equals(tag, true)) null else t }
+
+    /**
+     * П.3: обходит задачи и шаблоны с данным тегом (array-contains) и переписывает `tags`
+     * через [map] (null = убрать тег). Возвращает число обновлённых документов.
+     */
+    private suspend fun rewriteTag(familyId: String, tag: String, map: (String) -> String?): Result<Int> = runCatching {
+        var updated = 0
+        for (c in listOf(col(familyId), templates(familyId))) {
+            c.whereArrayContains("tags", tag).get().await().documents.forEach { doc ->
+                @Suppress("UNCHECKED_CAST")
+                val tags = (doc["tags"] as? List<String>).orEmpty()
+                val next = tags.mapNotNull { map(it) }.distinct()
+                if (next != tags) {
+                    doc.reference.update("tags", next).await()
+                    updated++
+                }
+            }
+        }
+        updated
+    }
+
     override suspend fun saveTemplate(familyId: String, template: TaskTemplate): Result<TaskTemplate> = runCatching {
         val doc = if (template.id.isBlank()) templates(familyId).document() else templates(familyId).document(template.id)
         val saved = template.copy(id = doc.id, createdAt = if (template.createdAt == 0L) Dates.now() else template.createdAt)

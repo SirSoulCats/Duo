@@ -19,4 +19,7 @@ interface FamilyRepository {
     suspend fun getFamily(familyId: String): Result<Family?>
     suspend fun join(familyId: String, inviteCode: String, me: Member): Result<Family>
     suspend fun updateFamily(familyId: String, familyName: String, relationshipStartDate: String?): Result<Unit>
+
+    /** П.3: сохранить словарь тегов задач (порядок/переименование/удаление), семейный doc. */
+    suspend fun saveTaskTags(familyId: String, tags: List<String>): Result<Unit>
 }

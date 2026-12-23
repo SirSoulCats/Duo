@@ -119,6 +119,11 @@ class FamilyRepositoryImpl @Inject constructor(
         ).await()
         Unit
     }
+
+    override suspend fun saveTaskTags(familyId: String, tags: List<String>): Result<Unit> = runCatching {
+        familyDoc(familyId).set(mapOf("taskTags" to tags), SetOptions.merge()).await()
+        Unit
+    }
 }
 
 class JoinException(message: String) : Exception(message)
