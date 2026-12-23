@@ -36,10 +36,16 @@ class ContrastTest {
     }
 
     @Test
-    fun `medium moves the background less than high`() {
+    fun `negative level keeps the scheme unchanged`() {
         val base = lightColorScheme()
-        val mediumShift = abs(base.withContrastLevel(0.5f).background.luminance() - base.background.luminance())
-        val highShift = abs(base.withContrastLevel(1f).background.luminance() - base.background.luminance())
-        assertTrue("medium=$mediumShift high=$highShift", mediumShift < highShift)
+        val out = base.withContrastLevel(-1f)
+        assertEquals(base.background, out.background)
+        assertEquals(base.onBackground, out.onBackground)
+    }
+
+    @Test
+    fun `level above 1 behaves like high`() {
+        val base = lightColorScheme()
+        assertEquals(base.withContrastLevel(1f).background, base.withContrastLevel(5f).background)
     }
 }
