@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -264,37 +265,49 @@ fun DashboardScreen(
                 }
                 Spacer(Modifier.height(16.dp))
 
-                Appear(index++) {
-                    ShoppingCard(open = s.shoppingOpen, soon = s.pantrySoon, onClick = { onOpenHouse("shopping") })
+                // RESEARCH §4 (conditional composition, 23.12): хвост «Главной» композится после
+                // первого кадра — старт не ждёт все карточки; каскад Appear (index*60 мс) делает
+                // подмену визуально неотличимой.
+                var firstFrameDone by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    firstFrameDone = true
                 }
-                Spacer(Modifier.height(16.dp))
 
-                Appear(index++) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenHouse("menu") })
-                        ParcelsCard(count = s.activeParcels.size, nearest = s.activeParcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
+                if (firstFrameDone) {
+                    Appear(index++) {
+                        ShoppingCard(open = s.shoppingOpen, soon = s.pantrySoon, onClick = { onOpenHouse("shopping") })
                     }
-                }
-                Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp))
 
-                Appear(index++) {
-                    PromocodesCard(
-                        promocodes = s.activePromocodes,
-                        onAdd = { dialog = DashboardDialog.SavePromo("") },
-                        onUsed = viewModel::markPromocodeUsed,
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
+                    Appear(index++) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenHouse("menu") })
+                            ParcelsCard(count = s.activeParcels.size, nearest = s.activeParcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
 
-                Appear(index++) {
-                    DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenHouse("dates") })
-                }
-                Spacer(Modifier.height(16.dp))
+                    Appear(index++) {
+                        PromocodesCard(
+                            promocodes = s.activePromocodes,
+                            onAdd = { dialog = DashboardDialog.SavePromo("") },
+                            onUsed = viewModel::markPromocodeUsed,
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
 
-                Appear(index++) {
-                    FinanceCard(monthTotal = s.monthTotal, paidByMe = s.monthPaidByMe, paidByPartner = s.monthPaidByPartner, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
+                    Appear(index++) {
+                        DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenHouse("dates") })
+                    }
+                    Spacer(Modifier.height(16.dp))
+
+                    Appear(index++) {
+                        FinanceCard(monthTotal = s.monthTotal, paidByMe = s.monthPaidByMe, paidByPartner = s.monthPaidByPartner, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
+                    }
+                    Spacer(Modifier.height(32.dp))
                 }
-                Spacer(Modifier.height(32.dp))
             }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter))
         }
