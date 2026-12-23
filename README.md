@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SirSoulCats/Duo/releases/tag/v0.8.3"><img alt="Release 0.8.3" src="https://img.shields.io/badge/release-v0.8.3-D71921" /></a>
+  <a href="https://github.com/SirSoulCats/Duo/releases/tag/v0.9.0"><img alt="Release 0.9.0" src="https://img.shields.io/badge/release-v0.9.0-D71921" /></a>
   <a href="https://github.com/SirSoulCats/Duo/releases/tag/test-latest"><img alt="Test build" src="https://img.shields.io/badge/APK-test--latest-444" /></a>
   <a href="https://github.com/SirSoulCats/Duo/actions/workflows/android-ci.yml"><img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" /></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white" />
@@ -23,7 +23,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
 </p>
 
-> **Текущая версия: `0.8.3`** (все разделы для пары готовы; следующий релиз — публичный `1.0.0`) · package `app.duo.home` · minSdk 26 / targetSdk 35 · Firebase Spark (бесплатно) · 0 ₽ на сторонние сервисы.
+> **Текущая версия: `0.9.0`** (все разделы для пары готовы; следующий релиз — публичный `1.0.0`) · package `app.duo.home` · minSdk 26 / targetSdk 35 · Firebase Spark (бесплатно) · 0 ₽ на сторонние сервисы.
 > README обновляется вместе с каждым релизом — см. раздел [«Как поддерживается этот файл»](#-как-поддерживается-этот-файл).
 
 ---
@@ -86,7 +86,7 @@ Duo — семейное приложение ровно для **двух** ч�
 
 1. **Вход.** E-mail + пароль. Первый раз — «Зарегистрироваться». Можно включить «Запомнить логин и пароль» (хранятся зашифрованно в Android Keystore).
 2. **Профиль.** Аватарка (круговая обрезка → WebP 256²), имя, как к вам обращаться, любимый цвет, дата рождения.
-3. **Пара.** Один создаёт дом, второй присоединяется — **строго по приглашению** (с 0.8.3 семьи изолированы, чужие дома не показываются):
+3. **Пара.** Один создаёт дом, второй присоединяется — **строго по приглашению** (с релиза 0.9.0 семьи изолированы, чужие дома не показываются):
    - **по QR-коду** — первый показывает, второй сканирует;
    - **по 4-значному коду** или ссылке `duo://join`.
    После сопряжения на обоих телефонах — конфетти и двойное «сердцебиение» вибро.
@@ -259,11 +259,11 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 
 ## 🗺 Дорожная карта
 
-Все разделы приложения для пары готовы и входят в текущий релиз `0.8.3` (история версий — в [`CHANGELOG.md`](CHANGELOG.md), планы и чек-листы — в [`ROADMAP.md`](ROADMAP.md)).
+Все разделы приложения для пары готовы и входят в текущий релиз `0.9.0` (история версий — в [`CHANGELOG.md`](CHANGELOG.md), планы и чек-листы — в [`ROADMAP.md`](ROADMAP.md)).
 
 | Что | Версия | Статус |
 |---|---|---|
-| Все функции для пары: задачи, кухня, дом, финансы, забота, промокоды, посылки, ИИ-функции | `0.8.3` | ✅ [v0.8.3](https://github.com/SirSoulCats/Duo/releases/tag/v0.8.3) |
+| Все функции для пары: задачи, кухня, дом, финансы, забота, промокоды, посылки, ИИ-функции | `0.9.0` | ✅ [v0.9.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.9.0) |
 | Аудит безопасности и производительности, релиз-приведение | — | 🔄 в работе |
 | Полировка и публичный релиз | **1.0.0** | ⬜ |
 | Экспорт вики, виджет-расширения, lazy-image для фото | — | ⬜ после 1.0.0 |
@@ -328,7 +328,7 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 git clone https://github.com/SirSoulCats/Duo.git && cd Duo
 cp ~/Downloads/google-services.json app/google-services.json   # если его ещё нет
 
-./gradlew testDebugUnitTest        # 210 unit-тестов чистой логики
+./gradlew testDebugUnitTest        # 249 unit-тестов чистой логики
 ./gradlew :benchmark:connectedBenchmarkAndroidTest  # macrobenchmark (эмулятор/устройство, R9)
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk

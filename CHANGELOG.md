@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
 ### ✨ Добавлено
 
 - **Финансы: свои категории.** Поиск по категориям в редакторе траты и кнопка «＋ Своя категория» (имя + эмодзи) — хранятся в настройках семьи `financeSettings/main` (`customCategories`), дубликаты встроенных отклоняются; эмодзи своих категорий подхватывают списки и статистику.
@@ -39,12 +41,27 @@
 - Фазовая терминология вычищена из README, ROADMAP, ARCHITECTURE, CHANGELOG, RELEASING, SETUP, кода и манифеста; ROADMAP переписан как план релизов.
 - `docs/DESIGN.md` §7 — полноценный брендбук (идентичность, цвет, типографика, форма, тон, уведомления/виджет, Do/Don't).
 - `FLAG_SECURE` включён на «Финансах» и «Профиле» (код приглашения) вместе с биометрией и документами.
-- README: 210 unit-тестов, актуальная дорожная карта, CI-секция без FCM-инъекции.
+- README: 249 unit-тестов, актуальная дорожная карта, CI-секция без FCM-инъекции.
 
 ### Удалено
 - Тестовые утилиты разработчика из UI: «Проверка уведомлений», «Сбросить всё», «Очистить демо-мусор» (санитайзер остался и запускается автоматически).
 
-## [0.8.3] - 2026-12-12
+### Изменено (PR-7 и PR-8)
+- **Дизайн P2+P3 (PR-7):** Nothing-инверсия переключателей («линия 3dp + тинт»),
+  хаптика-словарь CLICK/TICK/HEAVY (`HapticFeedback`), MotionScheme standard
+  (BOM 2026.05.01 / Material3 1.4.0 / compileSdk 36), Reduce motion,
+  контраст Material You 0/0.5/1 (`core/theme/Contrast.kt`), coach marks после
+  сопряжения, точечные скелетоны Nothing, лейблы форм, «Расширенное» в Разрешениях.
+- **Baseline Profile (PR-8):** плагин `androidx.baselineprofile` 1.5.0, генератор
+  `:benchmark` (холодный старт до экрана входа) на GMD `pixel6Api31`, workflow
+  `baseline-profile.yml` коммитит профиль в `app/src/main/generated/baselineProfiles/`.
+
+### Безопасность
+- **S1 закрыт (релиз-хвост PR-8):** ключ сервисного аккаунта Firebase больше не
+  подставляется в release-APK — шаг из `release.yml` удалён; в CI-сборках прямых
+  push-ов нет (слушатели Firestore при живом процессе, иначе фоновая проверка
+  ≤15 мин), прямые push-и — только локальная сборка с ключом (`docs/SETUP.md`,
+  Шаг 6). Статус: `docs/SECURITY.md` §S1.
 
 Тестовый релиз для друзей (Honor X9b, Infinix Note 30, Nothing Phone 3a Pro, Samsung / Xiaomi / Realme / Pixel), Android 8.0–16, все лаунчеры.
 
@@ -83,8 +100,9 @@
 
 ### 🛠 Прочее
 
-- Версия строго `v0.8.3` (`0.8.3` в `duoVersionName`, тег `v0.8.3`).
+- Версия `0.9.0` (`duoVersionName` 0.9.0 / `duoVersionCode` 9000, тег `v0.9.0`) — собирает содержимое подготовленного 0.8.3 и релиз-хвост PR-8. Секция 0.8.3 свёрнута: тег `v0.8.3` не выставлялся (RELEASING: один релиз = один тег).
 - Юнит-тесты: маршруты виджета, скины и прозрачность, правило основного устройства, JSON-бэкап (кодировка/декод), версионирование апдейтера.
+
 
 ## [0.8.2.1] - 2026-12-10
 
@@ -395,7 +413,13 @@
 - Документация: `README.md`, `ROADMAP.md`, `ARCHITECTURE.md` (схема данных + Security Rules), `docs/SETUP.md`, `docs/DESIGN.md`, `firestore.rules`.
 - Unit-тесты: коды приглашений и QR-payload, даты и склонения, генератор цветовых схем.
 
-[Unreleased]: https://github.com/SirSoulCats/Duo/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/SirSoulCats/Duo/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/SirSoulCats/Duo/compare/v0.8.2.1...v0.9.0
+[0.7.0]: https://github.com/SirSoulCats/Duo/compare/v0.6.2...v0.7.0
+[0.8.0]: https://github.com/SirSoulCats/Duo/compare/v0.7.0...v0.8.0
+[0.8.1]: https://github.com/SirSoulCats/Duo/compare/v0.8.0...v0.8.1
+[0.8.2]: https://github.com/SirSoulCats/Duo/compare/v0.8.1...v0.8.2
+[0.8.2.1]: https://github.com/SirSoulCats/Duo/compare/v0.8.2...v0.8.2.1
 [0.6.2]: https://github.com/SirSoulCats/Duo/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/SirSoulCats/Duo/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/SirSoulCats/Duo/compare/v0.5.2...v0.6.0
