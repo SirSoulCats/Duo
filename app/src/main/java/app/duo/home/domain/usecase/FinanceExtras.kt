@@ -61,7 +61,7 @@ object CsvExport {
             val amount = String.format(java.util.Locale.US, "%.2f", e.amount).replace('.', ',')
             sb.append(
                 listOf(
-                    if (e.date > 0) Dates.toIso(Dates.epochMillisToLocalDate(e.date)) else "",
+                    esc(if (e.date > 0) Dates.toIso(Dates.epochMillisToLocalDate(e.date)) else ""),
                     esc(e.title),
                     esc(e.category),
                     amount,
