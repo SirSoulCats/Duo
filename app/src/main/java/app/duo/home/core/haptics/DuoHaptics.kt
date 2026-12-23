@@ -27,7 +27,12 @@ class DuoHaptics @Inject constructor(@ApplicationContext private val context: Co
         }
     }
 
-    fun tap() = play(longArrayOf(0, 18), intArrayOf(0, 120))
+    /** Словарь тактильных эффектов (P2-9, spec Jero009): CLICK 22/150, TICK 14/110, HEAVY_CLICK 60/200 — амплитуда = сила. */
+    fun tap() = play(longArrayOf(0, 22), intArrayOf(0, 150))
+
+    fun tick() = play(longArrayOf(0, 14), intArrayOf(0, 110))
+
+    fun heavy() = play(longArrayOf(0, 60), intArrayOf(0, 200))
 
     fun success() = play(longArrayOf(0, 20, 60, 35), intArrayOf(0, 110, 0, 180))
 

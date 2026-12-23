@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -58,6 +59,7 @@ import app.duo.home.R
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.ColorPickerDialog
 import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoSwitch
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.SectionTitle
@@ -103,7 +105,7 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                     SettingRow(
                         title = "Стиль Nothing OS (Дизайн любимой)",
                         subtitle = "Матовый чёрный, точечная типографика, красный акцент — интерфейс, виджет, иконка и уведомления",
-                        trailing = { Switch(checked = s.nothingMode, onCheckedChange = viewModel::setNothingMode) },
+                        trailing = { DuoSwitch(checked = s.nothingMode, onCheckedChange = viewModel::setNothingMode) },
                     )
                 }
 
@@ -128,14 +130,39 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                 SettingRow(
                     title = "AMOLED Black",
                     subtitle = "Чистый чёрный фон в тёмной теме — экономит батарею на OLED",
-                    trailing = { Switch(checked = s.amoledBlack || s.nothingMode, enabled = !s.nothingMode, onCheckedChange = viewModel::setAmoled) },
+                    trailing = { DuoSwitch(checked = s.amoledBlack || s.nothingMode, enabled = !s.nothingMode, onCheckedChange = viewModel::setAmoled) },
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SettingRow(
                         title = "Material You",
                         subtitle = "Цвета из обоев рабочего стола",
-                        trailing = { Switch(checked = s.dynamicColor && !s.nothingMode, enabled = !s.nothingMode, onCheckedChange = viewModel::setDynamicColor) },
+                        trailing = { DuoSwitch(checked = s.dynamicColor && !s.nothingMode, enabled = !s.nothingMode, onCheckedChange = viewModel::setDynamicColor) },
                     )
+                    // P3-15: контраст динамической палитры — только при включённом Material You и вне Nothing-режима.
+                    if (s.dynamicColor && !s.nothingMode) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Text("Контраст Material You", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    0f to "Обычный",
+                                    0.5f to "Повышенный",
+                                    1f to "Высокий",
+                                ).forEach { (level, label) ->
+                                    FilterChip(
+                                        selected = s.contrastLevel == level,
+                                        onClick = { viewModel.setContrast(level) },
+                                        label = { Text(label) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        ),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
                 }
 
                 SectionTitle("Зверо-темы")
@@ -193,7 +220,7 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
                 SettingRow(
                     title = "Фоновые иллюстрации",
                     subtitle = "Лёгкие узоры под контентом: домик, травы, волны",
-                    trailing = { Switch(checked = s.backgroundsEnabled, onCheckedChange = viewModel::setBackgroundsEnabled) },
+                    trailing = { DuoSwitch(checked = s.backgroundsEnabled, onCheckedChange = viewModel::setBackgroundsEnabled) },
                 )
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     Text("Прозрачность: ${s.backgroundOpacityPercent}%", style = MaterialTheme.typography.bodyMedium)

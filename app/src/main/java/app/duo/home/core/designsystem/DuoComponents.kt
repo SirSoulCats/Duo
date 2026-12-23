@@ -28,6 +28,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.getValue
@@ -194,6 +196,35 @@ fun ErrorState(
             Spacer(Modifier.height(20.dp))
             DuoPrimaryButton(text = "Попробовать снова", onClick = onRetry)
         }
+    }
+}
+
+/**
+ * Единый переключатель Duo (P2-9): в Nothing-режиме активный трек — инверсия
+ * (тёмный трек / светлый кноб), а не цветная заливка; в обычной теме — стандартный M3.
+ */
+@Composable
+fun DuoSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    if (DuoTheme.style.nothingMode) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = MaterialTheme.colorScheme.onSurface,
+                checkedThumbColor = MaterialTheme.colorScheme.surface,
+                checkedBorderColor = MaterialTheme.colorScheme.onSurface,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        )
+    } else {
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 

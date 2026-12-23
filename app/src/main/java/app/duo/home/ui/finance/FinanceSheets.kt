@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -56,6 +55,7 @@ import app.duo.home.data.model.RecurringPayment
 import app.duo.home.domain.usecase.FinanceMath
 import app.duo.home.domain.usecase.RecurringStatus
 import app.duo.home.ui.home.DuoDatePickerDialog
+import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -279,6 +279,7 @@ private fun CalcDialog(onResult: (String) -> Unit, onDismiss: () -> Unit) {
                     value = expr,
                     onValueChange = { expr = it.filter { c -> c.isDigit() || c in "+-*/()., " }; error = null },
                     singleLine = true,
+                    label = { Text("Сумма или выражение") },
                     placeholder = { Text("150+30") },
                     isError = error != null,
                     modifier = Modifier.fillMaxWidth(),
@@ -406,7 +407,7 @@ fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel)
                     Text("Активен", style = MaterialTheme.typography.bodyMedium)
                     Text("Неактивные не показываются и не напоминают", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = active, onCheckedChange = { active = it })
+                DuoSwitch(checked = active, onCheckedChange = { active = it })
             }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка (лицевой счёт, ссылка)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             DuoPrimaryButton(

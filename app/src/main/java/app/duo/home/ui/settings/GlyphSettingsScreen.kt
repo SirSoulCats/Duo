@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -45,6 +44,7 @@ import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.nothing.DuoGlyphManager
 import app.duo.home.core.nothing.GlyphPattern
+import app.duo.home.core.designsystem.DuoSwitch
 
 /**
  * «Глифы»: световая подсветка Nothing Phone (3a) Pro — паттерны на уведомления,
@@ -138,7 +138,7 @@ fun GlyphSettingsScreen(onBack: () -> Unit, viewModel: GlyphSettingsViewModel = 
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                             )
                         }
-                        Switch(
+                        DuoSwitch(
                             checked = glyphOn,
                             enabled = available,
                             onCheckedChange = { v -> viewModel.update { it.copy(glyphEnabled = v) } },

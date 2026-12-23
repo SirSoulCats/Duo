@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -24,6 +23,7 @@ import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.security.DuoBiometrics
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.preferences.LocalStatePreferences
+import app.duo.home.core.designsystem.DuoSwitch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,7 +67,7 @@ fun SecuritySection(viewModel: SecurityViewModel = hiltViewModel()) {
             },
             leading = { Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = accent) },
             trailing = {
-                Switch(
+                DuoSwitch(
                     checked = lock && viewModel.available,
                     enabled = viewModel.available,
                     onCheckedChange = { on ->

@@ -189,6 +189,7 @@ private fun QuickAddContent(s: QuickUiState, vm: QuickActionViewModel) {
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(
         value = text, onValueChange = { text = it.take(120) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        label = { Text(if (mode == "task") "Задача" else "Покупка") },
         placeholder = { Text(if (mode == "task") "Например: вынести мусор" else "Например: молоко 2 л") },
         trailingIcon = {
             app.duo.home.core.voice.VoiceMicIcon(

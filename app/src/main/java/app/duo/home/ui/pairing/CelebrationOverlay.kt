@@ -55,6 +55,7 @@ fun CelebrationOverlay(partnerName: String?, onFinished: () -> Unit) {
     val context = LocalContext.current
     val haptics = remember { DuoHaptics(context.applicationContext) }
     val nothing = DuoTheme.style.nothingMode
+    val reducedMotion = app.duo.home.core.effects.rememberReducedMotion()
     val palette = remember(nothing) {
         if (nothing) listOf(Color.White, Color.White, DuoStyle.NothingRed, Color(0xFFBBBBBB))
         else listOf(Color(0xFFE0585B), Color(0xFFFFB38A), Color(0xFFB9A7FF), Color(0xFF7FA37F), Color(0xFFFFD166), Color(0xFF4A90A4))
@@ -93,7 +94,8 @@ fun CelebrationOverlay(partnerName: String?, onFinished: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.78f)),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
+        // P3-14: при Reduce motion конфетти и пульс сердца не анимируются — только финальный экран.
+        if (!reducedMotion) Canvas(Modifier.fillMaxSize()) {
             val t = progress.value
             confetti.forEach { c ->
                 val local = ((t - c.delay) / (1f - c.delay)).coerceIn(0f, 1f)

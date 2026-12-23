@@ -335,7 +335,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                     }
                 }
                 OutlinedTextField(
-                    value = customTag, onValueChange = { customTag = it.take(20) }, placeholder = { Text("Свой тег") }, singleLine = true,
+                    value = customTag, onValueChange = { customTag = it.take(20) }, label = { Text("Свой тег") }, placeholder = { Text("Например: быстрое") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { customTag.trim().takeIf { it.isNotBlank() }?.let { tags = tags + it }; customTag = "" }),
                     trailingIcon = { if (customTag.isNotBlank()) IconButton(onClick = { tags = tags + customTag.trim(); customTag = "" }) { Icon(Icons.Filled.Add, contentDescription = "Добавить тег") } },
@@ -355,6 +355,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
             item {
                 OutlinedTextField(
                     value = ingredientInput, onValueChange = { ingredientInput = it.take(100) },
+                    label = { Text("Ингредиент") },
                     placeholder = { Text("200 г муки · Яйца 2 шт · Соль по вкусу") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { addIngredient() }),
@@ -375,6 +376,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
             item {
                 OutlinedTextField(
                     value = stepInput, onValueChange = { stepInput = it.take(600) },
+                    label = { Text("Шаг") },
                     placeholder = { Text("Что сделать на этом шаге. «10 минут» станет таймером.") }, minLines = 1, maxLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     trailingIcon = { if (stepInput.isNotBlank()) IconButton(onClick = { addStep() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить шаг") } },
@@ -416,7 +418,7 @@ fun ImportDialog(url: String, importing: Boolean, onUrl: (String) -> Unit, onImp
                 Text("Вставьте ссылку с кулинарного сайта — название, ингредиенты, шаги и фото подтянем сами (schema.org/Recipe).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
-                    value = url, onValueChange = onUrl, placeholder = { Text("https://…") }, singleLine = true, enabled = !importing,
+                    value = url, onValueChange = onUrl, label = { Text("Ссылка на рецепт") }, placeholder = { Text("https://…") }, singleLine = true, enabled = !importing,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { onImport() }),
                     trailingIcon = {

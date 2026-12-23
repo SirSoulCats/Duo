@@ -332,13 +332,18 @@ fun DashboardScreen(
     )
 }
 
-/** Появление карточки с задержкой по индексу — мягкий «каскад» при открытии. */
+/** Появление карточки с задержкой по индексу — мягкий «каскад» при открытии (P3-14: при Reduce motion — мгновенно). */
 @Composable
 private fun Appear(index: Int, content: @Composable () -> Unit) {
+    val reducedMotion = app.duo.home.core.effects.rememberReducedMotion()
     val state = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(
         visibleState = state,
-        enter = fadeIn(tween(320, delayMillis = index * 60)) + slideInVertically(tween(320, delayMillis = index * 60)) { it / 8 },
+        enter = if (reducedMotion) {
+            fadeIn(tween(0))
+        } else {
+            fadeIn(tween(320, delayMillis = index * 60)) + slideInVertically(tween(320, delayMillis = index * 60)) { it / 8 }
+        },
         exit = fadeOut(),
     ) { content() }
 }

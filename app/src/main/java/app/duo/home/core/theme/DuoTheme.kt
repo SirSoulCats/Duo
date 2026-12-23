@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ContrastLevel
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -97,7 +98,8 @@ fun DuoTheme(
             amoled = settings.amoledBlack,
         )
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val dyn = if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val contrast = settings.contrastLevel.toContrastLevel()
+            val dyn = if (isDark) dynamicDarkColorScheme(context, contrastLevel = contrast) else dynamicLightColorScheme(context, contrastLevel = contrast)
             if (isDark && settings.amoledBlack) dyn.withAmoledSurfaces() else dyn
         }
         else -> SchemeGenerator.fromSeed(
