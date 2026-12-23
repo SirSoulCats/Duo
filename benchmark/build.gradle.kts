@@ -13,6 +13,16 @@ android {
     namespace = "app.duo.home.benchmark"
     compileSdk = 35
 
+    // Gradle Managed Device для генерации Baseline Profile (нужен KVM — локально
+    // или в CI, см. .github/workflows/baseline-profile.yml): ./gradlew :app:generateBaselineProfile
+    testOptions.managedDevices.allDevices {
+        create<ManagedVirtualDevice>("pixel6Api31") {
+            device = "Pixel 6"
+            apiLevel = 31
+            systemImageSource = "google"
+        }
+    }
+
     defaultConfig {
         // Макрос нужны API 23+ по библиотеке; ставим с запасом под требования lib.
         minSdk = 28
