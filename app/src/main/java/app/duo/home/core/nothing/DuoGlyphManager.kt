@@ -3,6 +3,8 @@ package app.duo.home.core.nothing
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.nothing.ketchum.Common
 import com.nothing.ketchum.Glyph
@@ -147,6 +149,13 @@ object DuoGlyphManager {
     /** Импульс «сердцебиения» при «❤️ Обнимашках» или новом рисунке от партнёра. */
     fun playHeartbeatGlyph() = playPattern(GlyphPattern.HEARTBEAT)
 
+    /** Отложенное погашение после анимации: SDK оставляет последний кадр (см. GlyphPatterns.autoOffDelayMs). */
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val autoOff = Runnable {
+        runCatching { manager?.turnOff() }
+            .onFailure { Log.d(TAG, "autoOff skipped: ${it.message}") }
+    }
+
     /**
      * Прогресс-полоса 24 диода для ETA «Еду домой», кулинарных таймеров и покупок:
      * [leds] — сколько диодов из [LED_COUNT] залито (0…24). Кольцо C камеры (C1–C20).
@@ -154,6 +163,9 @@ object DuoGlyphManager {
     fun setProgress(leds: Int) {
         val percent = (leds.coerceIn(0, LED_COUNT) * 100 / LED_COUNT)
         withSession("progress") {
+            // Живая шкала перебивает отложенное погашение чужой анимации —
+            // она гаснет только явным clearProgress().
+            mainHandler.removeCallbacks(autoOff)
             val f = frame { buildChannelC() }
             displayProgress(f, percent)
         }
@@ -163,27 +175,23 @@ object DuoGlyphManager {
         withSession("clear") { turnOff() }
     }
 
-    /** Показать паттерн (настройки «Глифы», уведомления). */
+    /** Показать паттерн (настройки «Глифы», уведомления) и погасить после анимации. */
     fun playPattern(pattern: GlyphPattern) {
         withSession("pattern:$pattern") {
-            when (pattern) {
-                GlyphPattern.PULSE -> animate(frame {
-                    buildChannelC().buildPeriod(400).buildCycles(1).buildInterval(0)
-                })
-                GlyphPattern.HEARTBEAT -> animate(frame {
-                    buildChannelC().buildPeriod(700).buildCycles(3).buildInterval(350)
-                })
-                GlyphPattern.TRIPLE -> animate(frame {
-                    buildChannelC().buildPeriod(300).buildCycles(3).buildInterval(150)
-                })
-                GlyphPattern.FLASH_ALL -> animate(frame {
-                    buildChannelA().buildChannelB().buildChannelC()
-                        .buildPeriod(250).buildCycles(5).buildInterval(120)
-                })
-                GlyphPattern.DOUBLE -> animate(frame {
-                    buildChannelA().buildChannelB().buildPeriod(500).buildCycles(2).buildInterval(300)
-                })
-            }
+            val anim = GlyphPatterns.animFor(pattern)
+            animate(frame {
+                when (pattern) {
+                    GlyphPattern.FLASH_ALL -> buildChannelA().buildChannelB().buildChannelC()
+                    GlyphPattern.DOUBLE -> buildChannelA().buildChannelB()
+                    else -> buildChannelC()
+                }.buildPeriod(anim.periodMs)
+                    .buildCycles(anim.cycles)
+                    .buildInterval(anim.intervalMs)
+            })
+            // SDK заканчивает animate на последнем кадре (у PULSE — блеклом);
+            // явный turnOff гарантирует огонь только на время самой анимации.
+            mainHandler.removeCallbacks(autoOff)
+            mainHandler.postDelayed(autoOff, GlyphPatterns.autoOffDelayMs(pattern))
         }
     }
 

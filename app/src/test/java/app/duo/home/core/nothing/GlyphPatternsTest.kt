@@ -37,4 +37,29 @@ class GlyphPatternsTest {
         assertEquals(24, GlyphPatterns.progressLeds(48, 24))       // clamp шкалы
         assertEquals(0, GlyphPatterns.progressLeds(3, 0))
     }
+
+    @Test
+    fun `animation specs match the shipped patterns`() {
+        assertEquals(GlyphPatterns.GlyphAnim(400, 1, 0), GlyphPatterns.animFor(GlyphPattern.PULSE))
+        assertEquals(GlyphPatterns.GlyphAnim(700, 3, 350), GlyphPatterns.animFor(GlyphPattern.HEARTBEAT))
+        assertEquals(GlyphPatterns.GlyphAnim(300, 3, 150), GlyphPatterns.animFor(GlyphPattern.TRIPLE))
+        assertEquals(GlyphPatterns.GlyphAnim(250, 5, 120), GlyphPatterns.animFor(GlyphPattern.FLASH_ALL))
+        assertEquals(GlyphPatterns.GlyphAnim(500, 2, 300), GlyphPatterns.animFor(GlyphPattern.DOUBLE))
+    }
+
+    @Test
+    fun `auto off delay covers the whole animation plus slack`() {
+        // period*cycles + interval*(cycles-1) + 300
+        assertEquals(700L, GlyphPatterns.autoOffDelayMs(GlyphPattern.PULSE))        // 400+0+300
+        assertEquals(3100L, GlyphPatterns.autoOffDelayMs(GlyphPattern.HEARTBEAT))  // 2100+700+300
+        assertEquals(1500L, GlyphPatterns.autoOffDelayMs(GlyphPattern.TRIPLE))     // 900+300+300
+        assertEquals(2030L, GlyphPatterns.autoOffDelayMs(GlyphPattern.FLASH_ALL))  // 1250+480+300
+        assertEquals(1600L, GlyphPatterns.autoOffDelayMs(GlyphPattern.DOUBLE))     // 1000+300+300
+        // Задержка всегда больше «чистой» длительности анимации — не гасим рано.
+        for (p in GlyphPattern.entries) {
+            val a = GlyphPatterns.animFor(p)
+            val pure = a.periodMs.toLong() * a.cycles + a.intervalMs.toLong() * (a.cycles - 1)
+            assert(GlyphPatterns.autoOffDelayMs(p) > pure) { "auto-off for $p слишком ранний" }
+        }
+    }
 }
