@@ -16,7 +16,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.drawWithContent
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.Dp
 import app.duo.home.core.designsystem.parseHexColor
 import androidx.compose.ui.text.font.FontWeight
