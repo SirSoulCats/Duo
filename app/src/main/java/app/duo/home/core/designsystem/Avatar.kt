@@ -36,11 +36,13 @@ fun DuoAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     borderColor: Color? = null,
+    /** Толщина рамки. П.4: маркер цвета пары — линия 3dp (единый стиль, включая Nothing). */
+    borderWidth: Dp = 2.dp,
 ) {
     val bg = parseHexColor(colorHex)
     val style = DuoTheme.style
     val shape = CircleShape
-    val borderMod = if (borderColor != null) Modifier.border(2.dp, borderColor, shape) else Modifier
+    val borderMod = if (borderColor != null) Modifier.border(borderWidth, borderColor, shape) else Modifier
     Box(
         modifier = modifier
             .size(size)
@@ -83,16 +85,19 @@ fun PairAvatars(
     size: Dp = 56.dp,
 ) {
     val overlap = size * 0.3f
-    val ring = MaterialTheme.colorScheme.background
+    // П.4: рамка = та же линия 3dp, но замкнутая — цветом участника (единый маркер, Nothing тоже с цветом).
+    val meRing = parseHexColor(meColor)
+    val partnerRing = partnerColor?.let { parseHexColor(it) } ?: meRing
     Box(modifier = modifier.width(size * 2 - overlap)) {
-        DuoAvatar(name = meName, avatarBase64 = meAvatar, colorHex = meColor, size = size, borderColor = ring)
+        DuoAvatar(name = meName, avatarBase64 = meAvatar, colorHex = meColor, size = size, borderColor = meRing, borderWidth = 3.dp)
         if (partnerName != null) {
             DuoAvatar(
                 name = partnerName,
                 avatarBase64 = partnerAvatar,
                 colorHex = partnerColor,
                 size = size,
-                borderColor = ring,
+                borderColor = partnerRing,
+                borderWidth = 3.dp,
                 modifier = Modifier.offset(x = size - overlap),
             )
         } else {

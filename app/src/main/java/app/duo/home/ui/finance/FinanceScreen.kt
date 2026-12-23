@@ -61,6 +61,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
+import app.duo.home.core.designsystem.parseHexColor
 import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Expense
@@ -256,7 +257,23 @@ private fun ExpenseRow(e: Expense, s: FinanceUiState, onClick: () -> Unit) {
 @Composable
 fun PayerBadge(uid: String, s: FinanceUiState, modifier: Modifier = Modifier) {
     val m = s.member(uid)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    // П.4: единый маркер цвета пары — тинт-пилюля 12% + линия 3dp слева (цвет плательщика).
+    val marker = if (m != null) parseHexColor(m.avatarColorHex) else MaterialTheme.colorScheme.outlineVariant
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(marker.copy(alpha = if (m != null) 0.12f else 0.06f))
+            .padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                .background(marker),
+        )
+        Spacer(Modifier.width(6.dp))
         if (m != null) {
             DuoAvatar(name = m.displayName, avatarBase64 = m.avatarBase64Webp, colorHex = m.avatarColorHex, size = 16.dp)
             Spacer(Modifier.width(4.dp))
