@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -141,7 +142,12 @@ fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
         }
 
         items(s.cards, key = { it.recipe.id }, contentType = { "recipe" }) { card ->
-            RecipeRow(card = card, onClick = { viewModel.open(card.recipe) }, onFavorite = { viewModel.toggleFavorite(card.recipe) })
+            RecipeRow(
+                card = card,
+                onClick = { viewModel.open(card.recipe) },
+                onFavorite = { viewModel.toggleFavorite(card.recipe) },
+                onAddToMenu = { viewModel.addToMenu(card.recipe) },
+            )
         }
     }
 }
@@ -206,7 +212,7 @@ fun ClearMenuDialog(s: RecipesUiState, viewModel: RecipesViewModel) {
 }
 
 @Composable
-private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> Unit) {
+private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> Unit, onAddToMenu: () -> Unit) {
     val r = card.recipe
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,6 +232,14 @@ private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> U
                 } else if (r.tags.isNotEmpty()) {
                     Text(r.tags.take(3).joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            // П.5: «📅 В меню» на всех карточках рецептов.
+            IconButton(onClick = onAddToMenu) {
+                Icon(
+                    Icons.Filled.CalendarMonth,
+                    contentDescription = "Добавить в меню",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             IconButton(onClick = onFavorite) {
                 Icon(

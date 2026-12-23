@@ -43,13 +43,16 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 /** Плитки хаба «Дом» (0.8.1): 12 разделов, каждый — отдельный экран с шапкой «← Дом» и чипами переходов. */
-enum class HouseSection(val id: String, val emoji: String, val title: String) {
+enum class HouseSection(val id: String, val emoji: String, val title: String, val tile: Boolean = true) {
     SHOPPING("shopping", "🛒", "Закупки"),
-    FOOD("food", "🍎", "Продукты дома"),
+    // П.1 (22.12): Продукты+Химия+Аптечка — одна плитка «Запасы» с подразделами; бенто 12 → 10.
+    STOCK("stock", "🧴", "Запасы"),
+    // Якоря/deep-links: старые id продолжают открывать прежние разделы (плитками/чипами не показываются).
+    FOOD("food", "🍎", "Продукты дома", tile = false),
     RECIPES("recipes", "📖", "Книга рецептов"),
     MENU("menu", "📅", "Меню на неделю"),
-    CHEMISTRY("chemistry", "🧼", "Бытовая химия"),
-    MEDICINE("medicine", "💊", "Аптечка"),
+    CHEMISTRY("chemistry", "🧼", "Бытовая химия", tile = false),
+    MEDICINE("medicine", "💊", "Аптечка", tile = false),
     DOCUMENTS("documents", "📄", "Документы"),
     WIKI("wiki", "🏡", "Семейная Вики"),
     MAINTENANCE("maintenance", "🔧", "ТО дома"),
