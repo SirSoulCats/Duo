@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.duo.home.core.security.SecureKeyStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -93,9 +94,32 @@ class LocalStatePreferences @Inject constructor(
     }
 
     /** Ключ Gemini API для ИИ-функций: сортировщик ссылок, умный голосовой ввод. Только на устройстве. */
-    val geminiApiKey: Flow<String> = context.deviceDataStore.data.map { it[Keys.GEMINI_API_KEY] ?: "" }
+    /**
+     * Ключ Gemini: с аудита 23.12 (§5.4) хранится зашифрованным ([SecureKeyStore], `enc:v1:`),
+     * легаси-плейнтекст читается как есть до разовой миграции [migrateGeminiKeyIfPlain].
+     */
+    val geminiApiKey: Flow<String> = context.deviceDataStore.data.map { prefs ->
+        val raw = prefs[Keys.GEMINI_API_KEY] ?: ""
+        when {
+            raw.isEmpty() -> ""
+            SecureKeyStore.isEncrypted(raw) -> SecureKeyStore.decrypt(raw) ?: ""
+            else -> raw
+        }
+    }
+
     suspend fun setGeminiApiKey(key: String) {
-        context.deviceDataStore.edit { it[Keys.GEMINI_API_KEY] = key.trim() }
+        val trimmed = key.trim()
+        // Пустое значение = очистка (шифровать нечего), остальное — всегда enc:v1:.
+        val stored = if (trimmed.isEmpty()) "" else SecureKeyStore.encrypt(trimmed)
+        context.deviceDataStore.edit { it[Keys.GEMINI_API_KEY] = stored }
+    }
+
+    /** Разовая миграция (AUDIT §5.4): легаси-ключ AIza… открытым текстом → enc:v1:. */
+    suspend fun migrateGeminiKeyIfPlain() {
+        val raw = context.deviceDataStore.data.map { it[Keys.GEMINI_API_KEY] ?: "" }.first()
+        if (raw.isEmpty() || SecureKeyStore.isEncrypted(raw)) return
+        if (!SecureKeyStore.looksLikeGeminiKey(raw)) return
+        context.deviceDataStore.edit { it[Keys.GEMINI_API_KEY] = SecureKeyStore.encrypt(raw) }
     }
 
     /** Сортировка «Запасов» (По сроку / По названию / По отделу) — настройка на устройство. */
