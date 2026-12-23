@@ -99,10 +99,57 @@ class QuickActionViewModel @Inject constructor(
     fun addShopping(text: String) = run("В список покупок 🛒") { me, _ ->
         val parsed = ShoppingInput.parse(text)
         if (parsed.name.isBlank()) return@run Result.failure(IllegalArgumentException("Пустое название"))
+        val category = ShoppingCatalog.guessDepartment(parsed.name)
         shopping.add(
             me.familyId,
-            ShoppingItem(name = parsed.name, quantity = parsed.quantity, unit = parsed.unit, category = ShoppingCatalog.guessDepartment(parsed.name), addedByUid = me.uid),
+            ShoppingItem(
+                name = parsed.name,
+                quantity = parsed.quantity,
+                unit = parsed.unit,
+                category = category,
+                addedByUid = me.uid,
+                // Ф11: срок отдела сразу в позиции.
+                expiryDays = ShoppingCatalog.defaultExpiryDays(category),
+            ),
         ).map { }
+    }
+
+    /** 🎤 Ф11 (§3.1): голосовой ввод покупок — сразу N позиций (Gemini при ключе, иначе plain). */
+    fun addShoppingVoice(raw: String) {
+        val me = ui.value.me ?: return
+        if (ui.value.busy) return
+        ui.update { it.copy(busy = true, error = null) }
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            val items = if (key.isNotEmpty()) {
+                val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceShoppingParser.prompt(raw), key)
+                app.duo.home.core.ai.VoiceShoppingParser.parse(out) ?: app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
+            } else {
+                app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
+            }
+            if (items.isEmpty()) {
+                ui.update { it.copy(busy = false, error = "Не разобрал речь, попробуйте ещё") }
+                return@launch
+            }
+            var added = 0
+            for (pos in items) {
+                val category = ShoppingCatalog.guessDepartment(pos.title)
+                val days = pos.expiryDays ?: ShoppingCatalog.defaultExpiryDays(category)
+                shopping.add(
+                    me.familyId,
+                    ShoppingItem(
+                        name = pos.title,
+                        quantity = pos.quantity,
+                        unit = pos.unit,
+                        category = category,
+                        addedByUid = me.uid,
+                        expiryDays = days,
+                    ),
+                ).onSuccess { added++ }
+            }
+            haptics.success()
+            ui.update { it.copy(busy = false, done = "Добавлено покупок: $added 🛒") }
+        }
     }
 
     fun saveLink(link: SmartClipboard.Insight.Link) = run("Ссылка сохранена 🔗") { me, _ ->

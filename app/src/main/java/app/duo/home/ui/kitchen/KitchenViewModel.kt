@@ -275,9 +275,18 @@ class KitchenViewModel @Inject constructor(
                     ),
                 ).map { existing.name }
             } else {
+                val category = ShoppingCatalog.guessDepartment(parsed.name)
                 shopping.add(
                     m.familyId,
-                    ShoppingItem(name = parsed.name, quantity = parsed.quantity, unit = parsed.unit, category = ShoppingCatalog.guessDepartment(parsed.name), addedByUid = m.uid),
+                    ShoppingItem(
+                        name = parsed.name,
+                        quantity = parsed.quantity,
+                        unit = parsed.unit,
+                        category = category,
+                        addedByUid = m.uid,
+                        // Ф11: срок отдела сразу в позиции — чип «⏳ N дн» в списке.
+                        expiryDays = ShoppingCatalog.defaultExpiryDays(category),
+                    ),
                 ).map { it.name }
             }
             result.fold(
@@ -286,6 +295,76 @@ class KitchenViewModel @Inject constructor(
             )
         }
     }
+
+    /** 🎤 Ф11 (§3.1): голосовой ввод покупок — Gemini при наличии ключа, иначе plain; N позиций сразу. */
+    fun addVoiceShopping(raw: String) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank()) return
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            val items = if (key.isNotEmpty()) {
+                val out = app.duo.home.core.ai.GeminiClient.generate(app.duo.home.core.ai.VoiceShoppingParser.prompt(raw), key)
+                app.duo.home.core.ai.VoiceShoppingParser.parse(out) ?: app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
+            } else {
+                app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
+            }
+            if (items.isEmpty()) {
+                ui.update { it.copy(message = "Не разобрал речь, попробуйте ещё") }
+                return@launch
+            }
+            var added = 0
+            for (pos in items) {
+                val category = ShoppingCatalog.guessDepartment(pos.title)
+                val days = pos.expiryDays ?: ShoppingCatalog.defaultExpiryDays(category)
+                val existing = (state.value.sections.flatMap { it.items } + state.value.bought)
+                    .firstOrNull { it.name.equals(pos.title, ignoreCase = true) }
+                val result = if (existing != null) {
+                    shopping.update(
+                        m.familyId,
+                        existing.copy(
+                            quantity = existing.quantity + pos.quantity,
+                            checked = false, checkedByUid = "", checkedAt = null,
+                            expiryDays = existing.expiryDays ?: days,
+                        ),
+                    ).map { existing.name }
+                } else {
+                    shopping.add(
+                        m.familyId,
+                        ShoppingItem(
+                            name = pos.title,
+                            quantity = pos.quantity,
+                            unit = pos.unit,
+                            category = category,
+                            addedByUid = m.uid,
+                            expiryDays = days,
+                        ),
+                    ).map { it.name }
+                }
+                result.onSuccess { added++ }
+            }
+            if (added > 0) {
+                haptics.success()
+                ui.update { it.copy(message = "Добавлено покупок: $added 🎤") }
+            } else {
+                ui.update { it.copy(message = "Не удалось добавить") }
+            }
+        }
+    }
+
+    /** Ф11: правка срока позиции — тап по чипу «⏳ N дн» в списке. */
+    fun setExpiry(item: ShoppingItem, days: Int?) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || item.id.isBlank()) return
+        viewModelScope.launch {
+            shopping.update(m.familyId, item.copy(expiryDays = days)).fold(
+                onSuccess = { haptics.tap() },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Ошибка голосового ввода — тост в разделе. */
+    fun voiceError(message: String) = ui.update { it.copy(message = message) }
 
     fun toggle(item: ShoppingItem) {
         val m = me.value ?: return

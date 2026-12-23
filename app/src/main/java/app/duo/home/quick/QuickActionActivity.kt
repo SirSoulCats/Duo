@@ -195,7 +195,12 @@ private fun QuickAddContent(s: QuickUiState, vm: QuickActionViewModel) {
             app.duo.home.core.voice.VoiceMicIcon(
                 onText = { raw ->
                     text = raw.take(120)
-                    vm.polishVoice(raw) { polished -> text = polished.take(120) }
+                    if (mode == "shop") {
+                        // 🎤 Ф11: покупки голосом добавляются сразу списком (сроки из отдела).
+                        vm.addShoppingVoice(raw)
+                    } else {
+                        vm.polishVoice(raw) { polished -> text = polished.take(120) }
+                    }
                 },
                 onError = { vm.showVoiceError(it) },
             )
