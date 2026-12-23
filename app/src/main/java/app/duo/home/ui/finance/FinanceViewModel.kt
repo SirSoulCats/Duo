@@ -446,11 +446,12 @@ class FinanceViewModel @Inject constructor(
             val key = localState.geminiApiKey.first().trim()
             if (key.isEmpty()) return@launch
             val categories = ExpenseCategories.allWith(state.value.settings.customCategories).map { it.name }
-            val out = app.duo.home.core.ai.GeminiClient.generate(
+            val args = app.duo.home.core.ai.GeminiClient.callFunction(
                 app.duo.home.core.ai.VoiceExpenseParser.prompt(raw, categories),
+                app.duo.home.core.ai.VoiceExpenseParser.decl(),
                 key,
             )
-            val parsed = app.duo.home.core.ai.VoiceExpenseParser.parse(out) ?: return@launch
+            val parsed = app.duo.home.core.ai.VoiceExpenseParser.parseArgs(args) ?: return@launch
             onResult(parsed)
         }
     }
