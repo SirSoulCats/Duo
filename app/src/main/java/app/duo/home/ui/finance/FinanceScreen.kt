@@ -1,5 +1,6 @@
 package app.duo.home.ui.finance
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,9 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -31,8 +39,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -40,14 +51,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,9 +84,12 @@ import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.MeterType
 import app.duo.home.domain.usecase.FinanceMath
+import app.duo.home.domain.usecase.HeatmapMath
+import app.duo.home.domain.usecase.PaceMath
 import app.duo.home.domain.usecase.RecurringStatus
 import app.duo.home.ui.kitchen.KitchenViewModel
 import app.duo.home.ui.pairing.QrScannerScreen
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -83,7 +103,16 @@ private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", 
 fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    // PR-6: undo-снекбар быстрой траты (pinned) — «Записано · Отменить».
+    LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) viewModel.runUndo() else viewModel.consumeUndo()
+        }
+    }
 
     // 🔒 Деньги и чеки: пока мы на экране — окно FLAG_SECURE (нет превью в «недавних», скриншотов и записи).
     SecureWindow()
@@ -104,6 +133,35 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     DuoHeadline("Финансы", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                     if (s.tab == FinanceTab.EXPENSES) {
+                        // PR-6: CSV-экспорт месяца через FileProvider («Поделиться»).
+                        OutlinedButton(onClick = {
+                            val csv = viewModel.csvText()
+                            shareScope.launch {
+                                if (csv.lineSequence().count() < 2) {
+                                    snackbar.showSnackbar("В этом месяце трат нет — экспортировать нечего")
+                                } else {
+                                    val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+                                    val file = java.io.File(dir, "duo-expenses.csv").apply { writeText(csv) }
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file,
+                                    )
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_SUBJECT, "Duo — траты ${FinanceMath.monthTitle(s.month)}")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "Экспорт CSV"))
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("CSV", maxLines = 1)
+                        }
+                        Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = viewModel::startScan) {
                             Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -152,6 +210,7 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
     s.paying?.let { st -> PayDialog(st, s, viewModel) }
     s.addingReading?.let { t -> ReadingDialog(t, s, viewModel) }
     if (s.tariffsOpen) TariffsSheet(s, viewModel)
+    if (s.limitCategory != null) LimitDialog(s, viewModel)
 }
 
 // ---------------------------------------------------------------- Расходы
@@ -173,7 +232,14 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 }
                 TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
             }
-            if (summary != null && summary.count > 0) MonthSummaryCard(s, summary, viewModel)
+            if (s.settings.pinned.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                PinnedRow(s, viewModel)
+            }
+            if (summary != null && summary.count > 0) {
+                MonthSummaryCard(s, summary, viewModel)
+                HeatmapMonth(s, viewModel)
+            }
             if (s.filterCategory != null) {
                 Spacer(Modifier.height(2.dp))
                 FilterChip(
@@ -306,6 +372,17 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                 if (summary.total > budget) "Бюджет ${FinanceMath.money(budget)} превышен на ${FinanceMath.money(summary.total - budget)}" else "Осталось ${FinanceMath.money(budget - summary.total)} из ${FinanceMath.money(budget)}",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
             )
+            // PR-6: темп (Cashew pace) — сколько «по плану» к сегодня и прогноз к концу месяца.
+            PaceMath.pace(summary.total, budget, LocalDate.now(), s.month)?.let { p ->
+                Spacer(Modifier.height(4.dp))
+                val diff = summary.total - p.expectedByNow
+                Text(
+                    (if (p.overPace) "Темп: быстрее плана на ${FinanceMath.money(diff)}" else "Темп: в плане, запас ${FinanceMath.money(-diff)}") +
+                        " · прогноз ${FinanceMath.money(p.forecast)} к концу месяца",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (p.overPace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (s.partner != null) {
             Spacer(Modifier.height(8.dp))
@@ -342,11 +419,160 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                             color = DuoTheme.style.accent,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         )
+                        // PR-6: лимит категории — строка «Лимит … · осталось/превышен».
+                        val limit = s.settings.categoryLimits[c.category] ?: 0.0
+                        if (limit > 0) {
+                            val left = limit - c.total
+                            Text(
+                                "Лимит ${FinanceMath.money(limit)} · " +
+                                    if (left >= 0) "осталось ${FinanceMath.money(left)}" else "превышен на ${FinanceMath.money(-left)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                    IconButton(onClick = { viewModel.openLimit(c.category) }) {
+                        Icon(
+                            Icons.Filled.Flag,
+                            contentDescription = "Лимит категории",
+                            tint = if ((s.settings.categoryLimits[c.category] ?: 0.0) > 0) {
+                                DuoTheme.style.accent
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            },
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * PR-6: закреплённые быстрые траты (Cashew-pinned) — тап = запись с undo, ✕ = открепить.
+ */
+@Composable
+private fun PinnedRow(s: FinanceUiState, viewModel: FinanceViewModel) {
+    Column {
+        DuoLabel("Быстрые траты")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            s.settings.pinned.forEachIndexed { index, p ->
+                AssistChip(
+                    onClick = { viewModel.quickAdd(p) },
+                    label = {
+                        Text("${s.categoryEmoji(p.category)} ${p.title} · ${FinanceMath.money(p.amount)}", maxLines = 1)
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { viewModel.unpin(index) }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "Открепить", modifier = Modifier.size(14.dp))
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * PR-6: тепловая карта месяца (Cashew-heatmap) — интенсивность дня = сумма трат,
+ * тап по ячейке показывает сумму в снекбаре.
+ */
+@Composable
+private fun HeatmapMonth(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val cells = remember(s.month, s.expenses) { HeatmapMath.cells(s.month, s.expenses) }
+    val max = cells.maxOf { it.total }
+    if (max <= 0) return
+    Spacer(Modifier.height(10.dp))
+    DuoLabel("Тепловая карта")
+    Spacer(Modifier.height(4.dp))
+    val dayNames = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        dayNames.forEach { d ->
+            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
+                Text(d, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    // Понедельник = первая колонка: у LocalDate dayOfWeek Mon=1 … Sun=7 → сдвиг 0..6.
+    val offset = cells.first().date.dayOfWeek.value % 7
+    val padded = List<HeatmapMath.Cell?>(offset) { null } + cells
+    padded.chunked(7).forEach { week ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            week.forEach { cell ->
+                if (cell == null) {
+                    Box(Modifier.size(20.dp))
+                } else {
+                    val a = HeatmapMath.alpha(cell.total, max)
+                    Box(
+                        Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                if (a > 0f) DuoTheme.style.accent.copy(alpha = a)
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            )
+                            .clickable {
+                                if (cell.total > 0) viewModel.peekDay(cell.date, cell.total)
+                            },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** PR-6: диалог лимита категории — сумма в месяц, сохранить/убрать. */
+@Composable
+private fun LimitDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val category = s.limitCategory ?: return
+    val current = s.settings.categoryLimits[category] ?: 0.0
+    var text by rememberSaveable(category) {
+        mutableStateOf(if (current > 0) String.format(java.util.Locale.US, "%.0f", current) else "")
+    }
+    val parsed = FinanceMath.parseAmount(text)
+    AlertDialog(
+        onDismissRequest = viewModel::closeLimit,
+        title = { Text("Лимит на «${s.categoryEmoji(category)} $category»") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter { c -> c.isDigit() || c == ',' || c == '.' } },
+                    label = { Text("Сумма в месяц, ₽") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "В статистике месяца появится строка лимита с прогрессом и остатком.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = parsed != null && parsed > 0,
+                onClick = { parsed?.let { viewModel.saveCategoryLimit(category, it) } },
+            ) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (current > 0) {
+                    TextButton(onClick = { viewModel.removeCategoryLimit(category) }) { Text("Убрать лимит") }
+                }
+                TextButton(onClick = viewModel::closeLimit) { Text("Отмена") }
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------- Платежи
