@@ -159,7 +159,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                             FilterChip(
                                 selected = s.filter == f,
                                 onClick = { viewModel.setFilter(f) },
-                                leading = {
+                                leadingIcon = {
                                     Box(
                                         Modifier
                                             .width(3.dp)
