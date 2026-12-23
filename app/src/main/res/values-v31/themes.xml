@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android 12+: под иконкой системного сплэша показываем название «Duo» (брендинг-картинка). -->
+    <!-- Android 12+: только иконка сплэша (актуальный логотип). Название «Duo» рисует
+         BrandSplash после системного экрана — двойного «старого» логотипа больше нет
+         (замечание 23.12). -->
     <style name="Theme.Duo.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
         <item name="windowSplashScreenAnimationDuration">400</item>
         <item name="postSplashScreenTheme">@style/Theme.Duo</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
     </style>
 </resources>

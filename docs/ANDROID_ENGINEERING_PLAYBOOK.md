@@ -29,6 +29,13 @@ Firebase-конфигурации/правил/индексов/functions/CI, `f
 **Дата.** Ревизия репозитория и все внешние проверки — **12 декабря 2026 г.**
 (локальная дата окружения, UTC). Даты доступа источников указаны в §16.
 
+**Ревизия 23 декабря 2026 г.** (по запросу владельца): обновлены §1 (границы),
+§2 (состояние: 0.9.0, 251 тест, CI) и §3.3 (добавлен `baseline-profile.yml`);
+созданы `docs/FEEDBACK-2026-12-23.md`, `docs/AUDIT-2026-12-23.md`,
+`docs/RESEARCH-2026-12-23.md`. Разделы §4–16 **не переписывались** — их факты
+проверялись 12.12 и снабжены путями; расхождения, найденные при ревизии,
+фиксируются в §2 и в AUDIT-документах, а не правятся «на глаз».
+
 **Метод.** Чтение файлов репозитория (`git`/`grep`/`find`/`read_file`), один
 безопасный диагностический запуск `./gradlew --version` (упал: нет JDK — см. §12),
 запросы к внешним официальным документам через инструмент чтения страниц.
@@ -39,25 +46,36 @@ Firebase-конфигурации/правил/индексов/functions/CI, `f
 
 ## 2. Краткая сводка состояния
 
-- **Ветка/коммит ревизии:** `arena/3f9b8332-duo`, HEAD `bf03c90125e9526addcd7ee9ef37729cba555776`
-  (`git status`/`git log` на момент начала задания: дерево чистое).
-  База ветки: `a6ca739`. `origin/main` = `d5591a8` (PR #18 влит владельцем).
+> **Ревизия 23.12.2026** (перепроверено в этой сессии; §4–§16 — факты 12.12,
+> расхождения см. здесь и в `docs/AUDIT-2026-12-23.md`).
+
+- **Ветка/коммит ревизии:** `arena/3f9b8332-duo`; `origin/main` = `911964f`
+  (PR #57 влит 23.12.2026, CI 6/6 green, run `51262761851`). База ветки:
+  `a6ca739`.
 - **Приложение:** одномодульный Android-проект (`:app`, `settings.gradle.kts`),
-  версия **0.8.3** (`duoVersionName` в `app/build.gradle.kts`).
-- **Инструкции:** корневой `AGENTS.md` существует (149 строк) и прочитан; в этой
-  сессии **не изменялся**. `CLAUDE.md`/`.cursorrules` отсутствуют.
+  версия **0.9.0** / code 9000 (`duoVersionName` в `app/build.gradle.kts:36`),
+  тег `v0.9.0` выпущен (APK 71,6 МБ, run `51262802333` SUCCESS).
+- **SDK (факт 23.12):** `minSdk 26`, `targetSdk 35`, **`compileSdk 36`**
+  (под Compose BOM 2026.05.01 / compose 1.11.2 из PR-7) — в §4 старое значение
+  35, это расхождение задокументировано здесь.
+- **Инструкции:** корневой `AGENTS.md` существует и прочитан; **обновлён
+  23.12.2026** (CI-список, тесты, документы, compileSdk). `CLAUDE.md`/`.cursorrules`
+  отсутствуют.
 - **Стек заявлен владельцем** (Kotlin 2.1 · Compose BOM 2025.06 · Material 3 ·
   MVVM+лёгкая Clean · Hilt · Coroutines/Flow · Navigation type-safe · DataStore ·
   WorkManager · Glance · CameraX+ML Kit · ZXing · Firebase Auth/Firestore/FCM ·
-  Coil · Jsoup) — **подтверждён по Gradle-каталогу и коду**, детали и оговорки в §4.
-- **Тесты:** 23 файла / **150** аннотаций `@Test` (`grep -rh '@Test' app/src/test`),
-  инструментальных (`app/src/androidTest`) — **0**. Локально в этой сессии ничего
-  не запускалось (нет JDK). CI-проверки в прошлых сессиях были зелёными
-  (run `49035420308` SUCCESS — исторический факт, в этом задании не перезапускались).
-- **Главные подтверждённые риски:** отсутствие автотестов правил Firestore;
-  отсутствие инструментальных/Compose-UI тестов при объявленных зависимостях;
-  `runBlocking` в фоновых путях нотификаций; `README` называет 124 теста при
-  фактических 150; CI не запускает `lint`. Список — §15.
+  Coil · Jsoup) — **подтверждён по Gradle-каталогу и коду**, детали и оговорки в §4;
+  BOM в заявке устарел (фактически 2026.05.01).
+- **Тесты (23.12):** 34 файла / **251** аннотация `@Test` (`grep -rh '@Test'
+  app/src/test`), instrumented (`app/src/androidTest`) — 2 файла, **в CI не
+  гоняются**. Локально в сессии 23.12 ничего не запускалось (нет JDK/SDK в
+  песочнице) — верификация через CI check-runs PR (зелёные прогоны main:
+  `51262761851`, `51247925316`, `51247894382`, `51239265867`).
+- **Главные подтверждённые риски:** отсутствие instrumented/Compose-UI тестов
+  в CI (нет эмулятора в `build`-job); `runBlocking` в фоновых путях
+  нотификаций; локальная верификация без JDK невозможна. Список — §15.
+  *(Поправка ревизии: автотесты правил Firestore **есть** и гоняются в CI —
+  job `firestore-rules`; lint тоже есть — см. §3.3.)*
 
 ---
 
@@ -98,7 +116,8 @@ Firebase-конфигурации/правил/индексов/functions/CI, `f
 | Триггеры: `push` (все ветки, `tags-ignore: v*`), `pull_request`, `workflow_dispatch` | `.github/workflows/android-ci.yml` |
 | Сборка: JDK 17 (temurin), `testDebugUnitTest` + `assembleDebug`, артефакт `duo-debug-apk`, prerelease `test-latest` | `.github/workflows/android-ci.yml` |
 | Релизы: теги `v*` | `.github/workflows/release.yml` |
-| **`lint` в CI не вызывается; detekt/ktlint/spotless в проекте отсутствуют** | `android-ci.yml` + `grep` по `gradle/libs.versions.toml`, `app/build.gradle.kts` |
+| **(новое 23.12)** Baseline Profile: `workflow_dispatch`, эмулятор (KVM), генерация `baseline-prof`/`startup-prof` + ручной `cp` в `src/main/generated/baselineProfiles/` (штатный `saveInSrc` не срабатывает) | `.github/workflows/baseline-profile.yml`, run `51247925316` SUCCESS |
+| **(ревизия 23.12 — было неверно в §3.3 от 12.12)** В CI **есть** job `lint` (debug-lint + аннотации + артефакт `lint-reports`), job `firestore-rules` (правила Firestore против эмулятора, Node 22 + JDK 25) и job `build` (тесты + debug APK); detekt/ktlint/spotless в проекте отсутствуют | `.github/workflows/android-ci.yml` (проверено по файлу и check-runs PR #58: Lint pass 5m4s, Firestore rules pass 43s, Debug APK + unit tests pass 2m37s) |
 
 ---
 

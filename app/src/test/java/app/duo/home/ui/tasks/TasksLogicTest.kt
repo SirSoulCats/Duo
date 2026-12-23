@@ -107,6 +107,36 @@ class TasksLogicTest {
         assertFalse(TasksViewModel.matches(t, TaskFilter.PARTNER, me, null, today))
     }
 
+    @Test
+    fun `together tasks inherit filter ownership from subtasks`() {
+        // Замечание 23.12: основная «вместе», но у шагов есть исполнители —
+        // фильтры «моё/партнёра» смотрят на подзадачи.
+        val withSteps = Task(
+            assigneeUid = "",
+            subtasks = listOf(Subtask("а", assigneeUid = me), Subtask("б", assigneeUid = partner)),
+        )
+        val noSteps = Task(assigneeUid = "")
+        fun m(t: Task, f: TaskFilter) = TasksViewModel.matches(t, f, me, partner, today)
+
+        assertTrue(m(withSteps, TaskFilter.MINE))
+        assertTrue(m(withSteps, TaskFilter.PARTNER))
+        assertTrue(m(withSteps, TaskFilter.TOGETHER))
+        assertFalse(m(noSteps, TaskFilter.MINE))
+        assertFalse(m(noSteps, TaskFilter.PARTNER))
+        assertTrue(m(noSteps, TaskFilter.TOGETHER))
+
+        // Назначена конкретно — подзадачи чужого исполнителя задачу не перетягивают.
+        val hers = Task(assigneeUid = partner, subtasks = listOf(Subtask("а", assigneeUid = me)))
+        assertTrue(m(hers, TaskFilter.PARTNER))
+        assertFalse(m(hers, TaskFilter.MINE))
+        assertFalse(m(hers, TaskFilter.TOGETHER))
+
+        // Та же логика действует и для закрытых задач (секция «Выполнено»).
+        assertTrue(TasksViewModel.matchesScope(withSteps.copy(done = true), TaskFilter.MINE, me, partner))
+        assertTrue(TasksViewModel.matchesScope(withSteps.copy(done = true), TaskFilter.PARTNER, me, partner))
+        assertFalse(TasksViewModel.matchesScope(noSteps.copy(done = true), TaskFilter.MINE, me, partner))
+    }
+
     // ---------- sections ----------
 
     @Test

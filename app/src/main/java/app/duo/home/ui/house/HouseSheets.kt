@@ -72,7 +72,13 @@ fun WikiArticleSheet(article: WikiArticle, me: Member?, partner: Member?, onDism
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text((if (article.secret) "🔒 " else "") + article.title, style = MaterialTheme.typography.titleLarge)
-                    Text("${WikiCategories.emoji(article.category)} ${article.category.ifBlank { WikiCategories.OTHER }}" + if (article.secret) " · зашифровано" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "${WikiCategories.emoji(article.category)} ${article.category.ifBlank { WikiCategories.OTHER }}" +
+                            " · " + ownerLabel(article.ownerUid, me, partner) +
+                            if (article.secret) " · зашифровано" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 IconButton(onClick = { clipboard.setText(AnnotatedString(article.content)) }, enabled = article.content.isNotBlank()) { Icon(Icons.Filled.ContentCopy, contentDescription = "Скопировать") }
                 IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
@@ -100,14 +106,30 @@ fun WikiArticleSheet(article: WikiArticle, me: Member?, partner: Member?, onDism
     }
 }
 
+/** Подпись «кому относится» статьи (замечание 23.12). */
+private fun ownerLabel(ownerUid: String, me: Member?, partner: Member?): String = when {
+    ownerUid.isBlank() -> "общая"
+    ownerUid == me?.uid -> "моя"
+    ownerUid == partner?.uid -> "партнёра"
+    else -> "личная"
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun WikiEditorSheet(initial: WikiArticle, onDismiss: () -> Unit, onSave: (WikiArticle) -> Unit, onDelete: (WikiArticle) -> Unit) {
+fun WikiEditorSheet(
+    initial: WikiArticle,
+    me: Member?,
+    partner: Member?,
+    onDismiss: () -> Unit,
+    onSave: (WikiArticle) -> Unit,
+    onDelete: (WikiArticle) -> Unit,
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable(initial.id) { mutableStateOf(initial.title) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category.ifBlank { WikiCategories.OTHER }) }
     var content by rememberSaveable(initial.id) { mutableStateOf(initial.content) }
     var secret by rememberSaveable(initial.id) { mutableStateOf(initial.secret) }
+    var ownerUid by rememberSaveable(initial.id) { mutableStateOf(initial.ownerUid) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,7 +146,23 @@ fun WikiEditorSheet(initial: WikiArticle, onDismiss: () -> Unit, onSave: (WikiAr
             DuoLabel("Раздел")
             Spacer(Modifier.height(4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                WikiCategories.all.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text("${WikiCategories.emoji(c)} $c") }) }
+                // «Дом»/«Питомцы» убраны из вики (замечание 23.12); у уже открытых статей
+                // тех разделов их категория сохраняется, но новую выбрать нельзя.
+                WikiCategories.all
+                    .filterNot { (it == WikiCategories.HOME || it == WikiCategories.PETS) && it != category }
+                    .forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text("${WikiCategories.emoji(c)} $c") }) }
+            }
+            Spacer(Modifier.height(10.dp))
+            DuoLabel("Кому относится")
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                buildList {
+                    add("" to "Общая")
+                    me?.uid?.let { add(it to "Моя") }
+                    partner?.uid?.let { add(it to "Партнёра") }
+                }.forEach { (uid, label) ->
+                    FilterChip(selected = ownerUid == uid, onClick = { ownerUid = uid }, label = { Text(label) })
+                }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -144,7 +182,7 @@ fun WikiEditorSheet(initial: WikiArticle, onDismiss: () -> Unit, onSave: (WikiAr
             Spacer(Modifier.height(14.dp))
             DuoPrimaryButton(
                 text = "Сохранить", enabled = title.isNotBlank(),
-                onClick = { onSave(initial.copy(title = title, category = category, content = content, secret = secret)) },
+                onClick = { onSave(initial.copy(title = title, category = category, content = content, secret = secret, ownerUid = ownerUid)) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
