@@ -73,7 +73,20 @@ jobs:
 
       - name: Generate Baseline Profile
         run: |
-          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain | tee generate-baseline.log
+          set -o pipefail
+          # Диагностика: какие baseline-задачи видит gradle (поймает опечатку в имени задачи)
+          ./gradlew :app:tasks --all --console=plain > tasks-all.txt 2>&1 || true
+          grep -i baseline tasks-all.txt | head -20 || echo "::notice::baseline-задачи в :app:tasks не найдены"
+          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain
+
+      - name: Verify generated profile
+        run: |
+          echo "::notice::Файлы под generated/: $(find app/src/main/generated -type f 2>/dev/null | head -10 | tr '\n' ' ')"
+          if ! find app/src/main/generated -name '*.prof' 2>/dev/null | grep -q .; then
+            echo "::error::baseline.prof НЕ сгенерирован — шаг Generate отработал без файла (см. лог шага)"
+            find app -name '*.prof' -not -path '*/intermediates/*' 2>/dev/null | head -10
+            exit 1
+          fi
 
       - name: Commit regenerated profile
         run: |
