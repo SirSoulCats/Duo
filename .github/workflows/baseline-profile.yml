@@ -80,32 +80,30 @@ jobs:
           echo "::notice::BASELINE-TASKS: $(tr '\n' ' ' < tasks-bp.txt)"
           ./gradlew :app:generateBaselineProfile --stacktrace --console=plain
 
+      # Copy-задача плагина (copyReleaseBaselineProfileIntoSrc) в цепочке
+      # generateBaselineProfile фактически не кладёт файлы в src (наблюдение CI,
+      # прогоны 51247925316–51256607459), при этом merge отрабатывает и пишет
+      # канонический HRF в intermediates. Копируем output merge в тот же src-каталог,
+      # который плагин регистрирует как static source dir (addStaticSourceDirectory).
+      - name: Install profile into src (ручной copy вместо copy…IntoSrc)
+        run: |
+          SRC=app/src/main/generated/baselineProfiles
+          mkdir -p "$SRC"
+          find app/build/intermediates/baselineprofiles -type f \
+            \( -name 'baseline-prof.txt' -o -name 'startup-prof.txt' \) \
+            -exec cp -f {} "$SRC/" \;
+          echo "::notice::Установлено: $(ls -la "$SRC" | tail -n +2 | tr '\n' ' ')"
+
       - name: Verify generated profile
         run: |
-          DUMP=$(find app benchmark -name '*.prof' -o -name '*.profm' -o -name '*.textproto' 2>/dev/null | grep -v '/intermediates/' | head -30 | tr '\n' ' ')
-          echo "::notice::PROFILE-FILES (без intermediates): ${DUMP:-НЕТ}"
-          ALL=$(find app benchmark -name '*.prof' 2>/dev/null | head -20 | tr '\n' ' ')
-          echo "::notice::ALL-PROF (включая intermediates): ${ALL:-НЕТ}"
-          GEN=$(find app/src/main/generated -type f 2>/dev/null | head -20 | tr '\n' ' ')
+          GEN=$(find app/src/main/generated -type f 2>/dev/null | tr '\n' ' ')
           echo "::notice::GENERATED-DIR: ${GEN:-пусто/нет}"
-          PB=$(find benchmark/build/outputs -name 'test-result.pb' 2>/dev/null | head -3 | tr '\n' ' ')
-          echo "::notice::TEST-RESULT.PB: ${PB:-НЕТ}"
-          CB=$(find benchmark/build/intermediates -type f 2>/dev/null | head -10 | tr '\n' ' ')
-          echo "::notice::COLLECT-OUT (benchmark/intermediates): ${CB:-пусто}"
-          MG=$(find app/build/intermediates/baselineprofiles -type f 2>/dev/null | head -10 | tr '\n' ' ')
-          echo "::notice::MERGE-OUT (app/intermediates/baselineprofiles): ${MG:-пусто}"
-          TR=$(find benchmark/build/outputs -name 'test-result.textproto' 2>/dev/null | head -1)
-          if [ -n "$TR" ]; then
-            echo "::notice::TEST-RESULT: $(head -c 1800 "$TR" | tr '\n' ' ')"
-          else
-            echo "::notice::TEST-RESULT: textproto не найден"
-          fi
-          ADD=$(find benchmark/build/outputs -path '*additional_output*' -type f 2>/dev/null | head -10 | tr '\n' ' ')
-          echo "::notice::ADDITIONAL-OUTPUT: ${ADD:-нет}"
-          if ! printf '%s' "$DUMP" | grep -q '\.prof'; then
-            echo "::error::baseline.prof нигде не найден (кроме intermediates) — куда-то положил не туда, см. дамп выше"
+          if [ ! -s app/src/main/generated/baselineProfiles/baseline-prof.txt ]; then
+            echo "::error::baseline-prof.txt пуст или отсутствует в src — см. MERGE выше"
+            find app/build/intermediates/baselineprofiles -type f 2>/dev/null | head -10
             exit 1
           fi
+          echo "::notice::baseline-prof.txt: $(wc -l < app/src/main/generated/baselineProfiles/baseline-prof.txt) строк"
 
       - name: Commit regenerated profile
         run: |
