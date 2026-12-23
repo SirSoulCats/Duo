@@ -54,6 +54,16 @@ object ExpenseCategories {
             ?: "💸"
 }
 
+/**
+ * Закреплённая быстрая трата (PR-6, Cashew-pinned): тап в списке трат сразу записывает трату.
+ * Хранится в `financeSettings/main.pinned`.
+ */
+data class PinnedExpense(
+    val title: String = "",
+    val amount: Double = 0.0,
+    val category: String = "",
+)
+
 /** Типы счётчиков. */
 enum class MeterType(val id: String, val title: String, val short: String, val emoji: String, val unit: String, val defaultTariff: Double) {
     COLD("cold", "Холодная вода", "ХВС", "🚰", "м³", 50.0),

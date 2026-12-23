@@ -11,6 +11,7 @@ import app.duo.home.data.model.FnsReceipt
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.MeterReading
 import app.duo.home.data.model.MeterType
+import app.duo.home.data.model.PinnedExpense
 import app.duo.home.data.model.RecurringPayment
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.FinanceRepository
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -64,6 +66,12 @@ data class FinanceUiState(
     val addingReading: MeterType? = null,
     val tariffsOpen: Boolean = false,
     val message: String? = null,
+    // --- PR-6 (Cashew-идеи) ---
+    /** Открытый диалог лимита категории (null — закрыт). */
+    val limitCategory: String? = null,
+    /** Undo-снекбар: «Записано · Отменить» для быстрой траты (pinned). */
+    val undoMessage: String? = null,
+    val undoAction: (() -> Unit)? = null,
 ) {
     val isCurrentMonth: Boolean get() = month == YearMonth.now()
     fun tariff(t: MeterType): Double = settings.tariffs[t.id] ?: t.defaultTariff
@@ -93,6 +101,7 @@ class FinanceViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val finance: FinanceRepository,
     private val haptics: DuoHaptics,
+    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -321,4 +330,140 @@ class FinanceViewModel @Inject constructor(
     }
 
     fun readingsText(): String = FinanceMath.readingsText(state.value.readings, state.value.meterTypes, state.value.month)
+
+    // ---------------------------------------------------------------- PR-6: лимиты, pinned, диктовка, CSV
+
+    fun openLimit(category: String) = ui.update { it.copy(limitCategory = category) }
+    fun closeLimit() = ui.update { it.copy(limitCategory = null) }
+
+    fun saveCategoryLimit(category: String, limit: Double) {
+        val fid = familyId ?: return
+        if (limit <= 0) {
+            ui.update { it.copy(message = "Лимит должен быть больше нуля") }
+            return
+        }
+        viewModelScope.launch {
+            val st = state.value.settings
+            finance.saveSettings(fid, st.copy(categoryLimits = st.categoryLimits + (category to limit), updatedAt = Dates.now()))
+                .fold(
+                    onSuccess = { haptics.success(); ui.update { it.copy(limitCategory = null, message = "Лимит «$category» — ${FinanceMath.money(limit)} в месяц") } },
+                    onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
+                )
+        }
+    }
+
+    fun removeCategoryLimit(category: String) {
+        val fid = familyId ?: return
+        viewModelScope.launch {
+            val st = state.value.settings
+            finance.saveSettings(fid, st.copy(categoryLimits = st.categoryLimits - category, updatedAt = Dates.now()))
+                .onSuccess { ui.update { it.copy(limitCategory = null, message = "Лимит «$category» убран") } }
+        }
+    }
+
+    /** Закрепить трата из редактора → строка «Быстрые траты» (один тап = запись). */
+    fun pinExpense(e: Expense) {
+        val fid = familyId ?: return
+        val title = e.title.trim()
+        if (title.isBlank() || e.amount <= 0) {
+            ui.update { it.copy(message = "Сначала заполните название и сумму") }
+            return
+        }
+        val st = state.value.settings
+        if (st.pinned.any { it.title.equals(title, true) && it.amount == e.amount }) {
+            ui.update { it.copy(message = "«$title» уже закреплён") }
+            return
+        }
+        val pinned = PinnedExpense(title = title, amount = e.amount, category = e.category)
+        viewModelScope.launch {
+            finance.saveSettings(fid, st.copy(pinned = st.pinned + pinned, updatedAt = Dates.now()))
+                .fold(
+                    onSuccess = { haptics.success(); ui.update { it.copy(message = "📌 «$title» закреплён — появился над списком трат") } },
+                    onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
+                )
+        }
+    }
+
+    fun unpin(index: Int) {
+        val fid = familyId ?: return
+        val st = state.value.settings
+        if (index !in st.pinned.indices) return
+        val removed = st.pinned[index]
+        viewModelScope.launch {
+            finance.saveSettings(fid, st.copy(pinned = st.pinned.filterIndexed { i, _ -> i != index }, updatedAt = Dates.now()))
+                .onSuccess { ui.update { it.copy(message = "«${removed.title}» откреплён") } }
+        }
+    }
+
+    /** Один тап — записать закреплённую трату; undo-снекбар даёт откат. */
+    fun quickAdd(p: PinnedExpense) {
+        val fid = familyId ?: return
+        val myUid = uid
+        val now = Dates.now()
+        val e = Expense(
+            title = p.title,
+            amount = p.amount,
+            category = p.category,
+            date = now,
+            paidByUid = myUid,
+            createdByUid = myUid,
+            createdAt = now,
+            updatedAt = now,
+        )
+        viewModelScope.launch {
+            finance.addExpense(fid, e).fold(
+                onSuccess = { saved ->
+                    haptics.success()
+                    ui.update {
+                        it.copy(
+                            undoMessage = "Записано «${p.title}» ${FinanceMath.money(p.amount)}",
+                            undoAction = { deleteExpense(saved) },
+                        )
+                    }
+                },
+                onFailure = { err -> ui.update { it.copy(message = "Не записалось: ${err.message}") } },
+            )
+        }
+    }
+
+    /** Показать сообщение из UI (например, ошибка микрофона диктовки). */
+    fun notify(msg: String) = ui.update { it.copy(message = msg) }
+
+    fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
+
+    fun runUndo() {
+        val action = state.value.undoAction
+        consumeUndo()
+        action?.invoke()
+    }
+
+    /**
+     * «Умная» диктовка траты (PR-6): с ключом Gemini — структура (название/сумма/категория/дата).
+     * Без ключа колбэк не вызывается — UI сразу подставляет [app.duo.home.core.ai.VoiceExpenseParser.plain].
+     */
+    fun polishExpenseVoice(raw: String, onResult: (app.duo.home.core.ai.VoiceExpenseParser.Structured) -> Unit) {
+        viewModelScope.launch {
+            val key = localState.geminiApiKey.first().trim()
+            if (key.isEmpty()) return@launch
+            val categories = ExpenseCategories.allWith(state.value.settings.customCategories).map { it.name }
+            val out = app.duo.home.core.ai.GeminiClient.generate(
+                app.duo.home.core.ai.VoiceExpenseParser.prompt(raw, categories),
+                key,
+            )
+            val parsed = app.duo.home.core.ai.VoiceExpenseParser.parse(out) ?: return@launch
+            onResult(parsed)
+        }
+    }
+
+    /** CSV текущего месяца (разделитель `;`, BOM) — для «Поделиться» из шапки. */
+    fun csvText(): String {
+        val s = state.value
+        return app.duo.home.domain.usecase.CsvExport.expenses(s.days.flatMap { it.items }) { u -> s.name(u) }
+    }
+
+    /** Тепловая карта: показать сумму дня в снекбаре. */
+    fun peekDay(date: LocalDate, total: Double) = ui.update {
+        val month = date.month.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, java.util.Locale.forLanguageTag("ru"))
+        it.copy(message = "${date.dayOfMonth} $month · ${FinanceMath.money(total)}")
+    }
 }

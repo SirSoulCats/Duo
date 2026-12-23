@@ -44,9 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.duo.home.core.ai.VoiceExpenseParser
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.util.Dates
+import app.duo.home.core.voice.VoiceMicIcon
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.MeterType
@@ -112,14 +114,31 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 modifier = Modifier.fillMaxWidth(),
                 isError = amount.isNotBlank() && parsedAmount == null,
             )
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Что купили") },
-                placeholder = { Text(if (effectiveCategory.isNotBlank()) "${ExpenseCategories.emojiFor(effectiveCategory)} $effectiveCategory" else "Пятёрочка, кофе, такси…") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Что купили") },
+                    placeholder = { Text(if (effectiveCategory.isNotBlank()) "${ExpenseCategories.emojiFor(effectiveCategory)} $effectiveCategory" else "Пятёрочка, кофе, такси…") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                // PR-6: диктовка траты — сразу сырой разбор (без ключа), затем Gemini уточняет.
+                VoiceMicIcon(
+                    onText = { raw ->
+                        val plain = VoiceExpenseParser.plain(raw)
+                        if (plain.amount > 0) amount = amountText(plain.amount)
+                        if (plain.title.isNotBlank()) title = plain.title
+                        viewModel.polishExpenseVoice(raw) { p ->
+                            title = p.title
+                            if (p.amount > 0) amount = amountText(p.amount)
+                            p.category?.let { category = it; categoryTouched = true }
+                            p.dateIso?.let { date = it }
+                        }
+                    },
+                    onError = { viewModel.notify(it) },
+                )
+            }
             DuoLabel("Категория")
             OutlinedTextField(
                 value = categoryQuery,
@@ -182,8 +201,24 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (initial.id.isNotBlank()) {
-                TextButton(onClick = { confirmDelete = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // PR-6: закрепить как быструю трату (pinned) — появится над списком, один тап = запись.
+                TextButton(onClick = {
+                    viewModel.pinExpense(
+                        initial.copy(
+                            title = title.ifBlank { effectiveCategory },
+                            amount = parsedAmount ?: 0.0,
+                            category = effectiveCategory,
+                        ),
+                    )
+                }) { Text("📌 Закрепить") }
+                if (initial.id.isNotBlank()) {
+                    TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }

@@ -522,6 +522,13 @@ data class FinanceSettings(
     val monthlyBudget: Double = 0.0,
     /** Пользовательские категории трат семьи (добавляются в редакторе траты). */
     val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
+    /**
+     * Лимиты по категориям (PR-6): имя категории → сумма в месяц (0/нет ключа — лимита нет).
+     * Показываются в статистике месяца вместе с темпом.
+     */
+    val categoryLimits: Map<String, Double> = emptyMap(),
+    /** Закреплённые быстрые траты (PR-6): тап = запись траты. */
+    val pinned: List<PinnedExpense> = emptyList(),
     val updatedAt: Long = 0L,
 )
 
