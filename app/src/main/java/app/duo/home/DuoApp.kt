@@ -2,6 +2,7 @@ package app.duo.home
 
 import android.app.Application
 import android.os.Build
+import android.os.StrictMode
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration as WorkConfiguration
 import app.duo.home.core.theme.CozyPalette
@@ -41,6 +42,27 @@ class DuoApp : Application(), WorkConfiguration.Provider {
     override fun onCreate() {
         // До super.onCreate(): Hilt ещё ничего не создал, Firestore не запущен — можно безопасно всё почистить.
         DevResetGuard.runIfNeeded(this)
+        // RESEARCH §4 (23.12): StrictMode в debug-сборке — видим диски/сеть на главном потоке.
+        // Только penaltyLog (лог в logcat), в release не ставится; включаем до super, чтобы
+        // поймать и инициализацию Hilt/Firestore.
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build(),
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects()
+                    .detectLeakedRegistrationObjects()
+                    .detectActivityLeaks()
+                    .penaltyLog()
+                    .build(),
+            )
+        }
         super.onCreate()
         CrashReporter.install(this)
         DuoNotificationChannels.ensureCreated(this)

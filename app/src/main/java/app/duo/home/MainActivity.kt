@@ -1,6 +1,7 @@
 package app.duo.home
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
@@ -33,6 +35,7 @@ import app.duo.home.ui.BrandSplash
 import app.duo.home.ui.CrashReportDialog
 import app.duo.home.ui.navigation.DuoRoot
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -80,6 +83,17 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(current.themeMode, current.nothingMode, current.iconMode, current.manualIcon, current.animalTheme, systemDark) {
                 viewModel.syncAppIcon(systemDark)
+            }
+
+            // RESEARCH §4 (23.12): TTFD-маркер reportFullyDrawn — без него витрины считают
+            // только TTID и ленивый контент не попадает в Baseline Profile. Ждём первые кадры
+            // и конец заставки BrandSplash (700 мс + выход 450 мс), чтобы маркер совпал с
+            // моментом, когда контент реально виден.
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                withFrameNanos { }
+                delay(1_200)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) reportFullyDrawn()
             }
 
             DuoTheme(settings = current) {
