@@ -147,7 +147,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                             if (f == TaskFilter.PARTNER && s.partner == null) return@forEach
                             val n = s.counts[f] ?: 0
                             // П.4: единый маркер — линия 3dp в чипе; selected — тинт 12% + обводка 40%.
-                            val (top, bottom): Pair<Color, Color> = when (f) {
+                            val (top, bottom) = when (f) {
                                 TaskFilter.MINE -> parseHexColor(s.me?.avatarColorHex).let { it to it }
                                 TaskFilter.PARTNER -> parseHexColor(s.partner?.avatarColorHex).let { it to it }
                                 TaskFilter.TOGETHER -> {
