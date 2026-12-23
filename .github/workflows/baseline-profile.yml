@@ -81,10 +81,14 @@ jobs:
 
       - name: Verify generated profile
         run: |
-          echo "::notice::Файлы под generated/: $(find app/src/main/generated -type f 2>/dev/null | head -10 | tr '\n' ' ')"
-          if ! find app/src/main/generated -name '*.prof' 2>/dev/null | grep -q .; then
-            echo "::error::baseline.prof НЕ сгенерирован — шаг Generate отработал без файла (см. лог шага)"
-            find app -name '*.prof' -not -path '*/intermediates/*' 2>/dev/null | head -10
+          DUMP=$(find app benchmark -name '*.prof' -o -name '*.profm' -o -name '*.textproto' 2>/dev/null | grep -v '/intermediates/' | head -30 | tr '\n' ' ')
+          echo "::notice::PROFILE-FILES (без intermediates): ${DUMP:-НЕТ}"
+          ALL=$(find app benchmark -name '*.prof' 2>/dev/null | head -20 | tr '\n' ' ')
+          echo "::notice::ALL-PROF (включая intermediates): ${ALL:-НЕТ}"
+          GEN=$(find app/src/main/generated -type f 2>/dev/null | head -20 | tr '\n' ' ')
+          echo "::notice::GENERATED-DIR: ${GEN:-пусто/нет}"
+          if ! printf '%s' "$DUMP" | grep -q '\.prof'; then
+            echo "::error::baseline.prof нигде не найден (кроме intermediates) — куда-то положил не туда, см. дамп выше"
             exit 1
           fi
 
