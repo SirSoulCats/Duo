@@ -172,12 +172,28 @@ jobs:
       # доставка — слушателями Firestore или фоновой проверкой (≤15 мин).
       # Прямые push-и — только локальная сборка с ключом: docs/SETUP.md, Шаг 6.
 
+      - name: Prepare release keystore (если задан секрет)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/duo-release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/duo-release.jks" >> "$GITHUB_ENV"
+            echo "signed=release"
+          else
+            echo "signed=debug (секрет KEYSTORE_BASE64 не задан)"
+          fi
+
       - name: Unit tests
         run: |
           set -o pipefail
           ./gradlew testReleaseUnitTest --console=plain 2>&1 | tee build.log
 
       - name: Assemble release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
           ./gradlew assembleRelease --console=plain 2>&1 | tee -a build.log

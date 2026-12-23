@@ -13,6 +13,10 @@
       закрытые пункты PR-1…PR-7: FLAG_SECURE, биометрия, rules-tests, PII-сканы.
 - [x] **Baseline profile:** генератор + `baseline-profile.yml` (GMD, commit-back).
 - [x] **Документация релиза:** CHANGELOG [0.9.0], ROADMAP, README, RELEASING, SECURITY.
+- [x] **Этапы плана 23.12.2026:** ① надёжность ИИ-парсеров (0.9.3,
+      function calling), ② перф старта (0.9.4, TTFD/StrictMode/conditional
+      composition), ③ безопасность (0.9.5, ключ Gemini в SecureKeyStore),
+      ④ чек-лист этого файла → версия 1.0.0/100000.
 
 ## Действия владельца — ДО публичного релиза 1.0.0 (обязательно)
 
@@ -22,22 +26,38 @@
       Подробно: `docs/SECURITY.md` §S2.
 - [ ] **Правила Firestore под наблюдением:** `firestore.rules` — join 1→2 семьи
       читает `familyId`; после App Check — перепроверить (`rules-tests/`).
-- [ ] **Release-keystore:** сейчас при отсутствии секретов `KEYSTORE_*`
-      release-APK подписывается debug-ключем (GitHub помечает релиз
-      prerelease — так и задумано для тестовых тегов). Для публичного релиза:
-      создать keystore, положить `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/
-      `KEY_ALIAS`/`KEY_PASSWORD` в секреты GitHub (SETUP §4), пересобрать тег.
-- [ ] **Privacy policy:** публичная страница (что локально, что уходит в
-      Firestore/Gemini-запросы) — обязательно для Google Play.
+- [x] **Release-keystore** (часть агента, 23.12.2026): сгенерирован
+      `keystore-1.0.0/duo-release.p12` (PKCS12, RSA-3072, 30 лет) + пароли —
+      каталог в `.gitignore`; `storeType = "PKCS12"` в `app/build.gradle.kts`;
+      шаги подстановки ключа добавлены в `release.yml` (был) и `android-ci.yml`.
+      **Осталось владельцу — 4 команды** `gh secret set KEYSTORE_BASE64 /
+      KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD` (см.
+      `keystore-1.0.0/INSTRUCTIONS.txt`; токен агента — HTTP 403 на запись
+      секретов). Пока секретов нет: release подписывается debug-ключом и
+      помечается prerelease — так и задумано для тестовых тегов.
+- [x] **Privacy policy** — текст написан: `docs/PRIVACY.md` (23.12.2026,
+      SDK-зависимости проверены: только Firebase Auth/Firestore/Messaging,
+      аналитики/рекламы нет). Осталось: опубликовать по URL (см. пункт ниже)
+      и вставить в Play Console.
 - [ ] **Прямые push-и на публичном релизе:** сейчас в CI-сборках их нет (S1).
       Варианты: (б) серверный-отправитель (бэкенд/прокси) или (в) restricted
       SA + App Check — выбор и реализация владельца (`docs/SECURITY.md` §S1).
-- [ ] **Секрет `FCM_SERVICE_ACCOUNT_JSON`** можно удалить из GitHub Actions —
-      workflows его больше не используют (оставлен для локальной истории).
+- [x] **Секрет `FCM_SERVICE_ACCOUNT_JSON`** workflows не используют ни в одном
+      файле (проверено grep по `.github/workflows/`). Удаление подтвердить
+      владельцу: `gh secret list` из песочницы пуст/недоступен токену
+      (HTTP 403 на API секретов) — удалить/проверить в веб-UI:
+      Settings → Secrets → Actions.
+- [ ] **Хостинг privacy-URL:** `docs/PRIVACY.md` задеплоить (GitHub Pages /
+      веб-сервер) и вставить URL в Play Console → «Политика
+      конфиденциальности» **до** отправки релиза.
 
 ## Проверки перед тегом публичного релиза
 
-- [ ] `./gradlew testDebugUnitTest` зелёный (сейчас: 249).
-- [ ] `rules-tests/` прогнать локально/в CI.
-- [ ] CHANGELOG: секция `[Unreleased]` свёрнута в новую версию (RELEASING §1).
+- [x] `./gradlew testReleaseUnitTest` зелёный (268 @Test на 23.12.2026; CI
+      android-ci job «Unit tests» на каждом PR/push).
+- [x] `rules-tests/` — job `firestore-rules` в CI (android-ci, зелёный на 23.12).
+- [x] CHANGELOG: секция `[1.0.0]` создана, `[Unreleased]` свёрнута (RELEASING §1).
 - [ ] Тест на чистой установке: вход, сопряжение, фон → прямые push-и.
+      *После смены подписи (debug → release-keystore) установка 1.0.0 поверх
+      0.9.x невозможна — один раз удалить и поставить заново, вход/данные
+      вернутся из Firestore.*
