@@ -77,7 +77,11 @@ jobs:
           # Диагностика: какие baseline-задачи видит gradle (поймает опечатку в имени задачи)
           ./gradlew :app:tasks --all --console=plain > tasks-all.txt 2>&1 || true
           grep -i baseline tasks-all.txt | head -20 || echo "::notice::baseline-задачи в :app:tasks не найдены"
-          ./gradlew :app:generateBaselineProfile --stacktrace --console=plain
+          # enabledRules: whitelist правил для прогона генерации (паттерн Kmtemplate) —
+          # без него BaselineProfileRule может не отработать на GMD-прогоне
+          ./gradlew :app:generateBaselineProfile \
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=BaselineProfile \
+            --stacktrace --console=plain
 
       - name: Verify generated profile
         run: |
@@ -87,6 +91,14 @@ jobs:
           echo "::notice::ALL-PROF (включая intermediates): ${ALL:-НЕТ}"
           GEN=$(find app/src/main/generated -type f 2>/dev/null | head -20 | tr '\n' ' ')
           echo "::notice::GENERATED-DIR: ${GEN:-пусто/нет}"
+          TR=$(find benchmark/build/outputs -name 'test-result.textproto' 2>/dev/null | head -1)
+          if [ -n "$TR" ]; then
+            echo "::notice::TEST-RESULT: $(head -c 1800 "$TR" | tr '\n' ' ')"
+          else
+            echo "::notice::TEST-RESULT: textproto не найден"
+          fi
+          ADD=$(find benchmark/build/outputs -path '*additional_output*' -type f 2>/dev/null | head -10 | tr '\n' ' ')
+          echo "::notice::ADDITIONAL-OUTPUT: ${ADD:-нет}"
           if ! printf '%s' "$DUMP" | grep -q '\.prof'; then
             echo "::error::baseline.prof нигде не найден (кроме intermediates) — куда-то положил не туда, см. дамп выше"
             exit 1
