@@ -31,19 +31,20 @@
 - **Базовая ветка: `main`.** Определяется по настройкам репозитория (`gh api repos/<owner>/<repo> --jq .default_branch` и доступным workflow), **не угадывается по имени** `main`/`master`.
 - **Один Gradle-модуль `:app`** (`settings.gradle.kts`), версии библиотек и плагинов — в **version catalog** `gradle/libs.versions.toml`; корневой `build.gradle.kts` объявляет плагины (`apply false`), модуль настраивается в `app/build.gradle.kts`.
 - **Версия приложения** задаётся в единственном месте: `val duoVersionName = "X.Y.Z"` в `app/build.gradle.kts`; `versionCode` вычисляется из неё автоматически (подробности — `docs/RELEASING.md`).
-- **SDK:** `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`; `applicationId = app.duo.home`, у debug-сборки суффикс `.debug` (две сборки ставятся на телефон одновременно).
+- **SDK:** `minSdk = 26`, `targetSdk = 35`, `compileSdk = 36` (поднят под Compose BOM 2026.05 в PR-7); `applicationId = app.duo.home`, у debug-сборки суффикс `.debug` (две сборки ставятся на телефон одновременно).
 - **Требования к сборке** (README, раздел «Разработчику»): JDK 17, Android SDK 35, `app/google-services.json` (получение — `docs/SETUP.md`).
 - **Команды сборки и тестов** (README):
   ```bash
   ./gradlew testDebugUnitTest   # unit-тесты логики
   ./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
   ```
-- **Тесты:** JVM unit-тесты в `app/src/test/` (JUnit 4). Исходников `app/src/androidTest/` в репозитории нет.
+- **Тесты:** JVM unit-тесты в `app/src/test/` (JUnit 4) — **251** `@Test` на 23.12.2026 (34 файла). Есть также instrumented-тесты в `app/src/androidTest/` (2 файла) — **в CI не запускаются** (нет эмулятора).
 - **CI/CD** (`.github/workflows/`):
   - `android-ci.yml` — на push в любые ветки (кроме тегов `v*`), `pull_request` и `workflow_dispatch`: unit-тесты + debug APK + артефакт + публикация скользящего пре-релиза `test-latest`;
-  - `release.yml` — на тег `vX.Y.Z`: релизный APK → GitHub Release с заметками из `CHANGELOG.md`.
-- **Документация:** `README.md`, `CHANGELOG.md` (Keep a Changelog + SemVer), `ROADMAP.md` (планы релизов), `ARCHITECTURE.md`, `docs/SETUP.md`, `docs/RELEASING.md`, `docs/DESIGN.md`, `docs/design/`, `docs/licenses/`, а также `firestore.rules` в корне.
-- `docs/ANDROID_ENGINEERING_PLAYBOOK.md` создан по итогам аудита от **12.12.2026** (ревизия `bf03c90`); создавать или переписывать его мимо отдельной задачи не следует.
+  - `release.yml` — на тег `vX.Y.Z`: релизный APK → GitHub Release с заметками из `CHANGELOG.md` (FCM-шага нет — S1 закрыт);
+  - `baseline-profile.yml` — `workflow_dispatch`: генерация Baseline/Startup Profile на эмуляторе (нужен KVM; ручной `cp` в `src/main/generated/baselineProfiles/`, т.к. `saveInSrc` не кладёт файлы сам).
+- **Документация:** `README.md`, `CHANGELOG.md` (Keep a Changelog + SemVer), `ROADMAP.md` (планы релизов), `ARCHITECTURE.md`, `docs/SETUP.md`, `docs/RELEASING.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, `docs/BENCHMARKS.md`, `docs/RELEASE-READINESS.md` (чек-лист 1.0.0), `docs/PLAN-2026-12-22.md` (план, выполнен), цикл документов сессий: `docs/AUDIT-2026-12-22.md`, `docs/DESIGN-PROPOSAL-2026-12-22.md`, `docs/FEEDBACK-2026-12-23.md`, `docs/AUDIT-2026-12-23.md`, `docs/RESEARCH-2026-12-23.md`, `docs/design/`, `docs/licenses/`, а также `firestore.rules` в корне.
+- `docs/ANDROID_ENGINEERING_PLAYBOOK.md` создан по итогам аудита от **12.12.2026** (ревизия `bf03c90`); **ревизия 23.12.2026** обновила §1–§3 (дата, состояние, CI) — переписывать остальные разделы мимо отдельной задачи не следует.
 
 ---
 
