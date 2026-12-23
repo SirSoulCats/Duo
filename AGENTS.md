@@ -40,7 +40,7 @@
   ```
 - **Тесты:** JVM unit-тесты в `app/src/test/` (JUnit 4) — **251** `@Test` на 23.12.2026 (34 файла). Есть также instrumented-тесты в `app/src/androidTest/` (2 файла) — **в CI не запускаются** (нет эмулятора).
 - **CI/CD** (`.github/workflows/`):
-  - `android-ci.yml` — на push в любые ветки (кроме тегов `v*`), `pull_request` и `workflow_dispatch`: unit-тесты + debug APK + артефакт + публикация скользящего пре-релиза `test-latest`;
+  - `android-ci.yml` — на push в любые ветки (кроме тегов `v*`), `pull_request` и `workflow_dispatch`: три job'а — **Lint** (debug-lint с аннотациями и артефактом), **Firestore rules tests** (правила против эмулятора), **Debug APK + unit tests** (артефакт + публикация скользящего пре-релиза `test-latest`);
   - `release.yml` — на тег `vX.Y.Z`: релизный APK → GitHub Release с заметками из `CHANGELOG.md` (FCM-шага нет — S1 закрыт);
   - `baseline-profile.yml` — `workflow_dispatch`: генерация Baseline/Startup Profile на эмуляторе (нужен KVM; ручной `cp` в `src/main/generated/baselineProfiles/`, т.к. `saveInSrc` не кладёт файлы сам).
 - **Документация:** `README.md`, `CHANGELOG.md` (Keep a Changelog + SemVer), `ROADMAP.md` (планы релизов), `ARCHITECTURE.md`, `docs/SETUP.md`, `docs/RELEASING.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, `docs/BENCHMARKS.md`, `docs/RELEASE-READINESS.md` (чек-лист 1.0.0), `docs/PLAN-2026-12-22.md` (план, выполнен), цикл документов сессий: `docs/AUDIT-2026-12-22.md`, `docs/DESIGN-PROPOSAL-2026-12-22.md`, `docs/FEEDBACK-2026-12-23.md`, `docs/AUDIT-2026-12-23.md`, `docs/RESEARCH-2026-12-23.md`, `docs/design/`, `docs/licenses/`, а также `firestore.rules` в корне.

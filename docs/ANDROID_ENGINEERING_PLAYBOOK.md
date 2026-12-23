@@ -71,11 +71,11 @@ Firebase-конфигурации/правил/индексов/functions/CI, `f
   гоняются**. Локально в сессии 23.12 ничего не запускалось (нет JDK/SDK в
   песочнице) — верификация через CI check-runs PR (зелёные прогоны main:
   `51262761851`, `51247925316`, `51247894382`, `51239265867`).
-- **Главные подтверждённые риски:** отсутствие автотестов правил Firestore
-  (`rules-tests/` есть, но не в CI — проверить статус отдельно); отсутствие
-  instrumented/Compose-UI тестов в CI; `runBlocking` в фоновых путях
-  нотификаций; CI не запускает `lint`; локальная верификация без JDK
-  невозможна. Список — §15.
+- **Главные подтверждённые риски:** отсутствие instrumented/Compose-UI тестов
+  в CI (нет эмулятора в `build`-job); `runBlocking` в фоновых путях
+  нотификаций; локальная верификация без JDK невозможна. Список — §15.
+  *(Поправка ревизии: автотесты правил Firestore **есть** и гоняются в CI —
+  job `firestore-rules`; lint тоже есть — см. §3.3.)*
 
 ---
 
@@ -117,7 +117,7 @@ Firebase-конфигурации/правил/индексов/functions/CI, `f
 | Сборка: JDK 17 (temurin), `testDebugUnitTest` + `assembleDebug`, артефакт `duo-debug-apk`, prerelease `test-latest` | `.github/workflows/android-ci.yml` |
 | Релизы: теги `v*` | `.github/workflows/release.yml` |
 | **(новое 23.12)** Baseline Profile: `workflow_dispatch`, эмулятор (KVM), генерация `baseline-prof`/`startup-prof` + ручной `cp` в `src/main/generated/baselineProfiles/` (штатный `saveInSrc` не срабатывает) | `.github/workflows/baseline-profile.yml`, run `51247925316` SUCCESS |
-| **`lint` в CI не вызывается; detekt/ktlint/spotless в проекте отсутствуют** | `android-ci.yml` + `grep` по `gradle/libs.versions.toml`, `app/build.gradle.kts` |
+| **(ревизия 23.12 — было неверно в §3.3 от 12.12)** В CI **есть** job `lint` (debug-lint + аннотации + артефакт `lint-reports`), job `firestore-rules` (правила Firestore против эмулятора, Node 22 + JDK 25) и job `build` (тесты + debug APK); detekt/ktlint/spotless в проекте отсутствуют | `.github/workflows/android-ci.yml` (проверено по файлу и check-runs PR #58: Lint pass 5m4s, Firestore rules pass 43s, Debug APK + unit tests pass 2m37s) |
 
 ---
 
