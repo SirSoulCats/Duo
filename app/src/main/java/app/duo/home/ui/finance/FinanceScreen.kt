@@ -207,7 +207,7 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
     }
 
     s.editingExpense?.let { e -> ExpenseEditorSheet(initial = e, s = s, viewModel = viewModel) }
-    s.editingRecurring?.let { r -> RecurringEditorSheet(initial = r, viewModel = viewModel) }
+    s.editingRecurring?.let { r -> RecurringEditorSheet(initial = r, s = s, viewModel = viewModel) }
     s.paying?.let { st -> PayDialog(st, s, viewModel) }
     s.addingReading?.let { t -> ReadingDialog(t, s, viewModel) }
     if (s.tariffsOpen) TariffsSheet(s, viewModel)
@@ -606,7 +606,7 @@ private fun RecurringRow(st: RecurringStatus, s: FinanceUiState, viewModel: Fina
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editRecurring(r) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Text(app.duo.home.data.model.ExpenseCategories.emojiFor(r.category), fontSize = 24.sp)
+                Text(s.categoryEmoji(r.category), fontSize = 24.sp)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

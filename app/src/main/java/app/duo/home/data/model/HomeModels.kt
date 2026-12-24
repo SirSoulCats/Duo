@@ -524,6 +524,10 @@ data class FinanceSettings(
     val monthlyBudget: Double = 0.0,
     /** Пользовательские категории трат семьи (добавляются в редакторе траты). */
     val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
+    /** У4 (фидбек 24.12): убранные из списка встроенные категории (имена); история трат сохраняется. */
+    val hiddenCategories: List<String> = emptyList(),
+    /** У4: правки эмодзи встроенных категорий: имя встроенной → эмодзи (название встроенной не меняется). */
+    val builtinEmoji: Map<String, String> = emptyMap(),
     /**
      * Лимиты по категориям (PR-6): имя категории → сумма в месяц (0/нет ключа — лимита нет).
      * Показываются в статистике месяца вместе с темпом.
