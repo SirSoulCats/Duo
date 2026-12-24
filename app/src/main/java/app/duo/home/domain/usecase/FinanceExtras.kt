@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /**
- * PR-6 (идеи Cashew, только свои идеи): темп месяца, тепловая карта и CSV-экспорт.
+ * PR-6 (идеи Cashew, только свои идеи): темп месяца и CSV-экспорт.
  * Чистая логика без Android — покрывается юнит-тестами.
  */
 object PaceMath {
@@ -24,32 +24,6 @@ object PaceMath {
         val expected = budget * frac
         val forecast = if (frac > 0) spent / frac else spent
         return Pace(expected, forecast, spent > expected)
-    }
-}
-
-/** Тепловая карта месяца: по ячейке на день, интенсивность — сумма трат дня. */
-object HeatmapMath {
-    data class Cell(val date: LocalDate, val total: Double)
-
-    /** Все дни месяца с суммами трат («переводы» settle не считаем). */
-    fun cells(month: YearMonth, expenses: List<Expense>): List<Cell> {
-        val totals = mutableMapOf<LocalDate, Double>()
-        for (e in expenses) {
-            if (e.isSettle || e.date <= 0) continue
-            val d = Dates.epochMillisToLocalDate(e.date)
-            if (YearMonth.from(d) != month) continue
-            totals[d] = (totals[d] ?: 0.0) + e.amount
-        }
-        return (1..month.lengthOfMonth()).map { day ->
-            val date = month.atDay(day)
-            Cell(date, totals[date] ?: 0.0)
-        }
-    }
-
-    /** Прозрачность ячейки: 0 — пустой день, иначе 0.12…0.85 по отношению к максимуму месяца. */
-    fun alpha(total: Double, max: Double): Float {
-        if (total <= 0 || max <= 0) return 0f
-        return (0.12 + 0.73 * (total / max)).toFloat().coerceIn(0.12f, 0.85f)
     }
 }
 
