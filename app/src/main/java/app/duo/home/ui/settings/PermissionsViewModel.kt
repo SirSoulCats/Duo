@@ -20,13 +20,6 @@ class PermissionsViewModel @Inject constructor(
     val promoFromSms: StateFlow<Boolean> = localState.promoFromSms
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    val geminiApiKey: StateFlow<String> = localState.geminiApiKey
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-
-    fun saveGeminiKey(key: String) {
-        viewModelScope.launch { localState.setGeminiApiKey(key) }
-    }
-
     fun setCalendarLog(enabled: Boolean) {
         viewModelScope.launch { localState.setCalendarLogEnabled(enabled) }
     }

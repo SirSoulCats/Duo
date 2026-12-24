@@ -19,7 +19,6 @@ import app.duo.home.domain.usecase.TaskCompleter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -126,23 +125,12 @@ class TasksViewModel @Inject constructor(
     private val haptics: DuoHaptics,
     private val partnerPush: app.duo.home.notifications.PartnerPush,
     private val notificationPrefs: NotificationPreferences,
-    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
-    /** «Умный» голосовой ввод (Ф10): с ключом Gemini чистит заголовок и достаёт дату;
-     *  без ключа — локальный [VoiceTaskParser.plain] (дата + чистка заголовка). */
+    /** Голосовой ввод задачи (Ф10): локальный разбор даты и чистка заголовка. */
     fun polishVoice(raw: String, onResult: (title: String, dueIso: String?) -> Unit) {
         viewModelScope.launch {
-            val key = localState.geminiApiKey.first().trim()
-            val parsed = if (key.isNotEmpty()) {
-                val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                    app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
-                    app.duo.home.core.ai.VoiceTaskParser.decl(),
-                    key,
-                )
-                app.duo.home.core.ai.VoiceTaskParser.parseArgs(args)
-            } else null
-            val result = parsed ?: app.duo.home.core.ai.VoiceTaskParser.plain(raw)
+            val result = app.duo.home.core.ai.VoiceTaskParser.plain(raw)
             onResult(result.title, result.dueIso)
         }
     }

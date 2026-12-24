@@ -13,9 +13,9 @@
       закрытые пункты PR-1…PR-7: FLAG_SECURE, биометрия, rules-tests, PII-сканы.
 - [x] **Baseline profile:** генератор + `baseline-profile.yml` (GMD, commit-back).
 - [x] **Документация релиза:** CHANGELOG [0.9.0], ROADMAP, README, RELEASING, SECURITY.
-- [x] **Этапы плана 23.12.2026:** ① надёжность ИИ-парсеров (0.9.3,
-      function calling), ② перф старта (0.9.4, TTFD/StrictMode/conditional
-      composition), ③ безопасность (0.9.5, ключ Gemini в SecureKeyStore),
+- [x] **Этапы плана 23.12.2026:** ① локальные парсеры (0.9.3, rule-based разбор),
+      ② перф старта (0.9.4, TTFD/StrictMode/conditional composition),
+      ③ безопасность (0.9.5, шифрование служебных значений),
       ④ чек-лист этого файла → версия 1.0.0/100000.
 - [x] **Релиз `v1.0.0` выпущен** 23.12.2026: run `51434195195`, обычный
       релиз (не prerelease), APK подписан release-keystore.

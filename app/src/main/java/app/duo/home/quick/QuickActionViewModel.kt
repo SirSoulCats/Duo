@@ -54,7 +54,6 @@ class QuickActionViewModel @Inject constructor(
     private val shopping: ShoppingRepository,
     private val statusUpdater: StatusUpdater,
     private val haptics: DuoHaptics,
-    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val ui = MutableStateFlow(QuickUiState())
@@ -114,23 +113,13 @@ class QuickActionViewModel @Inject constructor(
         ).map { }
     }
 
-    /** 🎤 Ф11 (§3.1): голосовой ввод покупок — сразу N позиций (Gemini при ключе, иначе plain). */
+    /** 🎤 Ф11 (§3.1): голосовой ввод покупок — сразу N позиций локальным парсером. */
     fun addShoppingVoice(raw: String) {
         val me = ui.value.me ?: return
         if (ui.value.busy) return
         ui.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            val key = localState.geminiApiKey.first().trim()
-            val items = if (key.isNotEmpty()) {
-                val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                    app.duo.home.core.ai.VoiceShoppingParser.prompt(raw),
-                    app.duo.home.core.ai.VoiceShoppingParser.decl(),
-                    key,
-                )
-                app.duo.home.core.ai.VoiceShoppingParser.parseArgs(args) ?: app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
-            } else {
-                app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
-            }
+            val items = app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
             if (items.isEmpty()) {
                 ui.update { it.copy(busy = false, error = "Не разобрал речь, попробуйте ещё") }
                 return@launch
@@ -158,23 +147,14 @@ class QuickActionViewModel @Inject constructor(
 
     fun saveLink(link: SmartClipboard.Insight.Link) = run("Ссылка сохранена 🔗") { me, _ ->
         dashboard.saveLink(me.familyId, SavedLink(url = link.url, category = link.category, title = link.host))
-            .onSuccess { saved -> app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, me.familyId, saved) }
+            .onSuccess { saved -> app.duo.home.core.ai.LinkSorter.refine(dashboard, me.familyId, saved) }
             .map { }
     }
 
-    /** Голосовой ввод задачи: без ключа — локальный [VoiceTaskParser.plain]; с ключом — Gemini, иначе plain. */
+    /** Голосовой ввод задачи: локальный разбор даты и чистка заголовка. */
     fun polishVoice(raw: String, onResult: (String) -> Unit) {
         viewModelScope.launch {
-            val key = localState.geminiApiKey.first().trim()
-            val ai = if (key.isNotEmpty()) {
-                val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                    app.duo.home.core.ai.VoiceTaskParser.prompt(raw),
-                    app.duo.home.core.ai.VoiceTaskParser.decl(),
-                    key,
-                )
-                app.duo.home.core.ai.VoiceTaskParser.parseArgs(args)
-            } else null
-            val parsed = ai ?: app.duo.home.core.ai.VoiceTaskParser.plain(raw)
+            val parsed = app.duo.home.core.ai.VoiceTaskParser.plain(raw)
             onResult(parsed.title.take(140))
         }
     }

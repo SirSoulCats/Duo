@@ -1,16 +1,11 @@
 package app.duo.home.core.ai
 
 import app.duo.home.data.model.ExpenseCategories
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.LocalDate
-import java.util.Locale
 
 /**
- * Умный голосовой ввод траты (PR-6, диктовка): диктовка → название, сумма, категория, дата.
- * [plain] работает без ключа (число из текста → сумма, остаток → название); с ключом Gemini
- * structured output через function calling ([decl]/[parseArgs], исследование 23.12 §2.1) —
- * построчный [parse] оставлен как legacy-путь.
+ * Голосовой ввод траты: локальные правила достают название, сумму, категорию и дату.
+ * Разбор выполняется на устройстве, без сети и API-ключа.
  */
 object VoiceExpenseParser {
 
@@ -22,43 +17,7 @@ object VoiceExpenseParser {
         val dateIso: String? = null,
     )
 
-    fun prompt(dictation: String, categories: List<String>): String = buildString {
-        appendLine("Ты помогаешь оформить трату в приложении для пары Duo (русский язык).")
-        appendLine("Диктовка: «$dictation»")
-        appendLine("Категории: ${categories.joinToString(", ")}")
-        append("Вызови функцию set_expense: title — короткое название (магазин или что купили), с большой буквы, без смайликов; amount — сумма в рублях числом (без единиц), если суммы нет — поле не передавай; category — только из списка, если явно названа или однозначно понятна; date — YYYY-MM-DD только если назван конкретный день (сегодня, вчера, завтра, 15 декабря).")
-    }
-
-    /** Схема function calling: title обязателен; amount/category/date опциональны (нет суммы → plain). */
-    fun decl(): GeminiClient.FunctionDecl = GeminiClient.FunctionDecl(
-        name = "set_expense",
-        description = "Оформить трату из диктовки: название, сумма, категория и дата",
-        parameters = JSONObject()
-            .put("type", "object")
-            .put(
-                "properties",
-                JSONObject()
-                    .put("title", JSONObject().put("type", "string").put("description", "Короткое название траты, с большой буквы"))
-                    .put("amount", JSONObject().put("type", "number").put("description", "Сумма в рублях, число без единиц"))
-                    .put("category", JSONObject().put("type", "string").put("description", "Одна из названных категорий, если понятна"))
-                    .put("date", JSONObject().put("type", "string").put("description", "Дата YYYY-MM-DD, если назван конкретный день")),
-            )
-            .put("required", JSONArray().put("title")),
-    )
-
-    /** Разбор аргументов functionCall; null — нет title или суммы (вызывающий оставляет plain). */
-    fun parseArgs(args: JSONObject?): Structured? {
-        if (args == null) return null
-        val title = args.optString("title").trim().takeIf { it.isNotBlank() }?.take(140) ?: return null
-        val amount = args.optDouble("amount", -1.0).takeIf { it > 0 } ?: return null
-        val category = args.optString("category").trim().takeIf { it.isNotBlank() && it != "-" }
-        val dateIso = args.optString("date").trim().takeIf { it.matches(Regex("""\d{4}-\d{2}-\d{2}""")) }?.let { iso ->
-            runCatching { java.time.LocalDate.parse(iso) }.getOrNull()?.let { iso }
-        }
-        return Structured(title, amount, category, dateIso)
-    }
-
-    /** Разбор построчного ответа модели (legacy); null — нет TITLE или AMOUNT (вызывающий оставляет plain-разбор). */
+    /** Разбор локального текстового формата TITLE/AMOUNT/CATEGORY/DATE. */
     fun parse(output: String?): Structured? {
         if (output.isNullOrBlank()) return null
         var title: String? = null
@@ -89,13 +48,11 @@ object VoiceExpenseParser {
     }
 
     /**
-     * Разбор без ключа: название, сумма, категория и дата — правилами, офлайн.
+     * Локальный разбор диктовки без сети:
      *  - сумма: у валюты («350 руб», «50₽», «500 р.»), иначе первое число (запятая = десятичная);
      *  - дата: через [DatePhraseParser] (фраза вырезается, чтобы не попасть в сумму/название);
      *  - категория: [ExpenseCategories.guess] по ключевым словам (магазин/сервис);
      *  - название: убираем сумму, валюту и вводные глаголы («купил», «потратил»…).
-     * Gemini при наличии ключа перезаполняет умнее, но этот путь уже закрывает базовый
-     * голосовой ввод трат без ключа.
      */
     fun plain(dictation: String, now: LocalDate = LocalDate.now()): Structured {
         val raw = dictation.trim()
@@ -111,7 +68,7 @@ object VoiceExpenseParser {
         amountMatch?.range?.let { title = title.removeRange(it) }
         title = title.replace(
             Regex(
-                """^(купил[аи]?|куплю|потратил[аи]?|заплатил[аи]?|оплатил[аи]?|стоит|цена|стоимость|не забыть|надо|нужно|запланировал|заказал|заказать|оплатить|приобрёл|приобрела|взял[аи]?)\b[\s,:.!?\-–—]*""",
+                """^(купил[аи]?|куплю|потратил[аи]?|заплатил[аи]?|оплатил[аи]?|стоит|цена|стоимость|не забыть|надо|нужно|запланировал|заказал|заказать|оплатить|приобрёл|приобрела|взял[аи]?)(?![\p{L}\p{N}])[\s,:.!?\-–—]*""",
                 RegexOption.IGNORE_CASE,
             ),
             " ",

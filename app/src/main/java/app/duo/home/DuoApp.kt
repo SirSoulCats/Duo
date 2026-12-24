@@ -10,7 +10,6 @@ import app.duo.home.core.util.CrashReporter
 import app.duo.home.core.util.DevResetGuard
 import app.duo.home.core.theme.ThemeMode
 import app.duo.home.data.preferences.AppearancePreferences
-import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.notifications.DuoNotificationChannels
 import app.duo.home.sync.DeviceHeartbeatWorker
 import app.duo.home.sync.NotificationPollWorker
@@ -30,7 +29,6 @@ class DuoApp : Application(), WorkConfiguration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var appearance: AppearancePreferences
-    @Inject lateinit var localState: LocalStatePreferences
     @Inject lateinit var pokeWatcher: PokeWatcher
     @Inject lateinit var nudgeWatcher: NudgeWatcher
     @Inject lateinit var paymentReminderWatcher: PaymentReminderWatcher
@@ -69,8 +67,6 @@ class DuoApp : Application(), WorkConfiguration.Provider {
         CrashReporter.install(this)
         DuoNotificationChannels.ensureCreated(this)
         appScope.launch { initAppearanceOnFirstLaunch() }
-        // AUDIT §5.4 (23.12): разовая миграция ключа Gemini в зашифрованное хранилище.
-        appScope.launch { localState.migrateGeminiKeyIfPlain() }
         DeviceHeartbeatWorker.schedule(this)
         // Уведомления «тык» / «подпихнуть» / платежи: слушатели живут столько, сколько процесс
         // (раньше — столько, сколько MainViewModel, и после закрытия экрана больше не перезапускались).

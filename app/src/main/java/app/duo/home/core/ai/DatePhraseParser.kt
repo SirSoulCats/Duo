@@ -54,19 +54,19 @@ object DatePhraseParser {
     )
 
     private val DOW = Regex(
-        "(?:в|по|на)?\\s*(понедельник[ауем]*|вторник[ауем]*|сред[ауе]|четверг[ауем]*|пятниц[ауем]+|суббот[ауем]+|воскресень[еяюм]+)\\b",
+        "(?:в|по|на)?\\s*(понедельник[ауем]*|вторник[ауем]*|сред[ауе]|четверг[ауем]*|пятниц[ауем]+|суббот[ауем]+|воскресень[еяюм]+)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
 
     private val MONTHNAME = Regex(
-        "\\b(\\d{1,2})\\s+(январ[ья]|феврал[ья]|март[ае]|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|август[ае]|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья])(?:\\s+(\\d{4}|\\d{2}))?\\b",
+        "\\b(\\d{1,2})\\s+(январ[ья]|феврал[ья]|март[ае]|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|август[ае]|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья])(?:\\s+(\\d{4}|\\d{2}))?(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
 
     private val NUMERIC = Regex("\\b(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{2,4}))?\\b")
 
     private val THROUGH = Regex(
-        "через\\s+(\\d+)\\s*(день|дня|дней|сутк[аи]|недел[юиь]|месяц[аев]?)\\b",
+        "через\\s+(\\d+)\\s*(день|дня|дней|сутк[аи]|недел[юиь]|месяц[аев]?)(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE,
     )
 
@@ -100,14 +100,16 @@ object DatePhraseParser {
             val day = m.groupValues[1].toIntOrNull() ?: return null
             val month = m.groupValues[2].toIntOrNull() ?: return null
             if (day !in 1..31 || month !in 1..12) return null
-            val year = if (m.groupValues[3].isBlank()) {
+            val yearText = m.groupValues[3]
+            val year = if (yearText.isBlank()) {
                 // без года принимаем только однозначный d.m (день>12 или месяц>12),
                 // иначе это может быть цена вроде «3.5» — не трогаем
                 if (day > 12 || month > 12) now.year else return null
             } else {
-                resolveYear(m.groupValues[3], now) ?: return null
+                resolveYear(yearText, now) ?: return null
             }
-            return Match(coerceFuture(LocalDate.of(year, month, day), now), m.range)
+            val date = LocalDate.of(year, month, day)
+            return Match(if (yearText.isBlank()) coerceFuture(date, now) else date, m.range)
         }
 
         THROUGH.find(t)?.let { m ->

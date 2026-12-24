@@ -296,22 +296,12 @@ class KitchenViewModel @Inject constructor(
         }
     }
 
-    /** 🎤 Ф11 (§3.1): голосовой ввод покупок — Gemini при наличии ключа, иначе plain; N позиций сразу. */
+    /** 🎤 Ф11 (§3.1): голосовой ввод покупок — локальный разбор, N позиций сразу. */
     fun addVoiceShopping(raw: String) {
         val m = me.value ?: return
         if (m.familyId.isBlank()) return
         viewModelScope.launch {
-            val key = localState.geminiApiKey.first().trim()
-            val items = if (key.isNotEmpty()) {
-                val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                    app.duo.home.core.ai.VoiceShoppingParser.prompt(raw),
-                    app.duo.home.core.ai.VoiceShoppingParser.decl(),
-                    key,
-                )
-                app.duo.home.core.ai.VoiceShoppingParser.parseArgs(args) ?: app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
-            } else {
-                app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
-            }
+            val items = app.duo.home.core.ai.VoiceShoppingParser.plain(raw)
             if (items.isEmpty()) {
                 ui.update { it.copy(message = "Не разобрал речь, попробуйте ещё") }
                 return@launch

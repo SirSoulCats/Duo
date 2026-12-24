@@ -377,8 +377,8 @@ class DashboardViewModel @Inject constructor(
                     haptics.success()
                     transient.update { it.copy(message = "Ссылка сохранена 🔗") }
                     dismissClipboard(markHandled = true)
-                    // ИИ-уточнение категории в фоне (молча, без ключа — без изменений).
-                    app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, saved)
+                    // Локальное уточнение категории по хосту и URL, без сети.
+                    app.duo.home.core.ai.LinkSorter.refine(dashboard, m.familyId, saved)
                 }
                 .onFailure { e -> transient.update { it.copy(message = "Не удалось сохранить: ${e.message}") } }
         }

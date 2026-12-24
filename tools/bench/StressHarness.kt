@@ -1,4 +1,3 @@
-import app.duo.home.core.ai.GeminiClient
 import app.duo.home.core.ai.LinkSorter
 import app.duo.home.core.ai.VoiceTaskParser
 import app.duo.home.core.parcel.ParcelParser
@@ -38,11 +37,6 @@ private fun main() {
     check("voice dash due", VoiceTaskParser.parse("TITLE: Позвонить маме\nDUE: -")?.dueIso == null)
     check("voice bad date", VoiceTaskParser.parse("TITLE: Убраться\nDUE: завтра")?.title == "Убраться")
     check("voice garbage null", VoiceTaskParser.parse("просто текст") == null)
-    // GeminiClient envelope
-    check("envelope ok", GeminiClient.parseEnvelope("""{"candidates":[{"content":{"parts":[{"text":"покупка"}]}}]}""") == "покупка")
-    check("envelope 429", GeminiClient.parseEnvelope("""{"error":{"code":429,"message":"quota"}}""") == null)
-    check("envelope empty", GeminiClient.parseEnvelope("""{"candidates":[]}""") == null)
-    check("envelope not-json", GeminiClient.parseEnvelope("garbage {{") == null)
     // LinkSorter
     check("cat exact", LinkSorter.parseCategory("покупка") == "покупка")
     check("cat prefixed", LinkSorter.parseCategory("  Рецепт. ") == "рецепт")
@@ -84,33 +78,6 @@ private fun main() {
         repeat(cnt) { sink += (VoiceTaskParser.parse(voices[it % voices.size])?.title?.length ?: 0) }
         if (sink == Int.MIN_VALUE) println(sink)
     }
-    bench("VoiceTaskParser.prompt", 100_000) { n ->
-        var sink = 0
-        val cnt = if (n < 0) -n else n
-        repeat(cnt) { sink += VoiceTaskParser.prompt("купить корм завтра и позвонить маме").length }
-        if (sink == Int.MIN_VALUE) println(sink)
-    }
-
-    val envelope = """{"candidates":[{"content":{"parts":[{"text":"покупка"}]}}],"usageMetadata":{"promptTokenCount":63,"candidatesTokenCount":3}}"""
-    val errEnvelope = """{"error":{"code":429,"message":"quota exceeded for gemini-3.5-flash-lite"}}"""
-    bench("GeminiClient.parseEnvelope (ok)", 200_000) { n ->
-        var sink = 0
-        val cnt = if (n < 0) -n else n
-        repeat(cnt) { sink += (GeminiClient.parseEnvelope(envelope)?.length ?: 0) }
-        if (sink == Int.MIN_VALUE) println(sink)
-    }
-    bench("GeminiClient.parseEnvelope (error-path)", 50_000) { n ->
-        var sink = 0
-        val cnt = if (n < 0) -n else n
-        repeat(cnt) { sink += (GeminiClient.parseEnvelope(errEnvelope)?.length ?: 0) }
-        if (sink == Int.MIN_VALUE) println(sink)
-    }
-    // Стресс: один огромный payload (1 МБ) — худший случай входа
-    val big = """{"candidates":[{"content":{"parts":[{"text":"""" + "x".repeat(1_000_000) + """"}]}}]}"""
-    val tBig = System.nanoTime()
-    GeminiClient.parseEnvelope(big)
-    println("  envelope 1MB single parse: ${(System.nanoTime() - tBig) / 1_000_000} ms")
-
     val cats = listOf("покупка", "рецепт", "свидание", "мем", "другое", "Категория: мем!", "не понял вопрос, попробуйте ещё раз")
     val catAdversarial = "слово ".repeat(90) + "покупка"
     bench("LinkSorter.parseCategory (смесь)", 200_000) { n ->
@@ -122,14 +89,6 @@ private fun main() {
         }
         if (sink == Int.MIN_VALUE) println(sink)
     }
-    bench("LinkSorter.prompt", 100_000) { n ->
-        var sink = 0
-        val cnt = if (n < 0) -n else n
-        repeat(cnt) { sink += LinkSorter.prompt("https://ozon.ru/p/123456", "Корм для кота премиум 2 кг").length }
-        if (sink == Int.MIN_VALUE) println(sink)
-    }
-    println("  prompt size (URL 26 + title 27): " + LinkSorter.prompt("https://ozon.ru/p/123456", "Корм для кота премиум 2 кг").length + " chars")
-
     val clipSamples = listOf(
         "Ozon: скидка 15% на первый заказ, промокод SALE2026 до 31.12.2026",
         "https://www.ozon.ru/product/123456789/?at=AbCdEfGhIjKlMnOpQrStUvWxYz",
@@ -166,7 +125,7 @@ private fun main() {
         repeat(cnt) { sink += InviteCodes.generate().length }
         if (sink == Int.MIN_VALUE) println(sink)
     }
-    val qrOk = InviteCodes.buildQrPayload("fam_ABC123", "4321")
+    val qrOk = InviteCodes.buildQrPayload("fam_ABC123", code)
     val qrBad = listOf("", "duo://join", "duo://join?code=1234", "http://x?family=a&code=12", null)
     bench("InviteCodes.parseQrPayload (смесь)", 200_000) { n ->
         var sink = 0

@@ -12,14 +12,13 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Шифрование чувствительных значений ключом Android Keystore (AES-256-GCM).
  *
- * Появился в аудите 23.12 (§5.4): ключ Gemini раньше лежал в DataStore открытым
- * текстом — при root/бэкапе телефона его легко вытащить. `androidx.security:crypto`
- * (EncryptedSharedPreferences) deprecated, поэтому минимальный собственный
- * шифровальщик поверх Keystore — по образцу [CredentialVault], но со своим
+ * Универсальный шифровальщик чувствительных локальных значений поверх Keystore.
+ * `androidx.security:crypto` (EncryptedSharedPreferences) deprecated, поэтому используется
+ * минимальный собственный шифровальщик по образцу [CredentialVault], со своим
  * ключом-алиасом, чтобы не трогать хранилище логина.
  *
  * Формат хранения: `enc:v1:<ivBase64>:<cipherTextBase64>` — префикс позволяет
- * отличить шифртекст от легаси-плейнтекста при чтении и при миграции.
+ * отличить шифртекст от других локальных значений при чтении.
  */
 object SecureKeyStore {
 
@@ -52,9 +51,6 @@ object SecureKeyStore {
             String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8)
         }.getOrNull()
     }
-
-    /** Значение похоже на API-ключ Gemini (AIza…) — критерий миграции легаси-плейнтекста. */
-    fun looksLikeGeminiKey(value: String): Boolean = value.startsWith("AIza")
 
     /** Уже зашифровано? */
     fun isEncrypted(value: String): Boolean = value.startsWith(PREFIX)

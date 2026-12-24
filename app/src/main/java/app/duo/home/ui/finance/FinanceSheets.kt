@@ -123,21 +123,14 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                // PR-6: диктовка траты — сразу сырой разбор (без ключа), затем Gemini уточняет.
+                // PR-6: диктовка траты разбирается локальными правилами.
                 VoiceMicIcon(
                     onText = { raw ->
                         val plain = VoiceExpenseParser.plain(raw)
                         if (plain.amount > 0) amount = amountText(plain.amount)
                         if (plain.title.isNotBlank()) title = plain.title
-                        // Локально (без ключа) сразу подставляем категорию и дату из речи.
-                        plain.category?.let { category = it }
+                        plain.category?.let { category = it; categoryTouched = true }
                         plain.dateIso?.let { date = it }
-                        viewModel.polishExpenseVoice(raw) { p ->
-                            title = p.title
-                            if (p.amount > 0) amount = amountText(p.amount)
-                            p.category?.let { category = it; categoryTouched = true }
-                            p.dateIso?.let { date = it }
-                        }
                     },
                     onError = { viewModel.notify(it) },
                 )

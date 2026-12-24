@@ -111,7 +111,6 @@ class HouseHubViewModel @Inject constructor(
     private val dashboard: DashboardRepository,
     private val haptics: DuoHaptics,
     private val parcelCollector: app.duo.home.core.parcel.ParcelCollector,
-    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -402,8 +401,8 @@ class HouseHubViewModel @Inject constructor(
                 onSuccess = { saved ->
                     haptics.success()
                     ui.update { it.copy(message = "Ссылка добавлена 🔗") }
-                    // Та же фоновая сортировка, что при «Поделиться → Duo» (без ручной кнопки).
-                    app.duo.home.core.ai.LinkSorter.refine(dashboard, localState, m.familyId, saved)
+                    // Локальное уточнение категории по хосту и URL, без сети.
+                    app.duo.home.core.ai.LinkSorter.refine(dashboard, m.familyId, saved)
                 },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )

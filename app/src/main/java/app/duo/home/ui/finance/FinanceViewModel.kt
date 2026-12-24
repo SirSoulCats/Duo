@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -101,7 +100,6 @@ class FinanceViewModel @Inject constructor(
     private val familyRepository: FamilyRepository,
     private val finance: FinanceRepository,
     private val haptics: DuoHaptics,
-    private val localState: app.duo.home.data.preferences.LocalStatePreferences,
 ) : ViewModel() {
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
@@ -435,25 +433,6 @@ class FinanceViewModel @Inject constructor(
         val action = state.value.undoAction
         consumeUndo()
         action?.invoke()
-    }
-
-    /**
-     * «Умная» диктовка траты (PR-6): с ключом Gemini — структура (название/сумма/категория/дата).
-     * Без ключа колбэк не вызывается — UI сразу подставляет [app.duo.home.core.ai.VoiceExpenseParser.plain].
-     */
-    fun polishExpenseVoice(raw: String, onResult: (app.duo.home.core.ai.VoiceExpenseParser.Structured) -> Unit) {
-        viewModelScope.launch {
-            val key = localState.geminiApiKey.first().trim()
-            if (key.isEmpty()) return@launch
-            val categories = ExpenseCategories.allWith(state.value.settings.customCategories).map { it.name }
-            val args = app.duo.home.core.ai.GeminiClient.callFunction(
-                app.duo.home.core.ai.VoiceExpenseParser.prompt(raw, categories),
-                app.duo.home.core.ai.VoiceExpenseParser.decl(),
-                key,
-            )
-            val parsed = app.duo.home.core.ai.VoiceExpenseParser.parseArgs(args) ?: return@launch
-            onResult(parsed)
-        }
     }
 
     /** CSV текущего месяца (разделитель `;`, BOM) — для «Поделиться» из шапки. */

@@ -1,15 +1,13 @@
 package app.duo.home.core.ai
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
-/** PR-6: диктовка траты — plain-разбор без ключа и разбор ответа Gemini. */
+/** Локальный разбор диктовки траты и текстового формата результата. */
 class VoiceExpenseParserTest {
-
-    // ------------------------------------------------------------------ plain
 
     @Test
     fun `plain extracts amount and leaves title`() {
@@ -36,11 +34,11 @@ class VoiceExpenseParserTest {
 
     @Test
     fun `plain extracts date without amount collision`() {
-        val p = VoiceExpenseParser.plain("заплатил за интернет 500 рублей 25 декабря", LocalDate.of(2026, 12, 24))
+        val p = VoiceExpenseParser.plain("заплатил за услуги 500 рублей 25 декабря", LocalDate.of(2026, 12, 24))
         assertEquals(500.0, p.amount, 0.01)
         assertEquals("2026-12-25", p.dateIso)
-        assertTrue(p.title.contains("интернет"))
-        assertNull(p.category) // «интернет» не ключевое слово категории → Другое → null
+        assertTrue(p.title.contains("услуги"))
+        assertNull(p.category) // «услуги» не являются ключевым словом категории → Другое → null.
     }
 
     @Test
@@ -49,8 +47,6 @@ class VoiceExpenseParserTest {
         assertEquals(0.0, p.amount, 0.01)
         assertEquals("кофе в кафе", p.title)
     }
-
-    // ------------------------------------------------------------------ parse
 
     @Test
     fun `parse reads four lines`() {
@@ -83,29 +79,5 @@ class VoiceExpenseParserTest {
         val p = VoiceExpenseParser.parse("TITLE: Такси\nAMOUNT: 700\nCATEGORY: -\nDATE: завтра")!!
         assertNull(p.dateIso)
         assertNull(p.category)
-    }
-
-    // ------------------------------------------------------------------ parseArgs (function calling)
-
-    @Test
-    fun `args parser reads full expense`() {
-        val args = JSONObject("""{"title":"Пятёрочка","amount":1250.5,"category":"Продукты","date":"2026-12-15"}""")
-        val p = VoiceExpenseParser.parseArgs(args)!!
-        assertEquals("Пятёрочка", p.title)
-        assertEquals(1250.5, p.amount, 0.01)
-        assertEquals("Продукты", p.category)
-        assertEquals("2026-12-15", p.dateIso)
-    }
-
-    @Test
-    fun `args parser without amount is null and tolerates missing optionals`() {
-        // суммы нет → null → вызывающий падает на plain (как и с AMOUNT: -)
-        assertNull(VoiceExpenseParser.parseArgs(JSONObject("""{"title":"Кофе"}""")))
-        assertNull(VoiceExpenseParser.parseArgs(null))
-        val p = VoiceExpenseParser.parseArgs(JSONObject("""{"title":"Такси","amount":700,"category":"-","date":"завтра"}"""))!!
-        assertEquals("Такси", p.title)
-        assertEquals(700.0, p.amount, 0.01)
-        assertNull(p.category)
-        assertNull(p.dateIso)
     }
 }

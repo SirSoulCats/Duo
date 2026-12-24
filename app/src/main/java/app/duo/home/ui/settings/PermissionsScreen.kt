@@ -24,14 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,9 +89,6 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
 
     // Промо из уведомлений и СМС
     val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
-    // Ключ Gemini для ИИ-функций
-    val geminiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
-    var geminiHelp by remember { mutableStateOf(false) }
     var smsGranted by remember { mutableStateOf(hasSmsPermission(context)) }
     var listenerGranted by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -194,24 +189,6 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
                 )
-                // Онбординг после сохранения ключа (замечание 22.12): где искать кнопки ИИ.
-                if (geminiHelp) {
-                    AlertDialog(
-                        onDismissRequest = { geminiHelp = false },
-                        title = { Text("✨ Gemini включён") },
-                        text = {
-                            Text(
-                                "🎤 Диктовка задач — микрофон в заголовке задачи и в окне «Быстро добавить»: говорите, Duo сделает заголовок и дату.\n\n" +
-                                    "🔗 Автосортировка ссылок — срабатывает сама после «Поделиться → Duo» (ручная кнопка-сортировщик убрана).\n\n" +
-                                    "Чат-режима нет — Gemini работает только этой диктовкой и автосортировкой.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { geminiHelp = false }) { Text("Понятно") }
-                        },
-                    )
-                }
                 Spacer(Modifier.height(12.dp))
                 DuoCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Настройки с ограниченным доступом", style = MaterialTheme.typography.titleMedium)
@@ -294,60 +271,6 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                                     else if (smsGranted) viewModel.setPromoFromSms(true)
                                     else smsLauncher.launch(Manifest.permission.RECEIVE_SMS)
                                 },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    DuoCard(modifier = Modifier.fillMaxWidth()) {
-                        Text("ИИ-функции (Gemini)", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "Умный голосовой ввод и автосортировка ссылок при «Поделиться». Ключ бесплатный, без карты: aistudio.google.com/apikey — он хранится только на этом устройстве и наружу не уходит. Без ключа ИИ-функции молча выключены. Важно про бесплатный тариф: Google может использовать содержимое запросов для улучшения своих продуктов (кроме EEA/Швейцарии/Великобритании) — не диктуйте и не вставляйте секреты.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        var keyDraft by remember(geminiKey) { mutableStateOf(geminiKey) }
-                        OutlinedTextField(
-                            value = keyDraft,
-                            onValueChange = { keyDraft = it },
-                            label = { Text("API-ключ Gemini") },
-                            singleLine = true,
-                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
-                            trailingIcon = {
-                                if (geminiKey.isNotBlank()) Icon(Icons.Filled.CheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DuoPrimaryButton(
-                                text = if (geminiKey.isBlank()) "Сохранить ключ" else "Обновить ключ",
-                                onClick = {
-                                    viewModel.saveGeminiKey(keyDraft)
-                                    if (keyDraft.isNotBlank()) geminiHelp = true
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (geminiKey.isNotBlank()) {
-                                Spacer(Modifier.width(8.dp))
-                                TextButton(onClick = { viewModel.saveGeminiKey(""); keyDraft = "" }) { Text("Очистить") }
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (geminiKey.isNotBlank()) "Ключ задан ✓ — ИИ включён" else "Ключ не задан — ИИ выключен",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (geminiKey.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Где кнопки: 🎤 микрофон — в заголовке задачи и в окне «Быстро добавить» (диктовка → задача с датой); " +
-                                    "🔗 автосортировка ссылок — сама после «Поделиться → Duo».",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
