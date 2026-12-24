@@ -53,6 +53,9 @@ object FinanceMath {
     fun monthOf(millis: Long): YearMonth = YearMonth.from(Dates.epochMillisToLocalDate(millis))
     fun monthTitle(month: YearMonth): String = month.format(monthTitle).replaceFirstChar { it.uppercase() }
 
+    /** У2: переход к произвольному периоду из шапки — не дальше текущего месяца (будущее не смотрим). */
+    fun boundMonth(target: YearMonth, current: YearMonth): YearMonth = minOf(target, current)
+
     fun money(v: Double): String {
         val r = abs(v).roundToInt()
         val grouped = r.toString().reversed().chunked(3).joinToString(" ").reversed()
