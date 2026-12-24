@@ -259,22 +259,37 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
             if (summary != null && summary.count > 0) {
                 MonthSummaryCard(s, summary, viewModel)
             }
-            if (s.filterCategory != null) {
+            if (s.filterCategory != null || s.filterPayer != null) {
                 Spacer(Modifier.height(2.dp))
-                FilterChip(
-                    selected = true,
-                    onClick = { viewModel.setCategoryFilter(null) },
-                    label = { Text("📂 ${s.filterCategory} — только эти траты") },
-                    trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр", modifier = Modifier.size(14.dp)) },
-                )
+                // У3: чипсы фильтров «рядом» — категория и «кто платил» в одну строку (прокрутка на узкой ширине).
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    if (s.filterCategory != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { viewModel.setCategoryFilter(null) },
+                            label = { Text("📂 ${s.filterCategory} — только эти траты") },
+                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр", modifier = Modifier.size(14.dp)) },
+                        )
+                    }
+                    if (s.filterPayer != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { viewModel.setPayerFilter(null) },
+                            label = { Text("👤 ${s.name(s.filterPayer)} — только эти траты") },
+                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр по плательщику", modifier = Modifier.size(14.dp)) },
+                        )
+                    }
+                }
             }
         }
         if (s.days.isEmpty()) {
             item {
-                if (s.filterCategory != null) {
+                val payerFilter = s.filterPayer
+                if (s.filterCategory != null || payerFilter != null) {
                     EmptyState(
                         emoji = "🔍",
-                        title = "В категории «${s.filterCategory}» пусто",
+                        title = s.filterCategory?.let { "В категории «$it» пусто" }
+                            ?: "У ${s.name(payerFilter!!)} трат нет",
                         hint = "За этот месяц таких трат нет. Нажмите чип сверху, чтобы снять фильтр и увидеть все траты.",
                     )
                 } else {
@@ -340,14 +355,15 @@ private fun ExpenseRow(e: Expense, s: FinanceUiState, onClick: () -> Unit) {
 
 /** Мини-бейдж «кто платил»: аватар + имя. */
 @Composable
-fun PayerBadge(uid: String, s: FinanceUiState, modifier: Modifier = Modifier) {
+fun PayerBadge(uid: String, s: FinanceUiState, modifier: Modifier = Modifier, selected: Boolean = false) {
     val m = s.member(uid)
     // П.4: единый маркер цвета пары — тинт-пилюля 12% + линия 3dp слева (цвет плательщика).
+    // selected (У3): подсветка в стиле выбранных строк статистики (accent 14%), линия маркера остаётся.
     val marker = if (m != null) parseHexColor(m.avatarColorHex) else MaterialTheme.colorScheme.outlineVariant
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(marker.copy(alpha = if (m != null) 0.12f else 0.06f))
+            .background(if (selected) DuoTheme.style.accent.copy(alpha = 0.14f) else marker.copy(alpha = if (m != null) 0.12f else 0.06f))
             .padding(start = 6.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -407,8 +423,12 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Платили:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                s.me?.let { me -> PayerBadge(uid = me.uid, s = s); Text(FinanceMath.money(summary.paidByMe), style = MaterialTheme.typography.bodySmall) }
-                PayerBadge(uid = s.partner.uid, s = s)
+                // У3: тап по пилюле — фильтр «кто платил» (повторный тап — снять).
+                s.me?.let { me ->
+                    PayerBadge(uid = me.uid, s = s, selected = s.filterPayer == me.uid, modifier = Modifier.clickable { viewModel.setPayerFilter(me.uid) })
+                    Text(FinanceMath.money(summary.paidByMe), style = MaterialTheme.typography.bodySmall)
+                }
+                PayerBadge(uid = s.partner.uid, s = s, selected = s.filterPayer == s.partner.uid, modifier = Modifier.clickable { viewModel.setPayerFilter(s.partner.uid) })
                 Text(FinanceMath.money(summary.paidByPartner), style = MaterialTheme.typography.bodySmall)
             }
         }

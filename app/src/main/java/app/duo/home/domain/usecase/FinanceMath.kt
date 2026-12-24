@@ -73,6 +73,11 @@ object FinanceMath {
     /** Траты месяца (устаревшие «переводы» не считаются). */
     fun inMonth(expenses: List<Expense>, month: YearMonth): List<Expense> = expenses.filter { !it.isSettle && it.date > 0 && monthOf(it.date) == month }
 
+    /** У3: фильтр списка по категории и плательщику — точное совпадение, null — без фильтра (можно оба сразу). */
+    fun applyFilters(list: List<Expense>, category: String?, payer: String?): List<Expense> = list
+        .let { l -> if (category == null) l else l.filter { (it.category.ifBlank { "Другое" }) == category } }
+        .let { l -> if (payer == null) l else l.filter { it.paidByUid == payer } }
+
     fun summary(expenses: List<Expense>, month: YearMonth, myUid: String?, partnerUid: String?): MonthSummary {
         val list = inMonth(expenses, month)
         val total = list.sumOf { it.amount }
