@@ -2,7 +2,6 @@ package app.duo.home.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.FinanceSettings
 import app.duo.home.data.model.TaskTags
@@ -16,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -50,6 +50,51 @@ object TagOps {
         list.add(target, item)
         return list
     }
+}
+
+/**
+ * Чистые операции над своими категориями трат — тестируются на JVM (по образцу [TagOps]).
+ * Возвращают **новые** настройки и не трогают остальные поля документа
+ * (тарифы, бюджет, лимиты, закреплённые) — регрессия Б1: операция не должна затирать документ.
+ */
+object CategoryOps {
+    /**
+     * Добавление: новая категория уходит в хвост списка, существующие сохраняются.
+     * `null` — имя пустое или занято (встроенное/своё, без учёта регистра).
+     */
+    fun add(settings: FinanceSettings, name: String, emoji: String): FinanceSettings? {
+        val clean = name.trim()
+        if (clean.isEmpty()) return null
+        val taken = ExpenseCategories.ALL.any { it.name.equals(clean, true) } ||
+            settings.customCategories.any { it.name.equals(clean, true) }
+        if (taken) return null
+        return settings.copy(
+            customCategories = settings.customCategories +
+                ExpenseCategories.CustomCategory(clean, emoji.ifBlank { "💸" }),
+        )
+    }
+
+    /**
+     * Переименование: меняет **только** целевую категорию, остальные и поля настроек сохраняются.
+     * `null` — новое имя пустое или занято другой категорией.
+     */
+    fun rename(settings: FinanceSettings, oldName: String, newName: String, emoji: String): FinanceSettings? {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return null
+        val clash = ExpenseCategories.ALL.any { it.name.equals(clean, true) && !it.name.equals(oldName, true) } ||
+            settings.customCategories.any { it.name.equals(clean, true) && !it.name.equals(oldName, true) }
+        if (clash) return null
+        return settings.copy(
+            customCategories = settings.customCategories.map {
+                if (it.name == oldName) ExpenseCategories.CustomCategory(clean, emoji.ifBlank { it.emoji }) else it
+            },
+        )
+    }
+
+    /** Удаление: убирает из списка только [name]; остальные категории и поля настроек сохраняются. */
+    fun remove(settings: FinanceSettings, name: String): FinanceSettings = settings.copy(
+        customCategories = settings.customCategories.filterNot { it.name == name },
+    )
 }
 
 /**
@@ -116,14 +161,6 @@ class TagsCategoriesViewModel @Inject constructor(
     private val settings = me.flatMapLatest { m ->
         if (m?.familyId.isNullOrBlank()) flowOf(FinanceSettings()) else finance.observeSettings(m!!.familyId)
     }
-
-    /** Полные настройки для записи (сохраняем все поля, не только категории). */
-    private val settingsNow: StateFlow<FinanceSettings> = settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), FinanceSettings())
-
-    /** Траты для подсчёта и переноса истории при переименовании категории. */
-    private val expensesNow: StateFlow<List<Expense>> = expenses
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     private val financeData = combine(expenses, settings) { e, s -> e to s }
 
@@ -249,17 +286,15 @@ class TagsCategoriesViewModel @Inject constructor(
         val fid = familyId ?: return
         val clean = name.trim()
         if (clean.isEmpty()) return
-        val st = settingsNow.value
-        val exists = ExpenseCategories.ALL.any { it.name.equals(clean, true) } ||
-            st.customCategories.any { it.name.equals(clean, true) }
-        if (exists) {
-            transient.update { it.copy(message = "Категория «$clean» уже есть", addCategoryOpen = false) }
-            return
-        }
-        val updated = st.copy(
-            customCategories = st.customCategories + ExpenseCategories.CustomCategory(clean, emoji.ifBlank { "💸" }),
-        )
         viewModelScope.launch {
+            // Б1: настройки читаем в момент записи. Прежняя StateFlow-обёртка (settingsNow)
+            // никем не собиралась и всегда отдавала пустой документ — новая категория
+            // затирала старые, а тарифы/бюджет/лимиты/закреплённые сбрасывались в ноль.
+            val updated = CategoryOps.add(settings.first(), clean, emoji)
+            if (updated == null) {
+                transient.update { it.copy(message = "Категория «$clean» уже есть", addCategoryOpen = false) }
+                return@launch
+            }
             finance.saveSettings(fid, updated).fold(
                 onSuccess = { transient.update { it.copy(addCategoryOpen = false, message = "Категория «$clean» добавлена") } },
                 onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
@@ -281,23 +316,17 @@ class TagsCategoriesViewModel @Inject constructor(
         val fid = familyId ?: return
         val clean = newName.trim()
         if (clean.isEmpty()) return
-        val st = settingsNow.value
-        val clash = ExpenseCategories.ALL.any { it.name.equals(clean, true) && !it.name.equals(old.name, true) } ||
-            st.customCategories.any { it.name.equals(clean, true) && !it.name.equals(old.name, true) }
-        if (clash) {
-            transient.update { it.copy(message = "Категория «$clean» уже есть") }
-            return
-        }
-        val updated = st.copy(
-            customCategories = st.customCategories.map {
-                if (it.name == old.name) ExpenseCategories.CustomCategory(clean, emoji.ifBlank { it.emoji }) else it
-            },
-        )
         viewModelScope.launch {
+            // Б1: свежее чтение настроек и трат перед записью (см. addCategory).
+            val updated = CategoryOps.rename(settings.first(), old.name, clean, emoji)
+            if (updated == null) {
+                transient.update { it.copy(message = "Категория «$clean» уже есть") }
+                return@launch
+            }
             finance.saveSettings(fid, updated).fold(
                 onSuccess = {
                     var migrated = 0
-                    for (e in expensesNow.value) {
+                    for (e in expenses.first()) {
                         if (e.category.equals(old.name, true)) {
                             finance.updateExpense(fid, e.copy(category = clean)).onSuccess { migrated++ }
                         }
@@ -326,9 +355,9 @@ class TagsCategoriesViewModel @Inject constructor(
     fun confirmDeleteCategory() {
         val cat = transient.value.deleteCategory ?: return
         val fid = familyId ?: return
-        val st = settingsNow.value
-        val updated = st.copy(customCategories = st.customCategories.filterNot { it.name == cat.name })
         viewModelScope.launch {
+            // Б1: свежее чтение настроек перед записью — удаление не должно затирать документ.
+            val updated = CategoryOps.remove(settings.first(), cat.name)
             finance.saveSettings(fid, updated).fold(
                 onSuccess = {
                     transient.update {

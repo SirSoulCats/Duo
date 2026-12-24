@@ -59,6 +59,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.util.EmojiOnly
 
 /**
  * П.3 «Категории и теги» (Ещё → Настройки): словарь тегов задач (порядок ↑↓, переименование
@@ -375,11 +376,12 @@ private fun CategoryDialog(
                         FilterChip(selected = emoji == e, onClick = { emoji = e }, label = { Text(e) })
                     }
                 }
-                // Свой смайлик (замечание 23.12): вставьте любой эмодзи — он и станет иконкой категории.
+                // Свой смайлик (замечание 23.12, Б2 24.12): принимается только эмодзи —
+                // текст и цифры отбрасываются при вводе, в поле не попадают.
                 OutlinedTextField(
                     value = emoji,
-                    onValueChange = { emoji = it.take(8) },
-                    label = { Text("Свой эмодзи — вставьте любое") },
+                    onValueChange = { emoji = EmojiOnly.filter(it).take(8) },
+                    label = { Text("Свой эмодзи — вставьте любое (только эмодзи)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
