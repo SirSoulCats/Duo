@@ -461,10 +461,4 @@ class FinanceViewModel @Inject constructor(
         val s = state.value
         return app.duo.home.domain.usecase.CsvExport.expenses(s.days.flatMap { it.items }) { u -> s.name(u) }
     }
-
-    /** Тепловая карта: показать сумму дня в снекбаре. */
-    fun peekDay(date: LocalDate, total: Double) = ui.update {
-        val month = date.month.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, java.util.Locale.forLanguageTag("ru"))
-        it.copy(message = "${date.dayOfMonth} $month · ${FinanceMath.money(total)}")
-    }
 }

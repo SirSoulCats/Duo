@@ -84,7 +84,6 @@ import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.MeterType
 import app.duo.home.domain.usecase.FinanceMath
-import app.duo.home.domain.usecase.HeatmapMath
 import app.duo.home.domain.usecase.PaceMath
 import app.duo.home.domain.usecase.RecurringStatus
 import app.duo.home.ui.kitchen.KitchenViewModel
@@ -239,7 +238,6 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
             }
             if (summary != null && summary.count > 0) {
                 MonthSummaryCard(s, summary, viewModel)
-                HeatmapMonth(s, viewModel)
             }
             if (s.filterCategory != null) {
                 Spacer(Modifier.height(2.dp))
@@ -477,56 +475,6 @@ private fun PinnedRow(s: FinanceUiState, viewModel: FinanceViewModel) {
                 )
             }
         }
-    }
-}
-
-/**
- * PR-6: тепловая карта месяца (Cashew-heatmap) — интенсивность дня = сумма трат,
- * тап по ячейке показывает сумму в снекбаре.
- */
-@Composable
-private fun HeatmapMonth(s: FinanceUiState, viewModel: FinanceViewModel) {
-    val cells = remember(s.month, s.expenses) { HeatmapMath.cells(s.month, s.expenses) }
-    val max = cells.maxOf { it.total }
-    if (max <= 0) return
-    Spacer(Modifier.height(10.dp))
-    DuoLabel("Тепловая карта")
-    Spacer(Modifier.height(4.dp))
-    val dayNames = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        dayNames.forEach { d ->
-            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
-                Text(d, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    Spacer(Modifier.height(4.dp))
-    // Понедельник = первая колонка: у LocalDate dayOfWeek Mon=1 … Sun=7 → сдвиг 0..6.
-    val offset = cells.first().date.dayOfWeek.value % 7
-    val padded = List<HeatmapMath.Cell?>(offset) { null } + cells
-    padded.chunked(7).forEach { week ->
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            week.forEach { cell ->
-                if (cell == null) {
-                    Box(Modifier.size(20.dp))
-                } else {
-                    val a = HeatmapMath.alpha(cell.total, max)
-                    Box(
-                        Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(
-                                if (a > 0f) DuoTheme.style.accent.copy(alpha = a)
-                                else MaterialTheme.colorScheme.surfaceVariant,
-                            )
-                            .clickable {
-                                if (cell.total > 0) viewModel.peekDay(cell.date, cell.total)
-                            },
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
     }
 }
 
