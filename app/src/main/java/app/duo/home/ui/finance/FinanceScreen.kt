@@ -48,7 +48,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -245,9 +244,9 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                     TextButton(
                         onClick = { showMonthPicker = true },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        colors = TextButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     ) {
-                        Text(FinanceMath.monthTitle(s.month), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // color прямо на Text: цвет заголовка — не primary (TextButtonDefaults в material3 1.4.0 нет).
+                        Text(FinanceMath.monthTitle(s.month), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (!s.isCurrentMonth) TextButton(onClick = viewModel::toToday, contentPadding = PaddingValues(0.dp)) { Text("к текущему", style = MaterialTheme.typography.labelSmall) }
                 }
