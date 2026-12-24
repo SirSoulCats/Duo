@@ -2,6 +2,8 @@ package app.duo.home.core.ai
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Умный голосовой ввод: диктовка → заголовок задачи + опциональная дата.
@@ -45,6 +47,27 @@ object VoiceTaskParser {
             runCatching { java.time.LocalDate.parse(iso) }.getOrNull()?.let { iso }
         }
         return Structured(title, due)
+    }
+
+    /**
+     * Локальный разбор без ключа: вытаскивает срок через [DatePhraseParser] и чистит
+     * заголовок от вводных глаголов («купить», «сделать», «не забыть»…). Работает
+     * мгновенно, офлайн; Gemini при наличии ключа перезаполняет умнее, но этот путь
+     * уже закрывает базовый голосовой ввод задач без ключа.
+     */
+    fun plain(raw: String, now: LocalDate = LocalDate.now()): Structured {
+        val dateMatch = DatePhraseParser.find(raw, now)
+        val withoutDate = if (dateMatch != null) raw.removeRange(dateMatch.range) else raw
+        var t = withoutDate.replace(
+            Regex(
+                """^(купить|купил[аи]?|куплю|сделать|сделай|сделаю|не забыть|запланировать|запланируй|надо|нужно|нужен|заказать|закажи|добавить|добавь|позвонить|написать|подготовить|приготовить|оплатить|оплати|проверить|взять|возьми|забрать|забери|сходить|съездить|покормить|убрать|помыть|постирать|прибрать|закрыть)\b[\s,:.!?\-–—]*""",
+                RegexOption.IGNORE_CASE,
+            ),
+            " ",
+        )
+        t = t.replace(Regex("""\s{2,}"""), " ").trim()
+        val title = if (t.isBlank()) raw.trim() else t.replaceFirstChar { it.titlecase(Locale("ru", "RU")) }
+        return Structured(title = title.take(140), dueIso = dateMatch?.iso)
     }
 
     /** Разбор построчного ответа модели (legacy); null — не разобрано (вызывающий оставляет сырой текст). */

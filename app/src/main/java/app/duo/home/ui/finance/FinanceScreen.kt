@@ -71,7 +71,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
-import app.duo.home.core.security.SecureWindow
 import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
@@ -113,9 +112,6 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
             if (result == SnackbarResult.ActionPerformed) viewModel.runUndo() else viewModel.consumeUndo()
         }
     }
-
-    // 🔒 Деньги и чеки: пока мы на экране — окно FLAG_SECURE (нет превью в «недавних», скриншотов и записи).
-    SecureWindow()
 
     if (s.scanning) {
         BackHandler { viewModel.stopScan() }
