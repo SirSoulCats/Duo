@@ -21,6 +21,19 @@ class FinanceLogicTest {
 
     private fun millis(d: LocalDate) = FinanceMath.startOfDayMillis(d) + 12 * 60 * 60 * 1000
 
+    // ---------------------------------------------------------------- У2: произвольный период
+
+    @Test
+    fun `boundMonth keeps any past month and current, clamps the future`() {
+        val current = YearMonth.of(2026, 12)
+        assertEquals(YearMonth.of(2024, 5), FinanceMath.boundMonth(YearMonth.of(2024, 5), current))
+        assertEquals(YearMonth.of(2026, 11), FinanceMath.boundMonth(YearMonth.of(2026, 11), current))
+        assertEquals(current, FinanceMath.boundMonth(current, current))
+        // Будущее (включая соседний год) не смотрим — как кнопка «След.» на текущем месяце.
+        assertEquals(current, FinanceMath.boundMonth(YearMonth.of(2027, 1), current))
+        assertEquals(current, FinanceMath.boundMonth(YearMonth.of(2030, 6), current))
+    }
+
     @Test
     fun `fns receipt parses sum date and fiscal fields`() {
         val r = FnsReceipt.parse("t=20261209T1230&s=1234.56&fn=9960440300123456&i=12345&fp=1234567890&n=1")

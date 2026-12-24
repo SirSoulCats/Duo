@@ -150,6 +150,9 @@ class FinanceViewModel @Inject constructor(
     fun shiftMonth(delta: Int) = ui.update { it.copy(month = it.month.plusMonths(delta.toLong())) }
     fun toToday() = ui.update { it.copy(month = YearMonth.now()) }
 
+    /** У2: переход к выбранному периоду (дата из пикера в шапке); не дальше текущего месяца. */
+    fun jumpToMonth(target: YearMonth) = ui.update { it.copy(month = FinanceMath.boundMonth(target, YearMonth.now())) }
+
     /** Тап по категории в статистике: показать только её траты (повторный тап — снять фильтр). */
     fun setCategoryFilter(category: String?) = ui.update { it.copy(filterCategory = if (it.filterCategory == category) null else category) }
 

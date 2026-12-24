@@ -48,6 +48,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,10 +87,12 @@ import app.duo.home.data.model.MeterType
 import app.duo.home.domain.usecase.FinanceMath
 import app.duo.home.domain.usecase.PaceMath
 import app.duo.home.domain.usecase.RecurringStatus
+import app.duo.home.ui.home.DuoDatePickerDialog
 import app.duo.home.ui.kitchen.KitchenViewModel
 import app.duo.home.ui.pairing.QrScannerScreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -217,6 +220,17 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
 @Composable
 private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
     val summary = s.summary
+    // У2: тап по названию месяца в шапке — выбор произвольного периода.
+    var showMonthPicker by rememberSaveable { mutableStateOf(false) }
+    if (showMonthPicker) {
+        DuoDatePickerDialog(
+            initial = s.month.atDay(1),
+            onDismiss = { showMonthPicker = false },
+        ) { picked ->
+            picked?.let { viewModel.jumpToMonth(YearMonth.from(it)) }
+            showMonthPicker = false
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
@@ -226,8 +240,15 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { viewModel.shiftMonth(-1) }) { Text("‹ Пред.") }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // У2: название месяца открывает пикер — переход в любой период без кликов «‹ Пред.».
                     // maxLines=1 (замечание 23.12): длинный месяц не переносится в столбик рядом с кнопкой.
-                    Text(FinanceMath.monthTitle(s.month), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(
+                        onClick = { showMonthPicker = true },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        colors = TextButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                    ) {
+                        Text(FinanceMath.monthTitle(s.month), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (!s.isCurrentMonth) TextButton(onClick = viewModel::toToday, contentPadding = PaddingValues(0.dp)) { Text("к текущему", style = MaterialTheme.typography.labelSmall) }
                 }
                 TextButton(onClick = { viewModel.shiftMonth(1) }, enabled = !s.isCurrentMonth) { Text("След. ›") }
