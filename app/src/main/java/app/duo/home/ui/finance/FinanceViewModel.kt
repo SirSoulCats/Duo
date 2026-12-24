@@ -52,6 +52,8 @@ data class FinanceUiState(
     val days: List<ExpenseDay> = emptyList(),
     /** Фильтр списка трат по категории (тап по строке статистики); null — показываем всё. */
     val filterCategory: String? = null,
+    /** У3: фильтр по «кто платил» (тап по пилюле в «Платили»); null — все. */
+    val filterPayer: String? = null,
     val summary: MonthSummary? = null,
     val recurring: List<RecurringStatus> = emptyList(),
     val readings: List<MeterReading> = emptyList(),
@@ -123,7 +125,7 @@ class FinanceViewModel @Inject constructor(
         val partner = memberList.firstOrNull { it.uid != m?.uid }
         val today = LocalDate.now()
         val monthList = FinanceMath.inMonth(exp, u.month).sortedByDescending { it.date }
-        val visible = u.filterCategory?.let { f -> monthList.filter { (it.category.ifBlank { "Другое" }) == f } } ?: monthList
+        val visible = FinanceMath.applyFilters(monthList, u.filterCategory, u.filterPayer)
         val days = visible.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
             .map { (d, l) -> ExpenseDay(d, l, l.sumOf { it.amount }) }
         val types = st.meters.mapNotNull { MeterType.of(it) }.ifEmpty { MeterType.DEFAULT }
@@ -155,6 +157,9 @@ class FinanceViewModel @Inject constructor(
 
     /** Тап по категории в статистике: показать только её траты (повторный тап — снять фильтр). */
     fun setCategoryFilter(category: String?) = ui.update { it.copy(filterCategory = if (it.filterCategory == category) null else category) }
+
+    /** У3: тап по пилюле «Платили»: показать только его траты (повторный тап — снять фильтр). */
+    fun setPayerFilter(payer: String?) = ui.update { it.copy(filterPayer = if (it.filterPayer == payer) null else payer) }
 
     /** Своя категория трат — в настройки семьи; дубликаты (в т.ч. встроенные) отклоняются. */
     fun addCustomCategory(name: String, emoji: String) {

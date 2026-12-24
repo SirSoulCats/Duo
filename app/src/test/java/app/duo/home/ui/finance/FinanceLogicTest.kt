@@ -21,6 +21,24 @@ class FinanceLogicTest {
 
     private fun millis(d: LocalDate) = FinanceMath.startOfDayMillis(d) + 12 * 60 * 60 * 1000
 
+    // ---------------------------------------------------------------- У3: фильтр «кто платил»
+
+    @Test
+    fun `applyFilters by category and payer - exact match, nulls pass through`() {
+        val d = millis(LocalDate.of(2026, 12, 5))
+        val a = Expense(amount = 100.0, paidByUid = "me", category = "Продукты", date = d)
+        val b = Expense(amount = 200.0, paidByUid = "partner", category = "Кафе", date = d)
+        val c = Expense(amount = 300.0, paidByUid = "me", category = "", date = d) // пустая категория = «Другое»
+        val list = listOf(a, b, c)
+        assertEquals(list, FinanceMath.applyFilters(list, null, null))
+        assertEquals(listOf(a), FinanceMath.applyFilters(list, "Продукты", null))
+        assertEquals(listOf(c), FinanceMath.applyFilters(list, "Другое", null))
+        assertEquals(listOf(a, c), FinanceMath.applyFilters(list, null, "me"))
+        assertEquals(listOf(a), FinanceMath.applyFilters(list, "Продукты", "me"))
+        assertTrue(FinanceMath.applyFilters(list, "Кафе", "me").isEmpty())
+        assertTrue(FinanceMath.applyFilters(list, "Продукты", "nobody").isEmpty())
+    }
+
     // ---------------------------------------------------------------- У2: произвольный период
 
     @Test
