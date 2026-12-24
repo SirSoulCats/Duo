@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SirSoulCats/Duo/releases/tag/v0.9.0"><img alt="Release 0.9.0" src="https://img.shields.io/badge/release-v0.9.0-D71921" /></a>
+  <a href="https://github.com/SirSoulCats/Duo/releases/tag/v1.0.0"><img alt="Release 1.0.0" src="https://img.shields.io/badge/release-v1.0.0-D71921" /></a>
   <a href="https://github.com/SirSoulCats/Duo/releases/tag/test-latest"><img alt="Test build" src="https://img.shields.io/badge/APK-test--latest-444" /></a>
   <a href="https://github.com/SirSoulCats/Duo/actions/workflows/android-ci.yml"><img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" /></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white" />
@@ -23,7 +23,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
 </p>
 
-> **Текущая версия: `0.9.0`** (все разделы для пары готовы; следующий релиз — публичный `1.0.0`) · package `app.duo.home` · minSdk 26 / targetSdk 35 · Firebase Spark (бесплатно) · 0 ₽ на сторонние сервисы.
+> **Текущая версия: `1.0.0`** (публичный релиз от 23.12.2026; все разделы для пары готовы) · package `app.duo.home` · minSdk 26 / targetSdk 35 · Firebase Spark (бесплатно) · 0 ₽ на сторонние сервисы.
 > README обновляется вместе с каждым релизом — см. раздел [«Как поддерживается этот файл»](#-как-поддерживается-этот-файл).
 
 ---
@@ -78,7 +78,7 @@ Duo — семейное приложение ровно для **двух** ч�
 3. Следующие версии ставятся **поверх** старой: данные и настройки сохраняются, удалять ничего не нужно.
 4. Если Android 13+ при установке пишет «Настройки с ограниченным доступом» — инструкция есть прямо в приложении: *Ещё → Разрешения и фон*.
 
-> Релизы помечены «Pre-release», пока APK подписывается общим debug-ключом (до настройки release-keystore). На работу приложения это не влияет.
+> Начиная с `v1.0.0` релизы подписываются release-keystore из секретов репозитория и публикуются обычными; если секретов нет — APK подписывается общим debug-ключом и помечается «Pre-release». Скользящая сборка `test-latest` — всегда «Pre-release».
 
 ---
 
@@ -259,14 +259,14 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 
 ## 🗺 Дорожная карта
 
-Все разделы приложения для пары готовы и входят в текущий релиз `0.9.0` (история версий — в [`CHANGELOG.md`](CHANGELOG.md), планы и чек-листы — в [`ROADMAP.md`](ROADMAP.md)).
+Текущий релиз — `1.0.0` (публичный, 23.12.2026). История версий — в [`CHANGELOG.md`](CHANGELOG.md), планы и чек-листы — в [`ROADMAP.md`](ROADMAP.md).
 
 | Что | Версия | Статус |
 |---|---|---|
 | Все функции для пары: задачи, кухня, дом, финансы, забота, промокоды, посылки, ИИ-функции | `0.9.0` | ✅ [v0.9.0](https://github.com/SirSoulCats/Duo/releases/tag/v0.9.0) |
-| Аудит безопасности и производительности, релиз-приведение | — | 🔄 в работе |
-| Полировка и публичный релиз | **1.0.0** | ⬜ |
-| Экспорт вики, виджет-расширения, lazy-image для фото | — | ⬜ после 1.0.0 |
+| Полировка и публичный релиз | **1.0.0** | ✅ [v1.0.0](https://github.com/SirSoulCats/Duo/releases/tag/v1.0.0) |
+| Хвосты публичного релиза: App Check, хостинг privacy-URL, тест чистой установки, внешний аудит зависимостей | — | ⬜ см. [`docs/RELEASE-READINESS.md`](docs/RELEASE-READINESS.md) |
+| Экспорт вики, виджет-расширения, lazy-image для фото | — | ⬜ в плане ([`ROADMAP.md`](ROADMAP.md)) |
 
 ---
 
@@ -309,7 +309,7 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 
 **Как сменить иконку на рабочем столе?** *Внешний вид → Иконка*. Иконка применяется, когда приложение уходит в фон (иначе Android закрыл бы его прямо в руках).
 
-**Почему релиз помечен Pre-release?** Пока нет release-keystore в секретах репозитория, APK подписывается общим debug-ключом. Функционально это полноценная сборка.
+**Почему релиз помечен Pre-release?** Обычный релиз `vX.Y.Z` публикуется без этой метки, если APK подписан release-keystore (так вышел `v1.0.0`). Метка ставится, если секретов keystore нет (подпись debug-ключом) или в имени тега есть суффикс. Скользящая сборка `test-latest` — всегда Pre-release: она обновляется на каждый коммит и нужна для проверки свежих изменений.
 
 **Firestore просит создать индекс.** В логе будет ссылка «создать в один клик» — это подсказка от правил, не ошибка; запросы приложения индексов не требуют.
 
@@ -328,14 +328,14 @@ Bento-сетка 2×6 из 12 плиток с живыми бейджами, к�
 git clone https://github.com/SirSoulCats/Duo.git && cd Duo
 cp ~/Downloads/google-services.json app/google-services.json   # если его ещё нет
 
-./gradlew testDebugUnitTest        # 249 unit-тестов чистой логики
+./gradlew testDebugUnitTest        # 270 unit-тестов чистой логики (35 файлов)
 ./gradlew :benchmark:connectedBenchmarkAndroidTest  # macrobenchmark (эмулятор/устройство, R9)
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### Стек
-Kotlin 2.1 · Jetpack Compose (BOM 2025.06) + Material 3 · MVVM + лёгкая Clean Architecture · Hilt · Coroutines / Flow · Navigation Compose (type-safe) · DataStore · WorkManager · Glance · CameraX + ML Kit Barcode · ZXing · Firebase Auth / Firestore (persistent cache) / FCM · Coil · Jsoup.
+Kotlin 2.1 · Jetpack Compose (BOM 2026.05) + Material 3 · MVVM + лёгкая Clean Architecture · Hilt · Coroutines / Flow · Navigation Compose (type-safe) · DataStore · WorkManager · Glance · CameraX + ML Kit Barcode · ZXing · Firebase Auth / Firestore (persistent cache) / FCM · Coil · Jsoup.
 
 ### Структура репозитория
 ```
@@ -349,17 +349,18 @@ app/src/main/java/app/duo/home/
 ├── widget/        DuoWidget 2.0 (Glance: 4 вкладки, 4 скина + прозрачность, keyguard, deeplinks duo://widget_nav/…)
 └── ui/            navigation, auth, profile, pairing, settings, home, tasks, kitchen, finance
 app/src/test/      unit-тесты логики (темы, даты, коды, буфер, задачи, кухня, рецепты, финансы)
-app/src/androidTest/ instrumented-тесты на эмуляторе CI (5): DataStore-ключи Q6, FamilyCrypto на Android-провайдере
+app/src/androidTest/ instrumented-тесты (2 файла, 5 @Test; в CI не запускаются — нет эмулятора): DataStore-ключи Q6, FamilyCrypto на Android-провайдере
 benchmark/         macrobenchmark-модуль (холодный старт против варианта app:benchmark, R9)
 tools/gen_icons.py генератор adaptive-иконок, PNG-концептов и AnimalFigures.kt
-docs/              SETUP (Firebase с нуля), RELEASING (версии), DESIGN (концепты), design/ (превью), licenses/ (OFL шрифты)
-.github/workflows/ android-ci.yml (unit + lint + правила Firestore + instrumented + macrobenchmark на эмуляторе + debug APK + test-latest), release.yml (release APK + GitHub Release по тегу v*)
+docs/              документация проекта — полная карта: docs/README.md
+.github/workflows/ android-ci.yml (lint + правила Firestore на эмуляторе + testReleaseUnitTest + release APK + test-latest), release.yml (release APK + GitHub Release по тегу v*), baseline-profile.yml (генерация Baseline/Startup Profile, вручную)
 firestore.rules    правила безопасности Firestore
 ```
 
 ### Документация
 | Файл | О чём |
 |---|---|
+| [`docs/README.md`](docs/README.md) | карта документации: все документы проекта и что каждый описывает |
 | [`ROADMAP.md`](ROADMAP.md) | план релизов и чек-листы подготовки |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | принципы, слои, «ворота» навигации, Dual Theme Engine, схема коллекций Firestore |
 | [`CHANGELOG.md`](CHANGELOG.md) | история изменений (Keep a Changelog) |
@@ -368,8 +369,9 @@ firestore.rules    правила безопасности Firestore
 | [`docs/DESIGN.md`](docs/DESIGN.md) | брендбук: логотип, каталог иконок №01–38, палитры, типографика, тон |
 
 ### CI/CD
-- **`android-ci.yml`** — на каждый push: `testDebugUnitTest` + `assembleDebug`, артефакт и пере-публикация пре-релиза `test-latest`. Ключ сервисного аккаунта (прямые push-и) **не подставляется ни в одну CI-сборку** (S1 закрыт, релиз-хвост PR-8 — `release.yml` очищен; прямые push-и только в локальной сборке, `docs/SETUP.md` Шаг 6; см. `docs/SECURITY.md`, §S1).
+- **`android-ci.yml`** — на каждый push (кроме тегов `v*`): `lintDebug`, тесты правил Firestore на эмуляторе, `testReleaseUnitTest` + `assembleRelease` → артефакт `duo-release-apk` и пере-публикация пре-релиза `test-latest` (только релизные сборки, с 0.9.1). Ключ сервисного аккаунта (прямые push-и) **не подставляется ни в одну CI-сборку** (S1 закрыт, релиз-хвост PR-8 — `release.yml` очищен; прямые push-и только в локальной сборке, `docs/SETUP.md` Шаг 6; см. `docs/SECURITY.md`, §S1).
 - **`release.yml`** — на тег `v*`: `testReleaseUnitTest` + `assembleRelease`, подпись (release-keystore из секретов или debug-ключ), GitHub Release с заметками из соответствующей секции `CHANGELOG.md`.
+- **`baseline-profile.yml`** — вручную (`workflow_dispatch`): генерация Baseline/Startup Profile на эмуляторе.
 
 ### Как вносить изменения
 1. Правка кода → строка в `CHANGELOG.md → [Unreleased]` в том же коммите.
