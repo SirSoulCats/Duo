@@ -220,10 +220,13 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
 
-      # Каждый push в ветку → свежая релизная сборка в GitHub Releases (пре-релиз «test-latest»).
+      # test-latest перезаписывается только push-ем в main или ручным workflow_dispatch.
+      # Push-и в рабочие ветки и PR собирают APK/tests, но не публикуют sliding release.
       # Ссылка постоянная: https://github.com/${{ github.repository }}/releases/tag/test-latest
       - name: Publish release build to GitHub Releases
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: >-
+          (github.event_name == 'workflow_dispatch') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -249,7 +252,7 @@ jobs:
             echo "### Как установить"
             echo "1. Скачайте **Duo-latest.apk** на телефон (нужно быть залогиненным в GitHub, репозиторий приватный)."
             echo "2. Откройте файл → разрешите установку из этого источника → «Установить»."
-            echo "3. Это **скользящая релизная** сборка (пакет \`app.duo.home\`, R8): обновляется на каждый коммит и ставится поверх официального релиза. Официальные релизы фаз — теги \`vX.Y.Z\` в разделе Releases."
+            echo "3. Это **скользящая релизная** сборка (пакет \`app.duo.home\`, R8): обновляется при push в \`main\` или ручном запуске CI и ставится поверх официального релиза. Официальные релизы фаз — теги \`vX.Y.Z\` в разделе Releases."
             echo "4. Подпись: релизный ключ из секретов, иначе общий тестовый ключ — тогда ставится поверх релизов, собранных так же."
           } > notes.md
           gh release delete test-latest --cleanup-tag --yes 2>/dev/null || true
