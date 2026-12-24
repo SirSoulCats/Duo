@@ -11,6 +11,7 @@ import app.duo.home.data.model.TaskRepeats
 import app.duo.home.data.model.TaskTags
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.data.preferences.NotificationPreferences
+import app.duo.home.data.preferences.OwnerAsk
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
@@ -25,7 +26,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -143,11 +143,6 @@ class TasksViewModel @Inject constructor(
             onResult(parsed.title, parsed.dueIso)
         }
     }
-
-    /** Спрашивать «кто выполнил?» при закрытии — настройка устройства («Забота»), по умолчанию выключено. */
-    private val ownerAsk: StateFlow<Boolean> = notificationPrefs.settings
-        .map { it.completionOwnerAsk }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
     private val me = userRepository.observeMe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
     private val family = me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(null) else familyRepository.observeFamily(m!!.familyId) }
@@ -321,11 +316,14 @@ class TasksViewModel @Inject constructor(
     fun toggleDone(task: Task) {
         val m = me.value ?: return
         // Закрытие при включённом «Спрашивать, кто выполнил» — сначала диалог; открытие — сразу.
-        if (!task.done && ownerAsk.value) {
-            ui.update { it.copy(completingTask = task) }
-            return
+        // Б3: настройка читается в момент действия (OwnerAsk), не кэшем .value.
+        viewModelScope.launch {
+            if (!task.done && OwnerAsk.enabled(notificationPrefs.settings)) {
+                ui.update { it.copy(completingTask = task) }
+            } else {
+                runComplete(task, ownerUid = if (!task.done) m.uid else null)
+            }
         }
-        runComplete(task, ownerUid = if (!task.done) m.uid else null)
     }
 
     /** Выбор в диалоге «Кто выполнил?»: на отметившего / на партнёра / «вместе». */
@@ -344,7 +342,7 @@ class TasksViewModel @Inject constructor(
         if (draft.id.isBlank()) return
         viewModelScope.launch {
             tasks.update(m.familyId, draft)
-            if (ownerAsk.value) {
+            if (OwnerAsk.enabled(notificationPrefs.settings)) {
                 ui.update { it.copy(completingTask = draft) }
             } else {
                 runComplete(draft, ownerUid = m.uid)
@@ -380,7 +378,7 @@ class TasksViewModel @Inject constructor(
             tasks.setSubtaskDone(m.familyId, task, index, done, m.uid).onSuccess {
                 if (updated.allSubtasksDone && !task.done) {
                     // Спрашивать «кто выполнил» — и на автозакрытии по подзадачам (замечание 22.12).
-                    if (ownerAsk.value) {
+                    if (OwnerAsk.enabled(notificationPrefs.settings)) {
                         ui.update { it.copy(completingTask = updated) }
                     } else {
                         // Владелец закрытия — отметивший последний шаг.

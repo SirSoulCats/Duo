@@ -23,6 +23,7 @@ import app.duo.home.data.model.SavedLink
 import app.duo.home.data.model.Task
 import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.data.preferences.NotificationPreferences
+import app.duo.home.data.preferences.OwnerAsk
 import app.duo.home.domain.repository.DashboardRepository
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.PokeRepository
@@ -41,7 +42,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -141,11 +141,6 @@ class DashboardViewModel @Inject constructor(
     private val doodle = perFamily<CoupleDoodle?>(null) { dashboard.observeDoodle(it) }
 
     private val transient = MutableStateFlow(DashboardUiState())
-
-    /** «Спрашивать, кто выполнил» («Забота») — та же настройка устройства, что в задачах. */
-    private val ownerAsk: StateFlow<Boolean> = notificationPrefs.settings
-        .map { it.completionOwnerAsk }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), false)
 
     val state: StateFlow<DashboardUiState> = combine(
         listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient, shoppingItems, pantryItems, doodle),
@@ -320,11 +315,14 @@ class DashboardViewModel @Inject constructor(
         val m = me.value ?: return
         // Спрашивать «кто выполнил» — и здесь, с домашнего экрана (замечание 22.12):
         // раньше закрытие с чекбокса назначало задачу без диалога.
-        if (!task.done && ownerAsk.value) {
-            transient.update { it.copy(completingTask = task) }
-            return
+        // Б3: настройка читается в момент действия (OwnerAsk), не кэшем .value.
+        viewModelScope.launch {
+            if (!task.done && OwnerAsk.enabled(notificationPrefs.settings)) {
+                transient.update { it.copy(completingTask = task) }
+            } else {
+                runToggle(task, ownerUid = if (!task.done) m.uid else null)
+            }
         }
-        runToggle(task, ownerUid = if (!task.done) m.uid else null)
     }
 
     /** Выбор в диалоге «Кто выполнил?» («Мне» / партнёр / «Вместе»). */
