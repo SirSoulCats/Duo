@@ -141,18 +141,21 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                 // ---------------- Категории трат
                 Text("Категории трат", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Встроенные категории постоянные. Свои: добавляются, переименовываются " +
-                        "(история трат переносится на новое имя) и убираются из списка.",
+                    "Встроенные и свои правятся одинаково: переименование (история трат и лимит " +
+                        "переезжают на новое имя) и удаление из списка — траты сохраняют название.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ExpenseCategories.ALL.forEach { builtin ->
-                        FilterChip(
-                            selected = false,
-                            onClick = {},
-                            enabled = false,
-                            label = { Text("${builtin.emoji} ${builtin.name}") },
+                val countFor = { name: String -> s.categoryCounts.entries.filter { it.key.equals(name, true) }.sumOf { it.value } }
+                if (s.builtins.isNotEmpty()) {
+                    Text("Встроенные", style = MaterialTheme.typography.titleSmall)
+                    s.builtins.forEach { builtin ->
+                        CategoryRow(
+                            name = builtin.name,
+                            emoji = builtin.emoji,
+                            count = countFor(builtin.name),
+                            onEdit = { viewModel.openRenameCategory(ExpenseCategories.CustomCategory(builtin.name, builtin.emoji)) },
+                            onDelete = { viewModel.openDeleteCategory(ExpenseCategories.CustomCategory(builtin.name, builtin.emoji)) },
                         )
                     }
                 }
@@ -160,31 +163,13 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     Text("Свои", style = MaterialTheme.typography.titleSmall)
                 }
                 s.customCategories.forEach { cat ->
-                    val count = s.categoryCounts.entries.filter { it.key.equals(cat.name, true) }.sumOf { it.value }
-                    DuoCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                                Text(cat.emoji, style = MaterialTheme.typography.headlineSmall)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(cat.name, style = MaterialTheme.typography.titleMedium)
-                                if (count > 0) {
-                                    Text(
-                                        "трат: $count",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { viewModel.openRenameCategory(cat) }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
-                            }
-                            IconButton(onClick = { viewModel.openDeleteCategory(cat) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Убрать")
-                            }
-                        }
-                    }
+                    CategoryRow(
+                        name = cat.name,
+                        emoji = cat.emoji,
+                        count = countFor(cat.name),
+                        onEdit = { viewModel.openRenameCategory(cat) },
+                        onDelete = { viewModel.openDeleteCategory(cat) },
+                    )
                 }
                 FilledTonalButton(
                     onClick = viewModel::openAddCategory,
@@ -336,6 +321,35 @@ private fun TagRow(
             }
             IconButton(onClick = { onDelete(tag) }) {
                 Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+            }
+        }
+    }
+}
+
+/** У4: единая строка категории (встроенная или своя): эмодзи-бокс, имя, счётчик, ✎ и 🗑. */
+@Composable
+private fun CategoryRow(name: String, emoji: String, count: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
+    DuoCard(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Text(emoji, style = MaterialTheme.typography.headlineSmall)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                if (count > 0) {
+                    Text(
+                        "трат: $count",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Убрать")
             }
         }
     }

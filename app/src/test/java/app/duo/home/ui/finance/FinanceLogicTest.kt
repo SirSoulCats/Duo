@@ -3,6 +3,7 @@ package app.duo.home.ui.finance
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.FnsReceipt
+import app.duo.home.data.model.FinanceSettings
 import app.duo.home.data.model.MeterReading
 import app.duo.home.data.model.MeterType
 import app.duo.home.data.model.RecurringPayment
@@ -219,15 +220,36 @@ class FinanceLogicTest {
 
     @Test
     fun `custom categories join built-ins without duplicates and pick emoji`() {
-        val custom = listOf(
-            ExpenseCategories.CustomCategory("Котики", "🐱"),
-            ExpenseCategories.CustomCategory("Кафе", "☕"), // дубль встроенной — не должен попасть в чипы
+        val settings = FinanceSettings(
+            customCategories = listOf(
+                ExpenseCategories.CustomCategory("Котики", "🐱"),
+                ExpenseCategories.CustomCategory("Кафе", "☕"), // дубль встроенной — не должен попасть в чипы
+            ),
         )
-        val all = ExpenseCategories.allWith(custom)
+        val all = ExpenseCategories.allWith(settings)
         assertEquals(ExpenseCategories.ALL.size + 1, all.size)
         assertTrue(all.any { it.name == "Котики" && it.emoji == "🐱" })
-        assertEquals("🐱", ExpenseCategories.emojiFor("Котики", custom))
-        assertEquals("🛒", ExpenseCategories.emojiFor("продукты", custom))
-        assertEquals("💸", ExpenseCategories.emojiFor("Нет такого", custom))
+        assertEquals("🐱", ExpenseCategories.emojiFor("Котики", settings))
+        assertEquals("🛒", ExpenseCategories.emojiFor("продукты", settings))
+        assertEquals("💸", ExpenseCategories.emojiFor("Нет такого", settings))
+    }
+
+    @Test
+    fun `builtin emoji override and hidden list apply to visible list and chips`() {
+        val settings = FinanceSettings(
+            hiddenCategories = listOf("Подписки"),
+            builtinEmoji = mapOf("Кафе" to "🍵"),
+        )
+        val vis = ExpenseCategories.visibleBuiltins(settings)
+        assertEquals(ExpenseCategories.ALL.size - 1, vis.size)
+        assertTrue(vis.none { it.name == "Подписки" })
+        assertEquals("🍵", vis.first { it.name == "Кафе" }.emoji)
+        assertEquals("🛒", vis.first { it.name == "Продукты" }.emoji)
+        // чипы редактора: убранной нет, правка эмодзи видна, эмодзи истории — тоже
+        val chips = ExpenseCategories.allWith(settings)
+        assertTrue(chips.none { it.name == "Подписки" })
+        assertEquals("🍵", ExpenseCategories.emojiFor("Кафе", settings))
+        // убранная из списка остаётся в истории с прежним эмодзи
+        assertEquals("🔁", ExpenseCategories.emojiFor("Подписки", settings))
     }
 }

@@ -92,8 +92,8 @@ data class FinanceUiState(
         }
     }
 
-    /** Эмодзи категории с учётом пользовательских категорий семьи. */
-    fun categoryEmoji(name: String): String = ExpenseCategories.emojiFor(name, settings.customCategories)
+    /** Эмодзи категории с учётом правок встроенных и пользовательских категорий семьи. */
+    fun categoryEmoji(name: String): String = ExpenseCategories.emojiFor(name, settings)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -192,7 +192,7 @@ class FinanceViewModel @Inject constructor(
         val fid = familyId ?: return
         if (e.amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
         val clean = e.copy(
-            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings.customCategories) + " " + e.category.ifBlank { "Трата" } }.trim(),
+            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings) + " " + e.category.ifBlank { "Трата" } }.trim(),
             category = e.category.ifBlank { ExpenseCategories.guess(e.title) },
             paidByUid = e.paidByUid.ifBlank { uid },
             createdByUid = e.createdByUid.ifBlank { uid },
@@ -453,7 +453,7 @@ class FinanceViewModel @Inject constructor(
         viewModelScope.launch {
             val key = localState.geminiApiKey.first().trim()
             if (key.isEmpty()) return@launch
-            val categories = ExpenseCategories.allWith(state.value.settings.customCategories).map { it.name }
+            val categories = ExpenseCategories.allWith(state.value.settings).map { it.name }
             val args = app.duo.home.core.ai.GeminiClient.callFunction(
                 app.duo.home.core.ai.VoiceExpenseParser.prompt(raw, categories),
                 app.duo.home.core.ai.VoiceExpenseParser.decl(),

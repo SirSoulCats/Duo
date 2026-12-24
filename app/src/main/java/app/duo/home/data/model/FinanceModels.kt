@@ -43,14 +43,30 @@ object ExpenseCategories {
     /** Пользовательская категория семьи: имя + эмодзи (хранится в financeSettings/main). */
     data class CustomCategory(val name: String = "", val emoji: String = "💸")
 
-    /** Все категории для чипов редактора: встроенные + пользовательские (без дублей по имени). */
-    fun allWith(custom: List<CustomCategory>): List<Category> =
-        ALL + custom.filter { c -> ALL.none { it.name.equals(c.name, true) } }.map { Category(it.name, it.emoji) }
+    /**
+     * У4 (фидбек 24.12): встроенные категории для списка/чипов — без убранных
+     * ([FinanceSettings.hiddenCategories]) и с правками эмодзи ([FinanceSettings.builtinEmoji]).
+     */
+    fun visibleBuiltins(settings: FinanceSettings): List<Category> = ALL
+        .filterNot { b -> settings.hiddenCategories.any { it.equals(b.name, true) } }
+        .map { b ->
+            settings.builtinEmoji.entries.firstOrNull { it.key.equals(b.name, true) }?.value
+                ?.let { b.copy(emoji = it) } ?: b
+        }
 
-    /** Эмодзи категории: встроенное или пользовательское, иначе 💸. */
-    fun emojiFor(name: String, custom: List<CustomCategory>): String =
-        ALL.firstOrNull { it.name.equals(name, true) }?.emoji
-            ?: custom.firstOrNull { it.name.equals(name, true) }?.emoji
+    /** Все категории для чипов редактора: видимые встроенные + пользовательские (без дублей по имени). */
+    fun allWith(settings: FinanceSettings): List<Category> {
+        val builtins = visibleBuiltins(settings)
+        return builtins + settings.customCategories
+            .filter { c -> builtins.none { it.name.equals(c.name, true) } }
+            .map { Category(it.name, it.emoji) }
+    }
+
+    /** Эмодзи категории: правка встроенной → встроенное → пользовательское, иначе 💸. */
+    fun emojiFor(name: String, settings: FinanceSettings): String =
+        settings.builtinEmoji.entries.firstOrNull { it.key.equals(name, true) }?.value
+            ?: ALL.firstOrNull { it.name.equals(name, true) }?.emoji
+            ?: settings.customCategories.firstOrNull { it.name.equals(name, true) }?.emoji
             ?: "💸"
 }
 

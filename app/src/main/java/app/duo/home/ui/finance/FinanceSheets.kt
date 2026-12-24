@@ -155,7 +155,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val query = categoryQuery.trim()
-                ExpenseCategories.allWith(s.settings.customCategories)
+                ExpenseCategories.allWith(s.settings)
                     .filter { c -> query.isEmpty() || c.name.contains(query, ignoreCase = true) }
                     .forEach { c ->
                         FilterChip(
@@ -364,7 +364,7 @@ private fun Long.plusHoursNoon(): Long = this + 12L * 60 * 60 * 1000
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel) {
+fun RecurringEditorSheet(initial: RecurringPayment, s: FinanceUiState, viewModel: FinanceViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable(initial.id) { mutableStateOf(initial.title) }
     var amount by rememberSaveable(initial.id) { mutableStateOf(amountText(initial.amount)) }
@@ -399,7 +399,7 @@ fun RecurringEditorSheet(initial: RecurringPayment, viewModel: FinanceViewModel)
             }
             DuoLabel("Категория")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ExpenseCategories.ALL.forEach { c -> FilterChip(selected = category == c.name, onClick = { category = c.name }, label = { Text("${c.emoji} ${c.name}", maxLines = 1) }) }
+                ExpenseCategories.allWith(s.settings).forEach { c -> FilterChip(selected = category == c.name, onClick = { category = c.name }, label = { Text("${c.emoji} ${c.name}", maxLines = 1) }) }
             }
             Text("Напомним за 5, 3, 2 дня и за день до срока, а также в день оплаты.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {

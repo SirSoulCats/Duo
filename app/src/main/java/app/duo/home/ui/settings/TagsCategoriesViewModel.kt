@@ -76,7 +76,7 @@ object CategoryOps {
 
     /**
      * Переименование: меняет **только** целевую категорию, остальные и поля настроек сохраняются.
-     * `null` — новое имя пустое или занято другой категорией.
+     * `null` — новое имя пустое или занято другой категорией. Лимит переезжает на новое имя.
      */
     fun rename(settings: FinanceSettings, oldName: String, newName: String, emoji: String): FinanceSettings? {
         val clean = newName.trim()
@@ -88,6 +88,7 @@ object CategoryOps {
             customCategories = settings.customCategories.map {
                 if (it.name == oldName) ExpenseCategories.CustomCategory(clean, emoji.ifBlank { it.emoji }) else it
             },
+            categoryLimits = migrateLimitKey(settings.categoryLimits, oldName, clean),
         )
     }
 
@@ -95,14 +96,52 @@ object CategoryOps {
     fun remove(settings: FinanceSettings, name: String): FinanceSettings = settings.copy(
         customCategories = settings.customCategories.filterNot { it.name == name },
     )
+
+    // ---------------- У4 (фидбек 24.12): встроенные категории ----------------
+
+    /** Убрать встроенную из списка: имя → [FinanceSettings.hiddenCategories]; история трат сохраняется. */
+    fun hide(settings: FinanceSettings, name: String): FinanceSettings =
+        if (settings.hiddenCategories.any { it.equals(name, true) }) settings
+        else settings.copy(hiddenCategories = settings.hiddenCategories + name)
+
+    /** Правка эмодзи встроенной: название и история не трогаются, значение → [FinanceSettings.builtinEmoji]. */
+    fun setBuiltinEmoji(settings: FinanceSettings, name: String, emoji: String): FinanceSettings =
+        settings.copy(builtinEmoji = settings.builtinEmoji + (name to emoji.ifBlank { "💸" }))
+
+    /**
+     * Переименование встроенной: убрать её из списка + завести свою с тем же именем-правилом,
+     * что и для своих (лимит переезжает, устаревшая правка эмодзи снимается).
+     * `null` — новое имя пустое или занято другой категорией (встроенной, в т.ч. убранной, или своей).
+     */
+    fun renameBuiltin(settings: FinanceSettings, oldName: String, newName: String, emoji: String): FinanceSettings? {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return null
+        val clash = ExpenseCategories.ALL.any { it.name.equals(clean, true) && !it.name.equals(oldName, true) } ||
+            settings.customCategories.any { it.name.equals(clean, true) }
+        if (clash) return null
+        return settings.copy(
+            hiddenCategories = settings.hiddenCategories.filterNot { it.equals(oldName, true) } + oldName,
+            customCategories = settings.customCategories + ExpenseCategories.CustomCategory(clean, emoji.ifBlank { "💸" }),
+            builtinEmoji = settings.builtinEmoji.filterKeys { !it.equals(oldName, true) },
+            categoryLimits = migrateLimitKey(settings.categoryLimits, oldName, clean),
+        )
+    }
+
+    /** Лимит категории переезжает на новое имя (без учёта регистра); нет ключа — карта не меняется. */
+    private fun migrateLimitKey(limits: Map<String, Double>, oldName: String, newName: String): Map<String, Double> {
+        val key = limits.keys.firstOrNull { it.equals(oldName, true) } ?: return limits
+        return (limits - key) + (newName to limits.getValue(key))
+    }
 }
 
 /**
  * П.3 «Категории и теги»:
  *  - словарь тегов задач ([FamilyRepository.saveTaskTags], семейный doc `Family.taskTags`),
  *    переименование/удаление мигрируют задачи и шаблоны ([TaskRepository.renameTag]/[removeTag]);
- *  - CRUD финансовых категорий: встроенные — read-only, свои — через [FinanceSettings.customCategories]
- *    (перенос «своя категория» из редактора трат), переименование переносит историю трат.
+ *  - CRUD финансовых категорий: встроенные и свои правятся одинаково (У4: правка эмодзи/названия
+ *    и скрытие через [FinanceSettings.hiddenCategories]/[builtinEmoji]), свои — через
+ *    [FinanceSettings.customCategories] (перенос «своя категория» из редактора трат),
+ *    переименование переносит историю трат и лимит.
  */
 @HiltViewModel
 class TagsCategoriesViewModel @Inject constructor(
@@ -120,6 +159,8 @@ class TagsCategoriesViewModel @Inject constructor(
         val usedTags: Map<String, Int> = emptyMap(),
         /** Категория трат → число трат (для строк своих категорий). */
         val categoryCounts: Map<String, Int> = emptyMap(),
+        /** У4: встроенные категории списка (без убранных, с правками эмодзи). */
+        val builtins: List<ExpenseCategories.Category> = emptyList(),
         val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
         val message: String? = null,
         // --- диалоги ---
@@ -172,6 +213,7 @@ class TagsCategoriesViewModel @Inject constructor(
             tags = f?.taskTags ?: TaskTags.BASE,
             usedTags = used,
             categoryCounts = fin.first.groupingBy { it.category }.eachCount(),
+            builtins = ExpenseCategories.visibleBuiltins(fin.second),
             customCategories = fin.second.customCategories,
             message = tr.message,
             renameTagFrom = tr.renameTagFrom,
@@ -310,7 +352,10 @@ class TagsCategoriesViewModel @Inject constructor(
         transient.update { it.copy(renameCategory = null) }
     }
 
-    /** Переименование своей категории: настройки + перенос истории трат на новое имя. */
+    /** Переименование категории: настройки + перенос истории трат на новое имя.
+     *  У4: встроенная правится так же — только эмодзи (overlay) или переименование
+     *  с превращением в свою (скрытие встроенной + перенос истории и лимита).
+     */
     fun renameCategory(newName: String, emoji: String) {
         val old = transient.value.renameCategory ?: return
         val fid = familyId ?: return
@@ -318,7 +363,13 @@ class TagsCategoriesViewModel @Inject constructor(
         if (clean.isEmpty()) return
         viewModelScope.launch {
             // Б1: свежее чтение настроек и трат перед записью (см. addCategory).
-            val updated = CategoryOps.rename(settings.first(), old.name, clean, emoji)
+            val current = settings.first()
+            val isBuiltin = ExpenseCategories.ALL.any { it.name.equals(old.name, true) }
+            val updated = when {
+                isBuiltin && clean.equals(old.name, true) -> CategoryOps.setBuiltinEmoji(current, old.name, emoji)
+                isBuiltin -> CategoryOps.renameBuiltin(current, old.name, clean, emoji)
+                else -> CategoryOps.rename(current, old.name, clean, emoji)
+            }
             if (updated == null) {
                 transient.update { it.copy(message = "Категория «$clean» уже есть") }
                 return@launch
@@ -326,9 +377,12 @@ class TagsCategoriesViewModel @Inject constructor(
             finance.saveSettings(fid, updated).fold(
                 onSuccess = {
                     var migrated = 0
-                    for (e in expenses.first()) {
-                        if (e.category.equals(old.name, true)) {
-                            finance.updateExpense(fid, e.copy(category = clean)).onSuccess { migrated++ }
+                    // История переносится только при смене названия (правка эмодзи её не трогает).
+                    if (!clean.equals(old.name, true)) {
+                        for (e in expenses.first()) {
+                            if (e.category.equals(old.name, true)) {
+                                finance.updateExpense(fid, e.copy(category = clean)).onSuccess { migrated++ }
+                            }
                         }
                     }
                     transient.update {
@@ -348,16 +402,17 @@ class TagsCategoriesViewModel @Inject constructor(
         transient.update { it.copy(deleteCategory = null) }
     }
 
-    /**
-     * Удаление своей категории убирает её из справочника; траты сохраняют своё название
-     * (в списке отображаются с дефолтным 💸) — история не переписывается.
+    /** Удаление: своя — убирается из справочника; встроенная (У4) — скрывается ([CategoryOps.hide]).
+     *  Траты сохраняют своё название (в списке отображаются с дефолтным 💸) — история не переписывается.
      */
     fun confirmDeleteCategory() {
         val cat = transient.value.deleteCategory ?: return
         val fid = familyId ?: return
         viewModelScope.launch {
             // Б1: свежее чтение настроек перед записью — удаление не должно затирать документ.
-            val updated = CategoryOps.remove(settings.first(), cat.name)
+            val current = settings.first()
+            val isBuiltin = ExpenseCategories.ALL.any { it.name.equals(cat.name, true) }
+            val updated = if (isBuiltin) CategoryOps.hide(current, cat.name) else CategoryOps.remove(current, cat.name)
             finance.saveSettings(fid, updated).fold(
                 onSuccess = {
                     transient.update {

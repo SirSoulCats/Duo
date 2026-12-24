@@ -5,6 +5,7 @@ import app.duo.home.data.model.FinanceSettings
 import app.duo.home.data.model.PinnedExpense
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -66,6 +67,65 @@ class CategoryOpsTest {
         )
         assertNull(CategoryOps.rename(two, "Алкоголь", "быт", "🧴"))
         assertNull(CategoryOps.rename(existing, "Алкоголь", "  ", "🍻"))
+    }
+
+    // ---------------------------------------------------------------- У4: встроенные категории
+
+    @Test
+    fun `hide removes builtin from visible list, idempotent, keeps settings fields`() {
+        val out = CategoryOps.hide(existing, "Подписки")
+        assertEquals(listOf("Подписки"), out.hiddenCategories)
+        assertTrue(ExpenseCategories.visibleBuiltins(out).none { it.name == "Подписки" })
+        assertEquals(ExpenseCategories.ALL.size - 1, ExpenseCategories.visibleBuiltins(out).size)
+        assertEquals(existing.customCategories, out.customCategories)
+        assertEquals(existing.tariffs, out.tariffs)
+        assertEquals(out, CategoryOps.hide(out, "подписки")) // без учёта регистра, повторно — без дубля
+    }
+
+    @Test
+    fun `setBuiltinEmoji overrides only that builtin`() {
+        val out = CategoryOps.setBuiltinEmoji(existing, "Кафе", "🍵")
+        val vis = ExpenseCategories.visibleBuiltins(out)
+        assertEquals("🍵", vis.first { it.name == "Кафе" }.emoji)
+        assertEquals("🛒", vis.first { it.name == "Продукты" }.emoji)
+        assertEquals(existing.hiddenCategories, out.hiddenCategories)
+        val blank = CategoryOps.setBuiltinEmoji(existing, "Кафе", "")
+        assertEquals("💸", ExpenseCategories.visibleBuiltins(blank).first { it.name == "Кафе" }.emoji)
+    }
+
+    @Test
+    fun `renameBuiltin hides old, adds custom, moves limit and drops stale override`() {
+        val withOverride = CategoryOps.setBuiltinEmoji(existing, "Кафе", "🍵")
+        val out = CategoryOps.renameBuiltin(withOverride, "Кафе", "Кофейня", "☕")!!
+        assertEquals(listOf("Кафе"), out.hiddenCategories)
+        val added = out.customCategories.last()
+        assertEquals("Кофейня", added.name)
+        assertEquals("☕", added.emoji)
+        assertEquals(5_000.0, out.categoryLimits["Кофейня"]!!, 0.0)
+        assertNull(out.categoryLimits["Кафе"])
+        assertTrue(out.builtinEmoji.isEmpty())
+        assertEquals(existing.tariffs, out.tariffs)
+        assertEquals(existing.pinned, out.pinned)
+        assertTrue(ExpenseCategories.visibleBuiltins(out).none { it.name == "Кафе" })
+    }
+
+    @Test
+    fun `renameBuiltin rejects blank and clash with other builtin or custom`() {
+        assertNull(CategoryOps.renameBuiltin(existing, "Кафе", "  ", "☕"))
+        assertNull(CategoryOps.renameBuiltin(existing, "Кафе", "Продукты", "🛒"))
+        assertNull(CategoryOps.renameBuiltin(existing, "Кафе", "Алкоголь", "🍺"))
+    }
+
+    @Test
+    fun `custom rename moves its limit key case insensitively`() {
+        val withLimit = existing.copy(
+            customCategories = existing.customCategories + ExpenseCategories.CustomCategory("Быт", "🧴"),
+            categoryLimits = existing.categoryLimits + ("быт" to 700.0),
+        )
+        val out = CategoryOps.rename(withLimit, "Быт", "Хозтовар", "🧴")!!
+        assertEquals(5_000.0, out.categoryLimits["Кафе"]!!, 0.0)
+        assertEquals(700.0, out.categoryLimits["Хозтовар"]!!, 0.0)
+        assertNull(out.categoryLimits["быт"])
     }
 
     @Test
