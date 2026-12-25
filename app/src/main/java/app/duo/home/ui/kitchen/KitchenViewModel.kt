@@ -463,6 +463,35 @@ class KitchenViewModel @Inject constructor(
     fun askRemovePantry(item: PantryItem) = ui.update { it.copy(removingPantry = item, editingPantry = null) }
     fun dismissRemovePantry() = ui.update { it.copy(removingPantry = null) }
 
+    /**
+     * У10 (фидбек 24.12.2026): степпер количества на строке запаса — «+/−» рядом с количеством,
+     * не только «убрать полностью». Шаг — [ShoppingInput.step] (г/мл — 100, остальное — 1).
+     * До нуля: если товар в Закупках — не уменьшаем, без Закупок — открываем диалог
+     * «Съели/Кончилось» (тот же поток, что и кнопка строки).
+     */
+    fun bumpPantry(item: PantryItem, delta: Double) {
+        val m = me.value ?: return
+        val kind = state.value.stockKind
+        if (delta < 0) {
+            when (ShoppingInput.pantryStepDown(item.quantity, item.unit, item.inShopping)) {
+                ShoppingInput.StepDown.Blocked -> {
+                    ui.update { it.copy(message = "«${item.name}» — в Закупках: сначала уберите оттуда") }
+                    return
+                }
+                ShoppingInput.StepDown.AskRemove -> {
+                    askRemovePantry(item)
+                    return
+                }
+                ShoppingInput.StepDown.Decrease -> Unit
+            }
+        }
+        viewModelScope.launch {
+            shopping.updatePantry(m.familyId, item.copy(quantity = item.quantity + delta), kind)
+                .onSuccess { haptics.tap() }
+                .onFailure { e -> ui.update { it.copy(message = "Не удалось изменить количество: ${e.message}") } }
+        }
+    }
+
     /** Просто удалить из запасов (без списка покупок). */
     fun removePantry(item: PantryItem) {
         val m = me.value ?: return

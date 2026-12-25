@@ -225,6 +225,23 @@ class KitchenLogicTest {
     }
 
     @Test
+    fun `pantry step down decides decrease ask-remove or blocked`() {
+        // У10: «−» на строке запасов — уменьшаем, пока выше нуля.
+        assertEquals(ShoppingInput.StepDown.Decrease, ShoppingInput.pantryStepDown(5.0, "шт", inShopping = false))
+        assertEquals(ShoppingInput.StepDown.Decrease, ShoppingInput.pantryStepDown(1.5, "шт", inShopping = false))
+        assertEquals(ShoppingInput.StepDown.Decrease, ShoppingInput.pantryStepDown(250.0, "г", inShopping = false))
+        // Ноль или меньше — без Закупок: спрашиваем «Съели/Кончилось».
+        assertEquals(ShoppingInput.StepDown.AskRemove, ShoppingInput.pantryStepDown(1.0, "шт", inShopping = false))
+        assertEquals(ShoppingInput.StepDown.AskRemove, ShoppingInput.pantryStepDown(0.5, "шт", inShopping = false))
+        assertEquals(ShoppingInput.StepDown.AskRemove, ShoppingInput.pantryStepDown(100.0, "г", inShopping = false))
+        // Товар в Закупках — не уменьшаем до нуля.
+        assertEquals(ShoppingInput.StepDown.Blocked, ShoppingInput.pantryStepDown(1.0, "шт", inShopping = true))
+        assertEquals(ShoppingInput.StepDown.Blocked, ShoppingInput.pantryStepDown(100.0, "г", inShopping = true))
+        // Но выше нуля — уменьшаем, даже если он в Закупках.
+        assertEquals(ShoppingInput.StepDown.Decrease, ShoppingInput.pantryStepDown(2.0, "шт", inShopping = true))
+    }
+
+    @Test
     fun `stock kinds are food chemistry medicine with new titles`() {
         assertEquals(listOf("Продукты", "Быт", "Аптечка"), StockKind.entries.map { it.title })
         assertEquals(StockKind.CHEMISTRY, ShoppingCatalog.stockFor("Бытовая химия"))
