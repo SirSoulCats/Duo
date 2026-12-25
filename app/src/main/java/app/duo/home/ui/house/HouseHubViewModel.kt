@@ -48,10 +48,10 @@ enum class HouseSection(val id: String, val emoji: String, val title: String, va
     // П.1 (22.12): Продукты+Химия+Аптечка — одна плитка «Запасы» с подразделами; бенто 12 → 10.
     STOCK("stock", "🧴", "Запасы"),
     // Якоря/deep-links: старые id продолжают открывать прежние разделы (плитками/чипами не показываются).
-    FOOD("food", "🍎", "Продукты дома", tile = false),
+    FOOD("food", "🍎", "Продукты", tile = false),
     RECIPES("recipes", "📖", "Книга рецептов"),
     MENU("menu", "📅", "Меню на неделю"),
-    CHEMISTRY("chemistry", "🧼", "Бытовая химия", tile = false),
+    CHEMISTRY("chemistry", "🧼", "Быт", tile = false),
     MEDICINE("medicine", "💊", "Аптечка", tile = false),
     DOCUMENTS("documents", "📄", "Документы"),
     WIKI("wiki", "🏡", "Семейная Вики"),

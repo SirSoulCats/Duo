@@ -226,7 +226,7 @@ class KitchenLogicTest {
 
     @Test
     fun `stock kinds are food chemistry medicine with new titles`() {
-        assertEquals(listOf("Продукты дома", "Бытовая химия", "Аптечка"), StockKind.entries.map { it.title })
+        assertEquals(listOf("Продукты", "Быт", "Аптечка"), StockKind.entries.map { it.title })
         assertEquals(StockKind.CHEMISTRY, ShoppingCatalog.stockFor("Бытовая химия"))
         assertEquals(StockKind.MEDICINE, ShoppingCatalog.stockFor("Аптека"))
         assertEquals(StockKind.FOOD, ShoppingCatalog.stockFor("Молочное и яйца"))

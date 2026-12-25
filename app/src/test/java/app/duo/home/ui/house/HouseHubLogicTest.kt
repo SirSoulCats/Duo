@@ -38,7 +38,7 @@ class HouseHubLogicTest {
         assertFalse(HouseSection.MEDICINE.tile)
         assertNull(HouseSection.of("kitchen"))
         assertNull(HouseSection.of(null))
-        assertEquals(listOf("Закупки", "Запасы", "Продукты дома", "Книга рецептов", "Меню на неделю", "Бытовая химия", "Аптечка", "Документы", "Семейная Вики", "ТО дома", "Питомцы", "Радар дат", "Посылки и Промо"), HouseSection.entries.map { it.title })
+        assertEquals(listOf("Закупки", "Запасы", "Продукты", "Книга рецептов", "Меню на неделю", "Быт", "Аптечка", "Документы", "Семейная Вики", "ТО дома", "Питомцы", "Радар дат", "Посылки и Промо"), HouseSection.entries.map { it.title })
     }
 
     @Test
