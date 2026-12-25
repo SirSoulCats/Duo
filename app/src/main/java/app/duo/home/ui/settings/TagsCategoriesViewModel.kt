@@ -96,17 +96,24 @@ object CategoryOps {
         val clash = ExpenseCategories.ALL.any { it.name.equals(clean, true) && !it.name.equals(oldName, true) } ||
             settings.customCategories.any { it.name.equals(clean, true) && !it.name.equals(oldName, true) }
         if (clash) return null
-        return settings.copy(
-            customCategories = settings.customCategories.map {
-                if (it.name == oldName) ExpenseCategories.CustomCategory(clean, emoji.ifBlank { it.emoji }) else it
-            },
-            categoryLimits = migrateLimitKey(settings.categoryLimits, oldName, clean),
+        return migrateSubcategoryKeys(
+            settings.copy(
+                customCategories = settings.customCategories.map {
+                    if (it.name == oldName) ExpenseCategories.CustomCategory(clean, emoji.ifBlank { it.emoji }) else it
+                },
+                categoryLimits = migrateLimitKey(settings.categoryLimits, oldName, clean),
+            ),
+            oldName, clean,
         )
     }
 
-    /** Удаление: убирает из списка только [name]; остальные категории и поля настроек сохраняются. */
+    /** Удаление: убирает из списка только [name] (+ её подкатегории и их лимиты); остальные поля сохраняются. */
     fun remove(settings: FinanceSettings, name: String): FinanceSettings = settings.copy(
         customCategories = settings.customCategories.filterNot { it.name == name },
+        customSubcategories = settings.customSubcategories.filterKeys { !it.equals(name, true) },
+        hiddenSubcategories = settings.hiddenSubcategories.filterKeys { !it.equals(name, true) },
+        renamedSubcategories = settings.renamedSubcategories.filterKeys { !it.equals(name, true) },
+        subcategoryLimits = settings.subcategoryLimits.filterKeys { !it.substringBefore('/').equals(name, true) },
     )
 
     // ---------------- У4 (фидбек 24.12): встроенные категории ----------------
@@ -131,11 +138,14 @@ object CategoryOps {
         val clash = ExpenseCategories.ALL.any { it.name.equals(clean, true) && !it.name.equals(oldName, true) } ||
             settings.customCategories.any { it.name.equals(clean, true) }
         if (clash) return null
-        return settings.copy(
-            hiddenCategories = settings.hiddenCategories.filterNot { it.equals(oldName, true) } + oldName,
-            customCategories = settings.customCategories + ExpenseCategories.CustomCategory(clean, emoji.ifBlank { "💸" }),
-            builtinEmoji = settings.builtinEmoji.filterKeys { !it.equals(oldName, true) },
-            categoryLimits = migrateLimitKey(settings.categoryLimits, oldName, clean),
+        return migrateSubcategoryKeys(
+            settings.copy(
+                hiddenCategories = settings.hiddenCategories.filterNot { it.equals(oldName, true) } + oldName,
+                customCategories = settings.customCategories + ExpenseCategories.CustomCategory(clean, emoji.ifBlank { "💸" }),
+                builtinEmoji = settings.builtinEmoji.filterKeys { !it.equals(oldName, true) },
+                categoryLimits = migrateLimitKey(settings.categoryLimits, oldName, clean),
+            ),
+            oldName, clean,
         )
     }
 
@@ -143,6 +153,111 @@ object CategoryOps {
     private fun migrateLimitKey(limits: Map<String, Double>, oldName: String, newName: String): Map<String, Double> {
         val key = limits.keys.firstOrNull { it.equals(oldName, true) } ?: return limits
         return (limits - key) + (newName to limits.getValue(key))
+    }
+
+    // ---------------- Ф2: подкатегории ----------------
+
+    /** Лимит подкатегории переезжает на новое имя («Родитель/Старая» → «Родитель/Новая»). */
+    private fun migrateSubLimitKey(limits: Map<String, Double>, parent: String, oldSub: String, newSub: String): Map<String, Double> {
+        val key = ExpenseCategories.subLimitKey(parent, oldSub)
+        val actual = limits.keys.firstOrNull { it.equals(key, true) } ?: return limits
+        return (limits - actual) + (ExpenseCategories.subLimitKey(parent, newSub) to limits.getValue(actual))
+    }
+
+    /**
+     * Ф2: при переименовании родителя ключи всех карт подкатегорий и префиксы ключей
+     * лимитов переезжают на новое имя (исходные имена встроенных не трогаем).
+     */
+    private fun migrateSubcategoryKeys(settings: FinanceSettings, oldParent: String, newParent: String): FinanceSettings {
+        fun <T> Map<String, T>.renameParentKey(): Map<String, T> {
+            val key = keys.firstOrNull { it.equals(oldParent, true) } ?: return this
+            return (this - key) + (newParent to getValue(key))
+        }
+        val limits = settings.subcategoryLimits.entries.associate { (k, v) ->
+            val parentPart = k.substringBefore('/')
+            if (parentPart.equals(oldParent, true)) {
+                ExpenseCategories.subLimitKey(newParent, k.substringAfter('/')) to v
+            } else k to v
+        }
+        return settings.copy(
+            customSubcategories = settings.customSubcategories.renameParentKey(),
+            hiddenSubcategories = settings.hiddenSubcategories.renameParentKey(),
+            renamedSubcategories = settings.renamedSubcategories.renameParentKey(),
+            subcategoryLimits = limits,
+        )
+    }
+
+    /**
+     * Ф2: добавить свою подкатегорию родителю.
+     * `null` — имя недопустимо (пустое, с «/» или «›») или уже занято эффективной подкатегорией.
+     */
+    fun addSubcategory(settings: FinanceSettings, parent: String, name: String): FinanceSettings? {
+        val clean = name.trim()
+        if (!ExpenseCategories.isValidSubName(clean)) return null
+        if (ExpenseCategories.subcategoriesOf(parent, settings).any { it.name.equals(clean, true) }) return null
+        val key = settings.customSubcategories.keys.firstOrNull { it.equals(parent, true) } ?: parent
+        val list = settings.customSubcategories[key].orEmpty()
+        return settings.copy(customSubcategories = settings.customSubcategories + (key to (list + clean)))
+    }
+
+    /**
+     * Ф2: переименовать подкатегорию. Встроенная — записью в renamedSubcategories
+     * (originName сохраняется, keywords остаются); своя — правкой списка.
+     * Лимит подкатегории переезжает на новое имя. `null` — недопустимое/занятое имя.
+     */
+    fun renameSubcategory(settings: FinanceSettings, parent: String, originName: String, isBuiltin: Boolean, newName: String): FinanceSettings? {
+        val clean = newName.trim()
+        if (!ExpenseCategories.isValidSubName(clean)) return null
+        val effective = ExpenseCategories.subcategoriesOf(parent, settings)
+        val target = effective.firstOrNull { it.originName.equals(originName, true) } ?: return null
+        if (effective.any { !it.originName.equals(originName, true) && it.name.equals(clean, true) }) return null
+        val limits = migrateSubLimitKey(settings.subcategoryLimits, parent, target.name, clean)
+        return if (isBuiltin) {
+            val key = settings.renamedSubcategories.keys.firstOrNull { it.equals(parent, true) } ?: parent
+            val renames = settings.renamedSubcategories[key].orEmpty()
+            settings.copy(
+                renamedSubcategories = settings.renamedSubcategories + (key to (renames + (originName to clean))),
+                subcategoryLimits = limits,
+            )
+        } else {
+            val key = settings.customSubcategories.keys.firstOrNull { it.equals(parent, true) } ?: parent
+            val list = settings.customSubcategories[key].orEmpty().map { if (it.equals(originName, true)) clean else it }
+            settings.copy(
+                customSubcategories = settings.customSubcategories + (key to list),
+                subcategoryLimits = limits,
+            )
+        }
+    }
+
+    /**
+     * Ф2: убрать подкатегорию. Встроенная — скрыть (hiddenSubcategories, можно восстановить);
+     * своя — убрать из списка. Лимит подкатегории снимается; траты сохраняют имя.
+     */
+    fun removeSubcategory(settings: FinanceSettings, parent: String, originName: String, isBuiltin: Boolean): FinanceSettings {
+        val effective = ExpenseCategories.subcategoriesOf(parent, settings)
+            .firstOrNull { it.originName.equals(originName, true) }
+        val limits = if (effective != null) {
+            settings.subcategoryLimits - ExpenseCategories.subLimitKey(parent, effective.name)
+        } else settings.subcategoryLimits
+        return if (isBuiltin) {
+            val key = settings.hiddenSubcategories.keys.firstOrNull { it.equals(parent, true) } ?: parent
+            val list = settings.hiddenSubcategories[key].orEmpty()
+            if (list.any { it.equals(originName, true) }) settings.copy(subcategoryLimits = limits)
+            else settings.copy(hiddenSubcategories = settings.hiddenSubcategories + (key to (list + originName)), subcategoryLimits = limits)
+        } else {
+            val key = settings.customSubcategories.keys.firstOrNull { it.equals(parent, true) } ?: parent
+            val list = settings.customSubcategories[key].orEmpty().filterNot { it.equals(originName, true) }
+            val next = if (list.isEmpty()) settings.customSubcategories - key else settings.customSubcategories + (key to list)
+            settings.copy(customSubcategories = next, subcategoryLimits = limits)
+        }
+    }
+
+    /** Ф2: восстановить скрытую встроенную подкатегорию. */
+    fun restoreSubcategory(settings: FinanceSettings, parent: String, originName: String): FinanceSettings {
+        val key = settings.hiddenSubcategories.keys.firstOrNull { it.equals(parent, true) } ?: return settings
+        val list = settings.hiddenSubcategories[key].orEmpty().filterNot { it.equals(originName, true) }
+        val next = if (list.isEmpty()) settings.hiddenSubcategories - key else settings.hiddenSubcategories + (key to list)
+        return settings.copy(hiddenSubcategories = next)
     }
 }
 
@@ -174,6 +289,8 @@ class TagsCategoriesViewModel @Inject constructor(
         /** У4: встроенные категории списка (без убранных, с правками эмодзи). */
         val builtins: List<ExpenseCategories.Category> = emptyList(),
         val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
+        /** Ф2: настройки финансов целиком — экран считает эффективные подкатегории. */
+        val financeSettings: FinanceSettings = FinanceSettings(),
         val message: String? = null,
         /** У5: снекбар «… · Отменить» (в стиле P1-5 в задачах) — откат последнего удаления. */
         val undoMessage: String? = null,
@@ -184,7 +301,14 @@ class TagsCategoriesViewModel @Inject constructor(
         val addCategoryOpen: Boolean = false,
         val renameCategory: ExpenseCategories.CustomCategory? = null,
         val deleteCategory: ExpenseCategories.CustomCategory? = null,
+        // --- Ф2: диалоги подкатегорий ---
+        val addSubcategoryParent: String? = null,
+        val renameSubcategory: SubTarget? = null,
+        val deleteSubcategory: SubTarget? = null,
     )
+
+    /** Ф2: цель действий над подкатегорией (родитель + исходное/эффективное имя + тип). */
+    data class SubTarget(val parent: String, val originName: String, val effectiveName: String, val builtin: Boolean)
 
     private data class Transient(
         val message: String? = null,
@@ -195,6 +319,9 @@ class TagsCategoriesViewModel @Inject constructor(
         val addCategoryOpen: Boolean = false,
         val renameCategory: ExpenseCategories.CustomCategory? = null,
         val deleteCategory: ExpenseCategories.CustomCategory? = null,
+        val addSubcategoryParent: String? = null,
+        val renameSubcategory: SubTarget? = null,
+        val deleteSubcategory: SubTarget? = null,
     )
 
     private val transient = MutableStateFlow(Transient())
@@ -232,6 +359,7 @@ class TagsCategoriesViewModel @Inject constructor(
             categoryCounts = fin.first.groupingBy { it.category }.eachCount(),
             builtins = ExpenseCategories.visibleBuiltins(fin.second),
             customCategories = fin.second.customCategories,
+            financeSettings = fin.second,
             message = tr.message,
             undoMessage = tr.undoMessage,
             undoAction = tr.undoAction,
@@ -240,6 +368,9 @@ class TagsCategoriesViewModel @Inject constructor(
             addCategoryOpen = tr.addCategoryOpen,
             renameCategory = tr.renameCategory,
             deleteCategory = tr.deleteCategory,
+            addSubcategoryParent = tr.addSubcategoryParent,
+            renameSubcategory = tr.renameSubcategory,
+            deleteSubcategory = tr.deleteSubcategory,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TagsUiState())
 
@@ -494,6 +625,114 @@ class TagsCategoriesViewModel @Inject constructor(
                         )
                     }
                 },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    // -------------------------------------------------------- Ф2: подкатегории трат
+
+    fun openAddSubcategory(parent: String) {
+        transient.update { it.copy(addSubcategoryParent = parent) }
+    }
+
+    fun closeAddSubcategory() {
+        transient.update { it.copy(addSubcategoryParent = null) }
+    }
+
+    fun addSubcategory(name: String) {
+        val parent = transient.value.addSubcategoryParent ?: return
+        val fid = familyId ?: return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val updated = CategoryOps.addSubcategory(settings.first(), parent, clean)
+            if (updated == null) {
+                transient.update { it.copy(message = "Такую подкатегорию нельзя добавить (пустое/занятое имя или запрещённые символы)", addSubcategoryParent = null) }
+                return@launch
+            }
+            finance.saveSettings(fid, updated).fold(
+                onSuccess = { transient.update { it.copy(addSubcategoryParent = null, message = "Подкатегория «$clean» добавлена") } },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    fun openRenameSubcategory(target: SubTarget) {
+        transient.update { it.copy(renameSubcategory = target) }
+    }
+
+    fun closeRenameSubcategory() {
+        transient.update { it.copy(renameSubcategory = null) }
+    }
+
+    /** Ф2: переименование подкатегории — настройки + перенос трат и лимита на новое имя (как категории У4). */
+    fun renameSubcategory(newName: String) {
+        val target = transient.value.renameSubcategory ?: return
+        val fid = familyId ?: return
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val updated = CategoryOps.renameSubcategory(settings.first(), target.parent, target.originName, target.builtin, clean)
+            if (updated == null) {
+                transient.update { it.copy(message = "Такое имя нельзя: пустое, занято или содержит запрещённые символы") }
+                return@launch
+            }
+            finance.saveSettings(fid, updated).fold(
+                onSuccess = {
+                    var migrated = 0
+                    if (!clean.equals(target.effectiveName, true)) {
+                        for (e in expenses.first()) {
+                            if (e.category.equals(target.parent, true) && e.subcategory.equals(target.effectiveName, true)) {
+                                finance.updateExpense(fid, e.copy(subcategory = clean)).onSuccess { migrated++ }
+                            }
+                        }
+                    }
+                    transient.update {
+                        it.copy(renameSubcategory = null, message = "Подкатегория обновлена · трат перенесено: $migrated")
+                    }
+                },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    fun openDeleteSubcategory(target: SubTarget) {
+        transient.update { it.copy(deleteSubcategory = target) }
+    }
+
+    fun closeDeleteSubcategory() {
+        transient.update { it.copy(deleteSubcategory = null) }
+    }
+
+    /** Ф2: убрать подкатегорию: встроенную скрываем (можно восстановить), свою — удаляем из справочника. */
+    fun confirmDeleteSubcategory() {
+        val target = transient.value.deleteSubcategory ?: return
+        val fid = familyId ?: return
+        viewModelScope.launch {
+            val updated = CategoryOps.removeSubcategory(settings.first(), target.parent, target.originName, target.builtin)
+            finance.saveSettings(fid, updated).fold(
+                onSuccess = {
+                    transient.update {
+                        it.copy(
+                            deleteSubcategory = null,
+                            message = if (target.builtin) "Подкатегория «${target.effectiveName}» скрыта · траты сохранят название"
+                            else "Подкатегория «${target.effectiveName}» убрана · траты сохранят название",
+                        )
+                    }
+                },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Ф2: восстановить скрытую встроенную подкатегорию. */
+    fun restoreSubcategory(parent: String, originName: String) {
+        val fid = familyId ?: return
+        viewModelScope.launch {
+            val updated = CategoryOps.restoreSubcategory(settings.first(), parent, originName)
+            finance.saveSettings(fid, updated).fold(
+                onSuccess = { transient.update { it.copy(message = "Подкатегория возвращена") } },
                 onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
             )
         }

@@ -107,7 +107,7 @@ fun ExpenseViewSheet(e: Expense, s: FinanceUiState, onDismiss: () -> Unit, onEdi
             FinanceViewField("Сумма", FinanceMath.moneyExact(e.amount))
             if (e.paidByUid.isNotBlank()) FinanceViewField("Кто платил", s.name(e.paidByUid))
             if (e.date > 0) FinanceViewField("Дата", Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(e.date))))
-            if (e.category.isNotBlank()) FinanceViewField("Категория", "${ExpenseCategories.emojiFor(e.category)} ${e.category}")
+            if (e.category.isNotBlank()) FinanceViewField("Категория", "${ExpenseCategories.emojiFor(e.category)} ${e.category}" + e.subcategory.takeIf { it.isNotBlank() }?.let { " › $it" }.orEmpty())
             if (e.note.isNotBlank()) FinanceViewField("Заметка", e.note)
             Spacer(Modifier.height(12.dp))
         }
@@ -154,6 +154,9 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     var amount by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(amountText(initial.amount)) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
     var categoryTouched by rememberSaveable(initial.id) { mutableStateOf(initial.category.isNotBlank() && initial.id.isNotBlank()) }
+    // Ф2: подкатегория (обязательна при наличии подкатегорий у категории — см. effectiveSubcategory ниже).
+    var subcategory by rememberSaveable(initial.id) { mutableStateOf(initial.subcategory) }
+    var subcategoryTouched by rememberSaveable(initial.id) { mutableStateOf(initial.subcategory.isNotBlank() && initial.id.isNotBlank()) }
     var paidBy by rememberSaveable(initial.id) { mutableStateOf(initial.paidByUid.ifBlank { s.me?.uid.orEmpty() }) }
     var date by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(Dates.toIso(Dates.epochMillisToLocalDate(if (initial.date > 0) initial.date else Dates.now()))) }
     var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
@@ -166,15 +169,26 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     // Ф1 «Разделить чек»: режим разделения — при создании и при редактировании (решение владельца: все траты).
     var splitMode by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(false) }
     var splitCategories by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(listOf("", "")) }
+    var splitSubcategories by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(listOf("", "")) }
     var splitAmounts by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(listOf("", "")) }
     var splitPickIndex by remember { mutableStateOf<Int?>(null) }
 
-    // Категория подсказывается по названию, пока пользователь не выбрал её вручную.
-    val guessed = remember(title) { ExpenseCategories.guess(title) }
+    // Категория подсказывается по названию, пока пользователь не выбрали её вручную.
+    // Ф2: угадывается пара (родитель, подкатегория) — guessPair по ключевым словам подкатегорий.
+    val guessedPair = remember(title, s.settings) { ExpenseCategories.guessPair(title, s.settings) }
     val effectiveCategory = when {
         categoryTouched -> category
-        title.isNotBlank() && guessed != "Другое" -> guessed
-        else -> category.ifBlank { guessed }
+        title.isNotBlank() && guessedPair.first != "Другое" -> guessedPair.first
+        else -> category.ifBlank { guessedPair.first }
+    }
+    // Ф2: обязательная подкатегория — ручной выбор → текущая трата → угаданная → первая эффективная.
+    val subsOfEffective = ExpenseCategories.subcategoriesOf(effectiveCategory, s.settings)
+    val effectiveSubcategory = when {
+        subsOfEffective.isEmpty() -> ""
+        subcategoryTouched && subsOfEffective.any { it.name == subcategory } -> subcategory
+        initial.id.isNotBlank() && initial.category == effectiveCategory && initial.subcategory.isNotBlank() -> initial.subcategory
+        guessedPair.first == effectiveCategory && guessedPair.second.isNotBlank() -> guessedPair.second
+        else -> subsOfEffective.first().name
     }
     val parsedAmount = FinanceMath.parseAmount(amount)
     val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
@@ -188,6 +202,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             title = title.ifBlank { effectiveCategory.ifBlank { "Трата" } },
             amount = parsedAmount ?: 0.0,
             category = effectiveCategory,
+            subcategory = effectiveSubcategory,
             paidByUid = paidBy,
             date = millis,
             note = note.trim(),
@@ -196,10 +211,12 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     val initialEdited = remember(initial.id, initial.receiptFnQrRaw) { editedItem }
 
     // Ф1: включение разделения подставляет первой части уже выбранную категорию.
+    // Ф2: у первой части — и выбранная подкатегория.
     fun setSplitMode(on: Boolean) {
         splitMode = on
         if (on && splitCategories.firstOrNull().isNullOrBlank()) {
             splitCategories = splitCategories.mapIndexed { i, c -> if (i == 0) effectiveCategory else c }
+            splitSubcategories = splitSubcategories.mapIndexed { i, c -> if (i == 0) effectiveSubcategory else c }
         }
     }
     val splitEnteredTexts = splitAmounts.dropLast(1)
@@ -207,8 +224,13 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     val splitResolved: List<Double>? = if (splitMode && parsedAmount != null && splitEntered.none { it == null }) {
         FinanceMath.splitAmounts(parsedAmount, splitEntered.filterNotNull())
     } else null
-    val splitValid = splitResolved != null && splitCategories.all { it.isNotBlank() }
-    val splitSignature = if (splitMode) splitCategories.joinToString("|") + "#" + splitAmounts.joinToString("|") else ""
+    // Ф2: у части подкатегория обязательна, если у её категории есть подкатегории.
+    val splitSubsValid = splitCategories.indices.all { i ->
+        val cat = splitCategories[i]
+        cat.isBlank() || ExpenseCategories.subcategoriesOf(cat, s.settings).isEmpty() || splitSubcategories.getOrNull(i).isNotBlank()
+    }
+    val splitValid = splitResolved != null && splitCategories.all { it.isNotBlank() } && splitSubsValid
+    val splitSignature = if (splitMode) splitCategories.joinToString("|") + "#" + splitSubcategories.joinToString("|") + "#" + splitAmounts.joinToString("|") else ""
     val dirty = FinanceMath.expenseDirty(initialEdited, editedItem) || splitSignature.isNotEmpty()
     var confirmDiscard by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -274,7 +296,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 splitCategories.forEachIndexed { i, cat ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { splitPickIndex = i }, modifier = Modifier.weight(1f)) {
-                            Text(if (cat.isBlank()) "Категория" else "${ExpenseCategories.emojiFor(cat)} $cat", maxLines = 1)
+                            Text(if (cat.isBlank()) "Категория" else "${ExpenseCategories.emojiFor(cat)} $cat" + splitSubcategories.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { " › $it" }.orEmpty(), maxLines = 1)
                         }
                         if (i < splitCategories.lastIndex) {
                             OutlinedTextField(
@@ -298,6 +320,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                         if (splitCategories.size > 2) {
                             IconButton(onClick = {
                                 splitCategories = splitCategories.filterIndexed { j, _ -> j != i }
+                                splitSubcategories = splitSubcategories.filterIndexed { j, _ -> j != i }
                                 splitAmounts = splitAmounts.filterIndexed { j, _ -> j != i }
                             }) { Icon(Icons.Filled.Close, contentDescription = "Убрать часть") }
                         }
@@ -306,6 +329,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 OutlinedButton(
                     onClick = {
                         splitCategories = splitCategories + ""
+                        splitSubcategories = splitSubcategories + ""
                         splitAmounts = splitAmounts + ""
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -339,7 +363,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     .forEach { c ->
                         FilterChip(
                             selected = effectiveCategory == c.name,
-                            onClick = { category = c.name; categoryTouched = true },
+                            onClick = { category = c.name; categoryTouched = true; subcategoryTouched = false },
                             label = { Text("${c.emoji} ${c.name}", maxLines = 1) },
                         )
                     }
@@ -348,6 +372,19 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     onClick = { showAddCategory = true },
                     label = { Text(if (query.isNotEmpty()) "＋ «$query»" else "＋ Своя категория", maxLines = 1) },
                 )
+            }
+            // Ф2: подкатегория обязательна — ряд чипсов виден всегда, когда у категории есть подкатегории.
+            if (subsOfEffective.isNotEmpty()) {
+                DuoLabel("Подкатегория")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    subsOfEffective.forEach { sub ->
+                        FilterChip(
+                            selected = effectiveSubcategory == sub.name,
+                            onClick = { subcategory = sub.name; subcategoryTouched = true },
+                            label = { Text(sub.name, maxLines = 1) },
+                        )
+                    }
+                }
             }
             }
             if (s.partner != null) {
@@ -364,11 +401,11 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             DuoPrimaryButton(
                 text = if (splitMode) "Записать части (${splitCategories.size})" else if (initial.id.isBlank()) "Записать" else "Сохранить",
-                enabled = if (splitMode) splitValid else parsedAmount != null,
+                enabled = if (splitMode) splitValid else parsedAmount != null && (subsOfEffective.isEmpty() || effectiveSubcategory.isNotBlank()),
                 onClick = {
                     if (splitMode) {
                         val resolved = splitResolved.orEmpty()
-                        val parts = splitCategories.mapIndexed { i, cat -> editedItem.copy(category = cat, amount = resolved.getOrElse(i) { 0.0 }) }
+                        val parts = splitCategories.mapIndexed { i, cat -> editedItem.copy(category = cat, subcategory = splitSubcategories.getOrElse(i) { "" }, amount = resolved.getOrElse(i) { 0.0 }) }
                         viewModel.saveSplitExpenses(parts, if (initial.id.isNotBlank()) initial.id else null)
                     } else viewModel.saveExpense(editedItem)
                 },
@@ -387,6 +424,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                             title = title.ifBlank { effectiveCategory },
                             amount = parsedAmount ?: 0.0,
                             category = effectiveCategory,
+                            subcategory = effectiveSubcategory,
                         ),
                     )
                 }) { Text("📌 Закрепить") }
@@ -422,20 +460,42 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
         )
     }
     splitPickIndex?.let { idx ->
+        // Ф2: двухуровневый выбор части — сначала родитель, затем (если есть) подкатегория.
+        var pickedParent by remember(idx) { mutableStateOf<String?>(null) }
+        fun pickPart(parent: String, sub: String) {
+            splitCategories = splitCategories.mapIndexed { j, old -> if (j == idx) parent else old }
+            splitSubcategories = splitSubcategories.mapIndexed { j, old -> if (j == idx) sub else old }
+            splitPickIndex = null
+        }
         AlertDialog(
             onDismissRequest = { splitPickIndex = null },
-            title = { Text("Категория части") },
+            title = { Text(if (pickedParent == null) "Категория части" else "Подкатегория части") },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    ExpenseCategories.allWith(s.settings).forEach { c ->
-                        TextButton(
-                            onClick = {
-                                splitCategories = splitCategories.mapIndexed { j, old -> if (j == idx) c.name else old }
-                                splitPickIndex = null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(Modifier.fillMaxWidth()) { Text("${c.emoji} ${c.name}") }
+                    val parent = pickedParent
+                    if (parent == null) {
+                        ExpenseCategories.allWith(s.settings).forEach { c ->
+                            TextButton(
+                                onClick = {
+                                    val subs = ExpenseCategories.subcategoriesOf(c.name, s.settings)
+                                    if (subs.isEmpty()) pickPart(c.name, "") else pickedParent = c.name
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(Modifier.fillMaxWidth()) { Text("${c.emoji} ${c.name}") }
+                            }
+                        }
+                    } else {
+                        TextButton(onClick = { pickedParent = null }, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth()) { Text("‹ Категории") }
+                        }
+                        ExpenseCategories.subcategoriesOf(parent, s.settings).forEach { sub ->
+                            TextButton(
+                                onClick = { pickPart(parent, sub.name) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(Modifier.fillMaxWidth()) { Text(sub.name) }
+                            }
                         }
                     }
                 }

@@ -302,4 +302,59 @@ class FinanceLogicTest {
         assertNull(FinanceMath.splitAmounts(1000.0, listOf(600.0, 400.0)))
         assertNull(FinanceMath.splitAmounts(1000.0, listOf(1200.0)))
     }
+
+    // ---------- Ф2 «Подкатегории» ----------
+
+    @Test
+    fun `summary breaks category into subcategories and rollup keeps parent total`() {
+        val month = YearMonth.of(2026, 12)
+        val d = millis(LocalDate.of(2026, 12, 3))
+        val expenses = listOf(
+            Expense(amount = 1000.0, paidByUid = "me", category = "Продукты", subcategory = "Супермаркет", date = d),
+            Expense(amount = 500.0, paidByUid = "me", category = "Продукты", subcategory = "Рынок и ярмарка", date = d),
+            Expense(amount = 250.0, paidByUid = "me", category = "Продукты", date = d), // старая трата без подкатегории
+            Expense(amount = 250.0, paidByUid = "me", category = "Кафе", subcategory = "Кофейни", date = d),
+        )
+        val s = FinanceMath.summary(expenses, month, "me", null)
+        val products = s.byCategory.first { it.category == "Продукты" }
+        assertEquals(1750.0, products.total, 0.001)
+        assertEquals(products.total, products.subs.sumOf { it.total }, 0.001)
+        val market = products.subs.first { it.subcategory == "Супермаркет" }
+        assertEquals(1000.0, market.total, 0.001)
+        assertEquals(1000.0 / 1750.0, market.share, 0.001)
+        assertEquals(250.0, products.subs.first { it.subcategory.isBlank() }.total, 0.001)
+    }
+
+    @Test
+    fun `applyFilters narrows by subcategory pair`() {
+        val d = millis(LocalDate.of(2026, 12, 5))
+        val a = Expense(amount = 100.0, paidByUid = "me", category = "Продукты", subcategory = "Супермаркет", date = d)
+        val b = Expense(amount = 200.0, paidByUid = "me", category = "Продукты", subcategory = "Пекарня", date = d)
+        val c = Expense(amount = 300.0, paidByUid = "partner", category = "Кафе", subcategory = "Кофейни", date = d)
+        val list = listOf(a, b, c)
+        assertEquals(listOf(a), FinanceMath.applyFilters(list, "Продукты", null, "Супермаркет"))
+        assertEquals(listOf(b), FinanceMath.applyFilters(list, null, null, "Пекарня"))
+        assertEquals(listOf(a), FinanceMath.applyFilters(list, "Продукты", "me", "Супермаркет"))
+        assertTrue(FinanceMath.applyFilters(list, "Продукты", null, "Кофейни").isEmpty())
+        // Без параметра подкатегории поведение У3 не меняется.
+        assertEquals(listOf(a, b), FinanceMath.applyFilters(list, "Продукты", null))
+    }
+
+    @Test
+    fun `guessPair finds subcategory by keywords inside guessed parent`() {
+        val st = FinanceSettings()
+        assertEquals("Продукты" to "Супермаркет", ExpenseCategories.guessPair("Пятёрочка у дома", st))
+        assertEquals("Связь" to "Мобильная связь", ExpenseCategories.guessPair("МТС интернет дома", st))
+        assertEquals("Транспорт" to "Такси и каршеринг", ExpenseCategories.guessPair("Такси до офиса", st))
+        assertEquals("Другое" to "", ExpenseCategories.guessPair("Что-то непонятное", st))
+        assertEquals("Другое" to "", ExpenseCategories.guessPair("", st))
+    }
+
+    @Test
+    fun `expenseDirty notices subcategory change`() {
+        val e = Expense(title = "Пятёрочка", amount = 100.0, category = "Продукты", subcategory = "Супермаркет")
+        assertFalse(FinanceMath.expenseDirty(e, e.copy()))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(subcategory = "Пекарня")))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(subcategory = "")))
+    }
 }
