@@ -111,7 +111,7 @@ private fun HouseSection.stockKind(): StockKind = when (this) {
 }
 
 /**
- * Разделы кухни внутри «Дома» (0.8.1): Закупки · Продукты дома · Бытовая химия · Аптечка · Книга рецептов · Меню на неделю.
+ * Разделы кухни внутри «Дома» (0.8.1): Закупки · Продукты · Быт · Аптечка · Книга рецептов · Меню на неделю.
  * [header] рисует шапку раздела («← Дом» + чипы переходов) и получает действия для правого края.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -294,7 +294,7 @@ private fun OutOfStockDialog(item: PantryItem, kind: StockKind, viewModel: Kitch
     )
 }
 
-/** «Купили N?»: убрать из списка, запомнить для подсказок и разложить по запасам (еда → Продукты дома, химия → Бытовая химия, лекарства → Аптечка). */
+/** «Купили N?»: убрать из списка, запомнить для подсказок и разложить по запасам (еда → Продукты, химия → Быт, лекарства → Аптечка). */
 @Composable
 private fun BoughtDialog(s: KitchenUiState, onConfirm: (toStock: Boolean) -> Unit, onDismiss: () -> Unit) {
     var toStock by remember { mutableStateOf(true) }
@@ -663,7 +663,7 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
                     )
                     StockKind.CHEMISTRY -> EmptyState(
                         emoji = "🧼",
-                        title = "Бытовая химия",
+                        title = "Бытовой химии пока нет",
                         hint = "Порошок, губки, мешки для мусора, корм — всё, что лежит дома. «Закончилось» → одной кнопкой в Закупки.",
                     )
                     StockKind.MEDICINE -> EmptyState(

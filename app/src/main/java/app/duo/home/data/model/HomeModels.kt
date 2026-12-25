@@ -339,8 +339,8 @@ data class PurchaseHistoryItem(
  * `medicine` (Аптечка). Купленное из «Закупок» раскладывается по ним автоматически по отделу товара.
  */
 enum class StockKind(val id: String, val title: String, val emoji: String, val collection: String) {
-    FOOD("food", "Продукты дома", "🍎", "pantry"),
-    CHEMISTRY("household", "Бытовая химия", "🧴", "household"),
+    FOOD("food", "Продукты", "🍎", "pantry"),
+    CHEMISTRY("household", "Быт", "🧴", "household"),
     MEDICINE("meds", "Аптечка", "💊", "medicine");
 
     companion object {
