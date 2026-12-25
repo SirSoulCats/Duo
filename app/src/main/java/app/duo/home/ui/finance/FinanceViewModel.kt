@@ -62,8 +62,12 @@ data class FinanceUiState(
     val meterRows: Map<MeterType, List<MeterRow>> = emptyMap(),
     // --- листы/диалоги ---
     val editingExpense: Expense? = null,
+    /** У12 фаза 3: карточка просмотра траты (тап по строке → просмотр → «Редактировать»). */
+    val viewingExpense: Expense? = null,
     val scanning: Boolean = false,
     val editingRecurring: RecurringPayment? = null,
+    /** У12 фаза 3: карточка просмотра регулярного платежа (тап по строке → просмотр → «Редактировать»). */
+    val viewingRecurring: RecurringPayment? = null,
     val paying: RecurringStatus? = null,
     val addingReading: MeterType? = null,
     val tariffsOpen: Boolean = false,
@@ -188,6 +192,10 @@ class FinanceViewModel @Inject constructor(
     fun edit(e: Expense) = ui.update { it.copy(editingExpense = e) }
     fun closeEditor() = ui.update { it.copy(editingExpense = null) }
 
+    /** У12 фаза 3: просмотр траты; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openExpenseView(e: Expense?) = ui.update { it.copy(viewingExpense = e) }
+    fun editExpenseFromView(e: Expense) = ui.update { it.copy(viewingExpense = null, editingExpense = e) }
+
     fun saveExpense(e: Expense) {
         val fid = familyId ?: return
         if (e.amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
@@ -251,6 +259,10 @@ class FinanceViewModel @Inject constructor(
     fun newRecurring() = ui.update { it.copy(editingRecurring = RecurringPayment(dayOfMonth = 10)) }
     fun editRecurring(r: RecurringPayment) = ui.update { it.copy(editingRecurring = r) }
     fun closeRecurring() = ui.update { it.copy(editingRecurring = null) }
+
+    /** У12 фаза 3: просмотр регулярного платежа; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openRecurringView(r: RecurringPayment?) = ui.update { it.copy(viewingRecurring = r) }
+    fun editRecurringFromView(r: RecurringPayment) = ui.update { it.copy(viewingRecurring = null, editingRecurring = r) }
 
     fun saveRecurring(r: RecurringPayment) {
         val fid = familyId ?: return
