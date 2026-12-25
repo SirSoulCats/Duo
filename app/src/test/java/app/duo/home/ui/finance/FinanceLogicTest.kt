@@ -287,8 +287,8 @@ class FinanceLogicTest {
     fun `split amounts give the remainder to the last part`() {
         assertEquals(listOf(300.0, 200.0, 500.0), FinanceMath.splitAmounts(1000.0, listOf(300.0, 200.0)))
         assertEquals(listOf(100.0, 900.0), FinanceMath.splitAmounts(1000.0, listOf(100.0)))
-        // Копейки сходятся точно: 33,33 + остаток = 100,10.
-        assertEquals(listOf(33.33, 67.77), FinanceMath.splitAmounts(100.10, listOf(33.33)))
+        // Копейки сходятся точно: 33,33 + остаток 66,77 = 100,10.
+        assertEquals(listOf(33.33, 66.77), FinanceMath.splitAmounts(100.10, listOf(33.33)))
     }
 
     @Test
