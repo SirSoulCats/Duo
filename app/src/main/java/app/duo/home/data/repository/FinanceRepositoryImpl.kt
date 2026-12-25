@@ -51,6 +51,20 @@ class FinanceRepositoryImpl @Inject constructor(
         saved
     }
 
+    override suspend fun addExpenses(familyId: String, parts: List<Expense>, replaceExpenseId: String?): Result<List<Expense>> = runCatching {
+        val now = Dates.now()
+        val coll = expenses(familyId)
+        val saved = parts.map { e ->
+            val ref = coll.document()
+            e.copy(id = ref.id, createdAt = now, updatedAt = now, date = if (e.date > 0) e.date else now)
+        }
+        val batch = db.batch()
+        if (!replaceExpenseId.isNullOrBlank()) batch.delete(coll.document(replaceExpenseId))
+        saved.forEach { e -> batch.set(coll.document(e.id), e) }
+        batch.commit().await()
+        saved
+    }
+
     override suspend fun updateExpense(familyId: String, expense: Expense): Result<Unit> = runCatching {
         expenses(familyId).document(expense.id).set(expense.copy(updatedAt = Dates.now())).await()
     }

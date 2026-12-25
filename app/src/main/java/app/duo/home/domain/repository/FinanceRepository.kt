@@ -10,6 +10,21 @@ interface FinanceRepository {
     /** Все траты семьи (долгов в паре нет — только кто и сколько платил). */
     fun observeExpenses(familyId: String): Flow<List<Expense>>
     suspend fun addExpense(familyId: String, expense: Expense): Result<Expense>
+
+    /**
+     * Ф1 «Разделить чек»: несколько трат одной операцией (WriteBatch, всё или ничего).
+     * Если задан [replaceExpenseId] — исходный документ удаляется тем же батчем
+     * (разделение уже записанной траты заменяет её частями атомарно).
+     */
+    suspend fun addExpenses(familyId: String, expenses: List<Expense>, replaceExpenseId: String? = null): Result<List<Expense>> {
+        // Запасная реализация для фейков/прочих вызовов; прод-реализация — батч в FinanceRepositoryImpl.
+        if (!replaceExpenseId.isNullOrBlank()) deleteExpense(familyId, replaceExpenseId).getOrElse { return Result.failure(it) }
+        val saved = mutableListOf<Expense>()
+        for (e in expenses) {
+            addExpense(familyId, e).fold(onSuccess = { saved += it }, onFailure = { return Result.failure(it) })
+        }
+        return Result.success(saved)
+    }
     suspend fun updateExpense(familyId: String, expense: Expense): Result<Unit>
     suspend fun deleteExpense(familyId: String, expenseId: String): Result<Unit>
 

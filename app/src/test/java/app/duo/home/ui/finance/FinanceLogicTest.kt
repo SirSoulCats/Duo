@@ -280,4 +280,26 @@ class FinanceLogicTest {
         assertTrue(FinanceMath.recurringDirty(r, r.copy(note = "лицевой счёт")))
         assertTrue(FinanceMath.recurringDirty(r, r.copy(title = "Интернет дома")))
     }
+
+    // ---------- Ф1 «Разделить чек»: математика остатка ----------
+
+    @Test
+    fun `split amounts give the remainder to the last part`() {
+        assertEquals(listOf(300.0, 200.0, 500.0), FinanceMath.splitAmounts(1000.0, listOf(300.0, 200.0)))
+        assertEquals(listOf(100.0, 900.0), FinanceMath.splitAmounts(1000.0, listOf(100.0)))
+        // Копейки сходятся точно: 33,33 + остаток 66,77 = 100,10.
+        assertEquals(listOf(33.33, 66.77), FinanceMath.splitAmounts(100.10, listOf(33.33)))
+    }
+
+    @Test
+    fun `split amounts reject invalid distributions`() {
+        assertNull(FinanceMath.splitAmounts(1000.0, emptyList()))
+        assertNull(FinanceMath.splitAmounts(0.0, listOf(100.0)))
+        assertNull(FinanceMath.splitAmounts(1000.0, listOf(0.0)))
+        assertNull(FinanceMath.splitAmounts(1000.0, listOf(-50.0)))
+        // Ровно в итог или больше — остаток для последней части не положителен.
+        assertNull(FinanceMath.splitAmounts(1000.0, listOf(1000.0)))
+        assertNull(FinanceMath.splitAmounts(1000.0, listOf(600.0, 400.0)))
+        assertNull(FinanceMath.splitAmounts(1000.0, listOf(1200.0)))
+    }
 }

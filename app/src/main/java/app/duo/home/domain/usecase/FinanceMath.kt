@@ -235,4 +235,20 @@ object FinanceMath {
             edited.category != initial.category ||
             edited.active != initial.active ||
             edited.note != initial.note
+
+    /**
+     * Ф1 «Разделить чек»: по итогу чека и введённым суммам частей — полный список сумм,
+     * где последняя часть получает остаток. Считаем в копейках, чтобы сумма сходилась точно.
+     * null — если частей нет, какая-то сумма ≤ 0 или введенные уже ≥ итога (остаток не положителен).
+     */
+    fun splitAmounts(total: Double, entered: List<Double>): List<Double>? {
+        if (entered.isEmpty()) return null
+        val totalCents = (total * 100).roundToLong()
+        if (totalCents <= 0) return null
+        val enteredCents = entered.map { (it * 100).roundToLong() }
+        if (enteredCents.any { it <= 0 }) return null
+        val rest = totalCents - enteredCents.sum()
+        if (rest <= 0) return null
+        return (enteredCents + rest).map { it / 100.0 }
+    }
 }
