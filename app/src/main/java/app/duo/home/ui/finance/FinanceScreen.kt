@@ -206,6 +206,13 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
         }
     }
 
+    // У12 фаза 3: сначала просмотр, «Редактировать» — в редактор; после сохранения/отмены — в список.
+    s.viewingExpense?.let { e ->
+        ExpenseViewSheet(e = e, s = s, onDismiss = { viewModel.openExpenseView(null) }, onEdit = { viewModel.editExpenseFromView(e) })
+    }
+    s.viewingRecurring?.let { r ->
+        RecurringViewSheet(r = r, s = s, onDismiss = { viewModel.openRecurringView(null) }, onEdit = { viewModel.editRecurringFromView(r) })
+    }
     s.editingExpense?.let { e -> ExpenseEditorSheet(initial = e, s = s, viewModel = viewModel) }
     s.editingRecurring?.let { r -> RecurringEditorSheet(initial = r, s = s, viewModel = viewModel) }
     s.paying?.let { st -> PayDialog(st, s, viewModel) }
@@ -315,7 +322,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                     if (day.total > 0) Text(FinanceMath.money(day.total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(day.items, key = { it.id }, contentType = { "expense" }) { e -> ExpenseRow(e, s, onClick = { viewModel.edit(e) }) }
+            items(day.items, key = { it.id }, contentType = { "expense" }) { e -> ExpenseRow(e, s, onClick = { viewModel.openExpenseView(e) }) }
         }
     }
 }
@@ -603,7 +610,7 @@ private fun PaymentsList(s: FinanceUiState, viewModel: FinanceViewModel) {
 @Composable
 private fun RecurringRow(st: RecurringStatus, s: FinanceUiState, viewModel: FinanceViewModel) {
     val r = st.payment
-    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editRecurring(r) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.openRecurringView(r) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 Text(s.categoryEmoji(r.category), fontSize = 24.sp)

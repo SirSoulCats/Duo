@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -18,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +58,7 @@ import app.duo.home.data.model.RecurringPayment
 import app.duo.home.domain.usecase.FinanceMath
 import app.duo.home.domain.usecase.RecurringStatus
 import app.duo.home.ui.home.DuoDatePickerDialog
+import kotlinx.coroutines.launch
 import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -63,6 +67,81 @@ import java.util.Locale
 private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 
 private fun amountText(v: Double): String = if (v <= 0) "" else FinanceMath.formatReading(v).replace('.', ',')
+
+// ---------------------------------------------------------------------------------------------
+// У12 фаза 3: карточки просмотра финансов. Тап по строке открывает просмотр (только чтение),
+// кнопка «Редактировать» — существующий редактор; после «Сохранить»/«Отменить» — обратно в список.
+
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun FinanceViewField(label: String, value: String) {
+    DuoLabel(label)
+    Spacer(Modifier.height(4.dp))
+    Text(value, style = MaterialTheme.typography.bodyLarge)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Просмотр траты (У12 фаза 3). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExpenseViewSheet(e: Expense, s: FinanceUiState, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${e.emoji} ${e.title.ifBlank { e.category.ifBlank { "Трата" } }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    val subtitle = listOfNotNull(
+                        e.category.takeIf { it.isNotBlank() && it != e.title },
+                        "🧾 из чека".takeIf { e.receiptFnQrRaw.isNotBlank() },
+                    ).joinToString(" · ")
+                    if (subtitle.isNotBlank()) {
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            FinanceViewField("Сумма", FinanceMath.moneyExact(e.amount))
+            if (e.paidByUid.isNotBlank()) FinanceViewField("Кто платил", s.name(e.paidByUid))
+            if (e.date > 0) FinanceViewField("Дата", Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(e.date))))
+            if (e.category.isNotBlank()) FinanceViewField("Категория", "${ExpenseCategories.emojiFor(e.category)} ${e.category}")
+            if (e.note.isNotBlank()) FinanceViewField("Заметка", e.note)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Просмотр регулярного платежа (У12 фаза 3). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecurringViewSheet(r: RecurringPayment, s: FinanceUiState, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${ExpenseCategories.emojiFor(r.category)} ${r.title.ifBlank { "Регулярный платёж" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (!r.active) {
+                        Text("Неактивен", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            FinanceViewField("Сумма", if (r.amount > 0) FinanceMath.moneyExact(r.amount) else "Разная")
+            FinanceViewField("День оплаты", "Ежемесячно, ${r.dayOfMonth} числа")
+            if (r.category.isNotBlank()) FinanceViewField("Категория", "${ExpenseCategories.emojiFor(r.category)} ${r.category}")
+            if (r.lastPaidPeriod.isNotBlank()) {
+                val who = r.lastPaidByUid.takeIf { it.isNotBlank() }?.let { s.name(it) }
+                FinanceViewField("Последняя оплата", listOfNotNull("период ${r.lastPaidPeriod}", who).joinToString(" · "))
+            }
+            if (r.note.isNotBlank()) FinanceViewField("Заметка", r.note)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
 
 // ---------------------------------------------------------------- Трата
 
@@ -94,8 +173,32 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
     val payerIsMe = paidBy == s.me?.uid
 
-    ModalBottomSheet(onDismissRequest = viewModel::closeEditor, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // У12 фаза 3: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val editedItem = run {
+        val d = Dates.fromIso(date) ?: LocalDate.now()
+        val millis = if (d == LocalDate.now() && initial.date > 0 && Dates.epochMillisToLocalDate(initial.date) == d) initial.date else if (d == LocalDate.now()) Dates.now() else FinanceMath.startOfDayMillis(d).plusHoursNoon()
+        initial.copy(
+            title = title.ifBlank { effectiveCategory.ifBlank { "Трата" } },
+            amount = parsedAmount ?: 0.0,
+            category = effectiveCategory,
+            paidByUid = paidBy,
+            date = millis,
+            note = note.trim(),
+        )
+    }
+    val initialEdited = remember(initial.id, initial.receiptFnQrRaw) { editedItem }
+    val dirty = FinanceMath.expenseDirty(initialEdited, editedItem)
+    var confirmDiscard by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun requestDismiss() {
+        if (dirty) {
+            confirmDiscard = true
+            scope.launch { sheetState.show() }
+        } else viewModel.closeEditor()
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestDismiss() }, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (initial.id.isBlank()) "Новая трата" else "Трата", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (initial.receiptFnQrRaw.isNotBlank()) Text("🧾 из чека", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -185,22 +288,10 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             DuoPrimaryButton(
                 text = if (initial.id.isBlank()) "Записать" else "Сохранить",
                 enabled = parsedAmount != null,
-                onClick = {
-                    val d = Dates.fromIso(date) ?: LocalDate.now()
-                    val millis = if (d == LocalDate.now() && initial.date > 0 && Dates.epochMillisToLocalDate(initial.date) == d) initial.date else if (d == LocalDate.now()) Dates.now() else FinanceMath.startOfDayMillis(d).plusHoursNoon()
-                    viewModel.saveExpense(
-                        initial.copy(
-                            title = title.ifBlank { effectiveCategory.ifBlank { "Трата" } },
-                            amount = parsedAmount ?: 0.0,
-                            category = effectiveCategory,
-                            paidByUid = paidBy,
-                            date = millis,
-                            note = note.trim(),
-                        ),
-                    )
-                },
+                onClick = { viewModel.saveExpense(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
+            OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -222,6 +313,19 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             }
         }
     }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Изменения не сохранены") },
+            text = { Text("Отменить внесённые изменения?") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; viewModel.closeEditor() }) { Text("Отменить изменения", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить редактирование") } },
+        )
+    }
+
     if (showPicker) {
         DuoDatePickerDialog(initial = Dates.fromIso(date), onDismiss = { showPicker = false }) { picked -> picked?.let { date = Dates.toIso(it) }; showPicker = false }
     }
@@ -375,8 +479,24 @@ fun RecurringEditorSheet(initial: RecurringPayment, s: FinanceUiState, viewModel
     val dayInt = day.toIntOrNull()
     val suggestions = listOf("Квартплата" to 10, "Интернет" to 1, "Электричество" to 10, "Аренда" to 5, "Мобильная связь" to 1, "Подписки" to 15)
 
-    ModalBottomSheet(onDismissRequest = viewModel::closeRecurring, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // У12 фаза 3: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val editedItem = initial.copy(
+        title = title, amount = FinanceMath.parseAmount(amount) ?: 0.0, dayOfMonth = dayInt ?: 1,
+        category = category.ifBlank { "ЖКХ" }, active = active, note = note.trim(),
+    )
+    val initialEdited = remember(initial.id) { editedItem }
+    val dirty = FinanceMath.recurringDirty(initialEdited, editedItem)
+    var confirmDiscard by rememberSaveable(initial.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun requestDismiss() {
+        if (dirty) {
+            confirmDiscard = true
+            scope.launch { sheetState.show() }
+        } else viewModel.closeRecurring()
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestDismiss() }, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (initial.id.isBlank()) "Регулярный платёж" else initial.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (initial.id.isBlank()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -410,23 +530,29 @@ fun RecurringEditorSheet(initial: RecurringPayment, s: FinanceUiState, viewModel
                 DuoSwitch(checked = active, onCheckedChange = { active = it })
             }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка (лицевой счёт, ссылка)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
             DuoPrimaryButton(
                 text = "Сохранить",
                 enabled = title.isNotBlank() && dayInt != null && dayInt in 1..31,
-                onClick = {
-                    viewModel.saveRecurring(
-                        initial.copy(
-                            title = title, amount = FinanceMath.parseAmount(amount) ?: 0.0, dayOfMonth = dayInt ?: 1,
-                            category = category.ifBlank { "ЖКХ" }, active = active, note = note.trim(),
-                        ),
-                    )
-                },
+                onClick = { viewModel.saveRecurring(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
             if (initial.id.isNotBlank()) {
                 TextButton(onClick = { viewModel.deleteRecurring(initial) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Удалить платёж", color = MaterialTheme.colorScheme.error) }
             }
         }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Изменения не сохранены") },
+            text = { Text("Отменить внесённые изменения?") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; viewModel.closeRecurring() }) { Text("Отменить изменения", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить редактирование") } },
+        )
     }
 }
 

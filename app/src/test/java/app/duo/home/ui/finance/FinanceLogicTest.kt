@@ -252,4 +252,32 @@ class FinanceLogicTest {
         // убранная из списка остаётся в истории с прежним эмодзи
         assertEquals("🔁", ExpenseCategories.emojiFor("Подписки", settings))
     }
+
+    // ---------- У12 фаза 3: несохранённые правки ----------
+
+    @Test
+    fun `expense dirty detection notices field edits`() {
+        val e = Expense(title = "Кофе", amount = 350.0, paidByUid = "me", category = "Кафе", date = 1000L)
+        assertFalse(FinanceMath.expenseDirty(e, e.copy()))
+        // Сумма из поля округляется — микроразница не правка.
+        assertFalse(FinanceMath.expenseDirty(e, e.copy(amount = 350.0005)))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(amount = 400.0)))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(title = "Чай")))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(category = "Продукты")))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(paidByUid = "partner")))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(date = 2000L)))
+        assertTrue(FinanceMath.expenseDirty(e, e.copy(note = "с собой")))
+    }
+
+    @Test
+    fun `recurring dirty detection notices field edits`() {
+        val r = RecurringPayment(title = "Интернет", amount = 500.0, dayOfMonth = 1, category = "ЖКХ")
+        assertFalse(FinanceMath.recurringDirty(r, r.copy()))
+        assertTrue(FinanceMath.recurringDirty(r, r.copy(amount = 0.0)))
+        assertTrue(FinanceMath.recurringDirty(r, r.copy(dayOfMonth = 5)))
+        assertTrue(FinanceMath.recurringDirty(r, r.copy(category = "Подписки")))
+        assertTrue(FinanceMath.recurringDirty(r, r.copy(active = false)))
+        assertTrue(FinanceMath.recurringDirty(r, r.copy(note = "лицевой счёт")))
+        assertTrue(FinanceMath.recurringDirty(r, r.copy(title = "Интернет дома")))
+    }
 }

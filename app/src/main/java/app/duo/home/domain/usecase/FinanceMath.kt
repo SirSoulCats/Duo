@@ -217,4 +217,22 @@ object FinanceMath {
     }
 
     fun startOfDayMillis(date: LocalDate): Long = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** У12 фаза 3: есть ли несохранённые правки траты (редактор собрал [edited] так же, как для сохранения). */
+    fun expenseDirty(initial: Expense, edited: Expense): Boolean =
+        edited.title != initial.title ||
+            abs(edited.amount - initial.amount) > 0.001 ||
+            edited.category != initial.category ||
+            edited.paidByUid != initial.paidByUid ||
+            edited.date != initial.date ||
+            edited.note != initial.note
+
+    /** У12 фаза 3: есть ли несохранённые правки регулярного платежа. */
+    fun recurringDirty(initial: RecurringPayment, edited: RecurringPayment): Boolean =
+        edited.title != initial.title ||
+            abs(edited.amount - initial.amount) > 0.001 ||
+            edited.dayOfMonth != initial.dayOfMonth ||
+            edited.category != initial.category ||
+            edited.active != initial.active ||
+            edited.note != initial.note
 }
