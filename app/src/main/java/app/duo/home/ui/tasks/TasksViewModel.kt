@@ -101,6 +101,8 @@ data class TasksUiState(
     val completingTask: Task? = null,
     /** null — редактор закрыт; Task() с пустым id — создание. */
     val editing: Task? = null,
+    /** У12 фаза 2: карточка просмотра задачи (тап по строке → просмотр → «Редактировать»). */
+    val viewing: Task? = null,
     /** Шаблон, из которого открыт редактор (для счётчика использований и подписи). */
     val editingFromTemplate: TaskTemplate? = null,
     val templates: List<TaskTemplate> = emptyList(),
@@ -221,6 +223,10 @@ class TasksViewModel @Inject constructor(
 
     fun openEditor(task: Task?) = ui.update { it.copy(editing = task ?: Task(assigneeUid = me.value?.uid.orEmpty(), createdByUid = me.value?.uid.orEmpty()), editingFromTemplate = null) }
     fun closeEditor() = ui.update { it.copy(editing = null, editingFromTemplate = null) }
+
+    /** У12 фаза 2: просмотр задачи; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openView(task: Task?) = ui.update { it.copy(viewing = task) }
+    fun editFromView(task: Task) = ui.update { it.copy(viewing = null, editing = task, editingFromTemplate = null) }
 
     // ---- Шаблоны ----
     fun openTemplates() = ui.update { it.copy(showTemplates = true) }
