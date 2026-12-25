@@ -176,20 +176,20 @@ class KitchenLogicTest {
             PantryItem(id = "c", name = "Хлеб", category = "Хлебобулочные"),
         )
         // По названию — одна секция, алфавит (регистр не важен)
-        val byName = KitchenViewModel.pantrySections(items, today, StockKind.FOOD, PantrySort.NAME)
+        val byName = KitchenViewModel.pantrySections(items, today, "food", PantrySort.NAME)
         assertEquals(1, byName.size)
         assertEquals(listOf("По алфавиту"), byName.map { it.title })
         assertEquals(listOf("йогурт", "Сметана", "Хлеб"), byName[0].items.map { it.name })
         // По отделу — группировка по категории, внутри алфавит
-        val byDep = KitchenViewModel.pantrySections(items, today, StockKind.FOOD, PantrySort.DEPARTMENT)
+        val byDep = KitchenViewModel.pantrySections(items, today, "food", PantrySort.DEPARTMENT)
         assertEquals(2, byDep.size)
         assertTrue(byDep[0].title.contains("Молочные продукты"))
         assertEquals(listOf("йогурт", "Сметана"), byDep[0].items.map { it.name })
         // У бытовой химии сроков нет: «По сроку» = отделы (как и раньше)
-        val chem = KitchenViewModel.pantrySections(items, today, StockKind.CHEMISTRY, PantrySort.EXPIRY)
+        val chem = KitchenViewModel.pantrySections(items, today, "household", PantrySort.EXPIRY)
         assertEquals(byDep.map { it.title }, chem.map { it.title })
         // Пусто — пусто во всех режимах
-        assertTrue(KitchenViewModel.pantrySections(emptyList(), today, StockKind.FOOD, PantrySort.NAME).isEmpty())
+        assertTrue(KitchenViewModel.pantrySections(emptyList(), today, "food", PantrySort.NAME).isEmpty())
     }
 
     @Test
@@ -288,4 +288,44 @@ class KitchenLogicTest {
         assertTrue(ShoppingInput.pantryDirty(pan, pan.copy(note = "открыто")))
         assertTrue(ShoppingInput.pantryDirty(pan, pan.copy(quantity = 250.0)))
     }
+
+    // ---------------- Ф3: отделы запасов ----------------
+
+    @Test
+    fun `effective departments are builtins with overrides plus customs`() {
+        val settings = app.duo.home.data.model.KitchenSettings(
+            builtinOverrides = mapOf(
+                "food" to app.duo.home.data.model.StockDepartmentOverride(title = "Еда", emoji = "🍎"),
+                // Частичная правка: только эмодзи — название остаётся встроенное.
+                "meds" to app.duo.home.data.model.StockDepartmentOverride(emoji = "💊"),
+            ),
+            customDepartments = listOf(
+                app.duo.home.data.model.CustomStockDepartment(id = "abc123", title = "Питомцы", emoji = "🐾"),
+            ),
+        )
+        val eff = app.duo.home.data.model.StockDepartments.effective(settings)
+        assertEquals(listOf("food", "household", "meds", "abc123"), eff.map { it.id })
+        assertEquals("Еда", eff[0].title)
+        assertEquals("pantry", eff[0].collection) // коллекция встроенного не меняется
+        assertEquals("household", eff[1].collection)
+        assertEquals("Аптечка", eff[2].title) // пустое название правки — встроенное
+        assertEquals("stock_abc123", eff[3].collection)
+        assertEquals(StockKind.FOOD, eff[0].builtinKind)
+        assertNull(eff[3].builtinKind)
+        assertEquals("Еда", app.duo.home.data.model.StockDepartments.forKind(StockKind.FOOD, settings).title)
+        assertEquals("stock_abc123", app.duo.home.data.model.StockDepartments.byId("abc123", settings)?.collection)
+        assertNull(app.duo.home.data.model.StockDepartments.byId("nope", settings))
+    }
+
+    @Test
+    fun `pantrySections treats custom department like food by expiry`() {
+        val items = listOf(
+            PantryItem(id = "a", name = "Корм", expiresAt = dayMillisOf(1)),
+        )
+        val sections = KitchenViewModel.pantrySections(items, today, "abc123")
+        assertEquals(listOf("Съешь меня скоро"), sections.map { it.title })
+    }
+
+    private fun dayMillisOf(offsetDays: Long): Long =
+        today.plusDays(offsetDays).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

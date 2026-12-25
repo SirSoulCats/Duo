@@ -59,15 +59,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.data.model.ExpenseCategories
+import app.duo.home.data.model.StockDepartments
+import app.duo.home.data.model.StockKind
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.LoadingState
-import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.util.EmojiOnly
-import app.duo.home.data.model.StockKind
 
 /**
  * «Управление» (Ещё → Настройки; П.3 «Категории и теги», переименовано в У8): словарь тегов
@@ -246,33 +246,55 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                 } // section == 1 (У5)
 
                 if (section == 2) {
-                // ---------------- Отделы запасов (У8: просмотр; редактирование — Ф3)
+                // ---------------- Отделы запасов (Ф3: редактирование + свои отделы)
                 Text("Отделы запасов", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Каждый отдел — своя коллекция запасов: купленное из Закупок после «Купили ✓» " +
-                        "попадает в свой отдел автоматически.",
+                    "Каждый отдел — своя коллекция запасов. Встроенные отделы можно переименовать " +
+                        "и сменить эмодзи; свои отделы добавляются здесь же (удалить можно только пустой). " +
+                        "Купленное из Закупок после «Купили ✓» по-прежнему попадает в Продукты, Быт или Аптечку.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                StockKind.entries.forEach { kind ->
-                    val subtitle = when (kind) {
+                StockDepartments.effective(s.kitchenSettings).forEach { dept ->
+                    val subtitle = when (dept.builtinKind) {
                         StockKind.FOOD -> "Еда и продукты со сроком годности"
                         StockKind.CHEMISTRY -> "Порошок, губки, мешки, корм и расходники"
                         StockKind.MEDICINE -> "Лекарства и средства от чего"
+                        null -> "Свой отдел"
                     }
                     DuoCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        SettingRow(title = "${kind.emoji} ${kind.title}", subtitle = subtitle)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                Text(dept.emoji, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(dept.title, style = MaterialTheme.typography.titleMedium)
+                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { viewModel.openRenameDepartment(dept) }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Изменить отдел")
+                            }
+                            if (dept.builtinKind == null) {
+                                IconButton(onClick = { viewModel.openDeleteDepartment(dept) }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Убрать отдел")
+                                }
+                            }
+                        }
                     }
                 }
-                Text(
-                    "Пока отделы только для просмотра.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                } // section == 2 (У8)
+                FilledTonalButton(
+                    onClick = viewModel::openAddDepartment,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Sell, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Свой отдел")
+                }
+                } // section == 2 (Ф3)
             }
         }
     }
@@ -386,6 +408,41 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
             },
             confirmButton = { TextButton(onClick = viewModel::confirmDeleteSubcategory) { Text("Убрать") } },
             dismissButton = { TextButton(onClick = viewModel::closeDeleteSubcategory) { Text("Отмена") } },
+        )
+    }
+    // Ф3: диалоги отделов запасов (CategoryDialog — имя + эмодзи, как у категорий)
+    if (s.addDepartmentOpen) {
+        CategoryDialog(
+            title = "Свой отдел",
+            prefill = "",
+            prefillEmoji = "📦",
+            confirmText = "Добавить",
+            onConfirm = viewModel::addDepartment,
+            onDismiss = viewModel::closeAddDepartment,
+        )
+    }
+    s.renameDepartment?.let { dept ->
+        CategoryDialog(
+            title = "Изменить отдел",
+            prefill = dept.title,
+            prefillEmoji = dept.emoji,
+            confirmText = "Сохранить",
+            onConfirm = viewModel::saveRenamedDepartment,
+            onDismiss = viewModel::closeRenameDepartment,
+        )
+    }
+    s.deleteDepartment?.let { dept ->
+        AlertDialog(
+            onDismissRequest = viewModel::closeDeleteDepartment,
+            title = { Text("Убрать отдел?") },
+            text = {
+                Text(
+                    "Отдел «${dept.emoji} ${dept.title}» исчезнет из списка. Удалить можно только " +
+                        "пустой отдел: если там ещё есть позиции, Duo не даст это сделать.",
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmDeleteDepartment) { Text("Убрать") } },
+            dismissButton = { TextButton(onClick = viewModel::closeDeleteDepartment) { Text("Отмена") } },
         )
     }
 }

@@ -119,9 +119,9 @@ class HouseHubViewModel @Inject constructor(
         me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
 
     private val items = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
-    private val food = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.FOOD) }
-    private val chemistry = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.CHEMISTRY) }
-    private val meds = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.MEDICINE) }
+    private val food = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.FOOD.collection) }
+    private val chemistry = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.CHEMISTRY.collection) }
+    private val meds = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.MEDICINE.collection) }
     private val recipeList = perFamily(emptyList<Recipe>()) { recipes.observeRecipes(it) }
     private val todayMenu = perFamily(emptyList<MenuPlanEntry>()) { val t = Dates.toIso(LocalDate.now()); recipes.observeMenu(it, t, t) }
     private val wiki = perFamily(emptyList<WikiArticle>()) { house.observeWiki(it) }
@@ -193,7 +193,7 @@ class HouseHubViewModel @Inject constructor(
     fun petSupplyOut(item: PantryItem) {
         val m = me.value ?: return
         viewModelScope.launch {
-            shopping.stockToShopping(m.familyId, item, StockKind.CHEMISTRY, m.uid, removeFromStock = true).fold(
+            shopping.stockToShopping(m.familyId, item, StockKind.CHEMISTRY.collection, m.uid, removeFromStock = true).fold(
                 onSuccess = { haptics.tap(); ui.update { it.copy(message = "«${item.name}» — в Закупках") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )

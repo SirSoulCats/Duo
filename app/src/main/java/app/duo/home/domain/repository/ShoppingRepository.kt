@@ -29,15 +29,18 @@ interface ShoppingRepository {
 
     fun observeHistory(familyId: String): Flow<List<PurchaseHistoryItem>>
 
-    // --- Запасы (три коллекции одной структуры) ---
-    fun observePantry(familyId: String, kind: StockKind = StockKind.FOOD): Flow<List<PantryItem>>
-    suspend fun addPantry(familyId: String, item: PantryItem, kind: StockKind = StockKind.FOOD): Result<PantryItem>
-    suspend fun updatePantry(familyId: String, item: PantryItem, kind: StockKind = StockKind.FOOD): Result<Unit>
-    suspend fun deletePantry(familyId: String, itemId: String, kind: StockKind = StockKind.FOOD): Result<Unit>
+    // --- Запасы: отдел = коллекция (Ф3: имя коллекции, а не enum — свои отделы тоже коллекции) ---
+    fun observePantry(familyId: String, collection: String = StockKind.FOOD.collection): Flow<List<PantryItem>>
+    suspend fun addPantry(familyId: String, item: PantryItem, collection: String = StockKind.FOOD.collection): Result<PantryItem>
+    suspend fun updatePantry(familyId: String, item: PantryItem, collection: String = StockKind.FOOD.collection): Result<Unit>
+    suspend fun deletePantry(familyId: String, itemId: String, collection: String = StockKind.FOOD.collection): Result<Unit>
 
     /** Удалить несколько позиций запасов одним WriteBatch (использованные при готовке продукты). */
-    suspend fun deletePantryMany(familyId: String, itemIds: Collection<String>, kind: StockKind = StockKind.FOOD): Result<Int>
+    suspend fun deletePantryMany(familyId: String, itemIds: Collection<String>, collection: String = StockKind.FOOD.collection): Result<Int>
+
+    /** Ф3: перенос позиции между отделами одной операцией (скопировать в целевую коллекцию + удалить исходную). */
+    suspend fun movePantry(familyId: String, item: PantryItem, fromCollection: String, toCollection: String): Result<Unit>
 
     /** «Кончилось → в Закупки»: одной транзакцией убрать из запасов и добавить в список. */
-    suspend fun stockToShopping(familyId: String, item: PantryItem, kind: StockKind, byUid: String, removeFromStock: Boolean): Result<Unit>
+    suspend fun stockToShopping(familyId: String, item: PantryItem, collection: String, byUid: String, removeFromStock: Boolean): Result<Unit>
 }

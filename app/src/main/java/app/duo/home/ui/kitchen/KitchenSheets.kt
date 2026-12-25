@@ -76,6 +76,7 @@ import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockDepartment
 import app.duo.home.data.model.StockKind
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.time.LocalDate
@@ -124,7 +125,7 @@ fun ShoppingViewSheet(item: ShoppingItem, onDismiss: () -> Unit, onEdit: () -> U
 /** Просмотр позиции запасов (У12 фаза 1). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PantryViewSheet(item: PantryItem, kind: StockKind = StockKind.FOOD, onDismiss: () -> Unit, onEdit: () -> Unit) {
+fun PantryViewSheet(item: PantryItem, department: StockDepartment, onDismiss: () -> Unit, onEdit: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val today = remember { LocalDate.now() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -135,7 +136,7 @@ fun PantryViewSheet(item: PantryItem, kind: StockKind = StockKind.FOOD, onDismis
                         "${ShoppingCatalog.emojiFor(item.name, item.category)} ${item.name.ifBlank { "Позиция" }}",
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    Text(kind.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${department.emoji} ${department.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
             }
@@ -225,7 +226,7 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
             DuoPrimaryButton(
                 text = "Сохранить",
                 enabled = name.isNotBlank(),
-                onClick = { onSave(editedItem) },
+                onClick = { onSave(editedItem, departmentId) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
@@ -255,9 +256,10 @@ private fun step(current: String, delta: Double): String {
 @Composable
 fun PantryItemSheet(
     item: PantryItem,
-    kind: StockKind = StockKind.FOOD,
+    departments: List<StockDepartment>,
+    initialDepartmentId: String,
     onDismiss: () -> Unit,
-    onSave: (PantryItem) -> Unit,
+    onSave: (PantryItem, String) -> Unit,
     onEaten: (PantryItem) -> Unit,
     onToShopping: (PantryItem) -> Unit,
 ) {
@@ -272,17 +274,25 @@ fun PantryItemSheet(
     var note by rememberSaveable(item.id) { mutableStateOf(item.note) }
     var purpose by rememberSaveable(item.id) { mutableStateOf(item.purpose) }
     var showDate by remember { mutableStateOf(false) }
+    // Ф3: отдел запасов позиции — выбор в редакторе; смена отдела переносит документ между коллекциями.
+    var departmentId by rememberSaveable(item.id) { mutableStateOf(initialDepartmentId) }
+    val department = departments.firstOrNull { it.id == departmentId } ?: departments.first()
+    val kind: StockKind? = department.builtinKind
 
-    // Отдел угадываем по названию, пока пользователь не выбрал сам; отделы показываем только подходящие разделу.
-    val kindDepartments = remember(kind) { ShoppingCatalog.departments.filter { it.stock == kind || it.name == ShoppingCatalog.OTHER } }
+    // Отдел каталога угадываем по названию, пока пользователь не выбрал сам;
+    // для встроенных отделов показываем только подходящие разделу, для своих — все.
+    val kindDepartments = remember(kind) {
+        if (kind == null) ShoppingCatalog.departments
+        else ShoppingCatalog.departments.filter { it.stock == kind || it.name == ShoppingCatalog.OTHER }
+    }
     val guessed = remember(name, kind) {
         ShoppingCatalog.guessDepartment(name).takeIf { g -> kindDepartments.any { it.name == g } }
             ?: kindDepartments.first().name
     }
-    val effectiveCategory = category.ifBlank { guessed }
+    val effectiveCategory = category.takeIf { c -> c.isNotBlank() && kindDepartments.any { it.name == c } } ?: guessed
     val nameHints = remember(name, kind) {
         if (name.trim().length < 2) emptyList()
-        else ShoppingCatalog.searchIndexed(name, 8).filter { ShoppingCatalog.stockFor(it.department) == kind && !it.name.equals(name.trim(), true) }.map { it.name }
+        else ShoppingCatalog.searchIndexed(name, 8).filter { (kind == null || ShoppingCatalog.stockFor(it.department) == kind) && !it.name.equals(name.trim(), true) }.map { it.name }
     }
 
     // У12 фаза 1: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
@@ -298,7 +308,7 @@ fun PantryItemSheet(
         note = note.trim(),
         purpose = purpose.trim(),
     )
-    val dirty = ShoppingInput.pantryDirty(item.copy(category = initialCategory), editedItem)
+    val dirty = ShoppingInput.pantryDirty(item.copy(category = initialCategory), editedItem) || departmentId != initialDepartmentId
     var confirmDiscard by rememberSaveable(item.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun requestDismiss() {
@@ -317,10 +327,24 @@ fun PantryItemSheet(
                     !isNew -> "Позиция"
                     kind == StockKind.FOOD -> "В продукты"
                     kind == StockKind.CHEMISTRY -> "В бытовую химию"
-                    else -> "В аптечку"
+                    kind == StockKind.MEDICINE -> "В аптечку"
+                    else -> "В отдел «${department.title}»"
                 },
                 style = MaterialTheme.typography.titleLarge,
             )
+            Spacer(Modifier.height(8.dp))
+            // Ф3: выбор раздела запасов (при сохранении смена отдела переносит позицию).
+            DuoLabel("Раздел запасов")
+            Spacer(Modifier.height(4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                departments.forEach { d ->
+                    FilterChip(
+                        selected = departmentId == d.id,
+                        onClick = { departmentId = d.id },
+                        label = { Text("${d.emoji} ${d.title}", maxLines = 1) },
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = name,
@@ -332,6 +356,7 @@ fun PantryItemSheet(
                             StockKind.FOOD -> "Сметана, курица, сыр…"
                             StockKind.CHEMISTRY -> "Порошок, губки, мешки для мусора…"
                             StockKind.MEDICINE -> "Нурофен, пластырь, активированный уголь…"
+                            null -> "Название позиции…"
                         },
                     )
                 },
@@ -416,6 +441,7 @@ fun PantryItemSheet(
                             StockKind.FOOD -> "Открыто 5 декабря, для борща…"
                             StockKind.CHEMISTRY -> "Под раковиной, осталось полпачки…"
                             StockKind.MEDICINE -> "Дозировка 200 мг, по 1 таблетке после еды…"
+                            null -> "Где лежит, сколько осталось…"
                         },
                     )
                 },

@@ -20,6 +20,7 @@ object FirestorePaths {
     const val RECURRING_PAYMENTS = "recurringPayments"
     const val METER_READINGS = "meterReadings"
     const val FINANCE_SETTINGS = "financeSettings"
+    const val KITCHEN_SETTINGS = "kitchenSettings"
     const val PROMOCODES = "promocodes"
     const val PARCELS = "parcels"
     const val WIKI = "wiki"
