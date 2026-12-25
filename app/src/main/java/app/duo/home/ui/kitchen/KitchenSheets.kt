@@ -88,7 +88,9 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
     var note by rememberSaveable(item.id) { mutableStateOf(item.note) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
+        // Стабильная высота (как у CatalogSheet): иначе высота плашки = высота контента,
+        // и при клавиатуре/подсказках якорь Expanded съезжает — плашка «сворачивается» (У11).
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Позиция", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onDelete(item) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
@@ -185,7 +187,9 @@ fun PantryItemSheet(
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
+        // Стабильная высота (как у CatalogSheet): иначе высота плашки = высота контента,
+        // и при клавиатуре/подсказках якорь Expanded съезжает — плашка «сворачивается» (У11).
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Text(
                 when {
                     !isNew -> "Позиция"
