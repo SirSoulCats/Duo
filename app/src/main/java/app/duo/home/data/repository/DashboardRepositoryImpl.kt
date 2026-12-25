@@ -163,11 +163,12 @@ class DashboardRepositoryImpl @Inject constructor(
 
     override suspend fun saveParcel(familyId: String, parcel: Parcel): Result<Unit> = runCatching {
         require(parcel.id.isNotBlank()) { "saveParcel: пустой id" }
-    override suspend fun deleteParcel(familyId: String, parcelId: String): Result<Unit> = runCatching {
-        col(familyId, FirestorePaths.PARCELS).document(parcelId).delete().await()
+        col(familyId, FirestorePaths.PARCELS).document(parcel.id).set(parcel).await()
         Unit
     }
-        col(familyId, FirestorePaths.PARCELS).document(parcel.id).set(parcel).await()
+
+    override suspend fun deleteParcel(familyId: String, parcelId: String): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.PARCELS).document(parcelId).delete().await()
         Unit
     }
 
