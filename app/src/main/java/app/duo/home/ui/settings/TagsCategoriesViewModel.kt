@@ -309,12 +309,13 @@ class TagsCategoriesViewModel @Inject constructor(
     fun confirmDeleteTag() {
         val tag = transient.value.deleteTag ?: return
         val fid = familyId ?: return
-        // У5: снимки до удаления — словарь (с порядком) и затронутые задачи/шаблоны для отмены.
-        val dictSnapshot = state.value.tags
-        val affectedTasks = taskList.value.filter { t -> t.tags.any { it.equals(tag, true) } }
-        val affectedTemplates = templateList.value.filter { t -> t.tags.any { it.equals(tag, true) } }
-        persistTags(dictSnapshot.filterNot { it.equals(tag, true) })
         viewModelScope.launch {
+            // У5: снимки до удаления — словарь (с порядком) и затронутые задачи/шаблоны
+            // для отмены. taskList/templateList — холодные потоки, читаем через first().
+            val dictSnapshot = state.value.tags
+            val affectedTasks = taskList.first().filter { t -> t.tags.any { it.equals(tag, true) } }
+            val affectedTemplates = templateList.first().filter { t -> t.tags.any { it.equals(tag, true) } }
+            persistTags(dictSnapshot.filterNot { it.equals(tag, true) })
             tasks.removeTag(fid, tag).fold(
                 onSuccess = { n ->
                     transient.update {
