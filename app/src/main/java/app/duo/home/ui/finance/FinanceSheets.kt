@@ -227,7 +227,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     // Ф2: у части подкатегория обязательна, если у её категории есть подкатегории.
     val splitSubsValid = splitCategories.indices.all { i ->
         val cat = splitCategories[i]
-        cat.isBlank() || ExpenseCategories.subcategoriesOf(cat, s.settings).isEmpty() || splitSubcategories.getOrNull(i).isNotBlank()
+        cat.isBlank() || ExpenseCategories.subcategoriesOf(cat, s.settings).isEmpty() || splitSubcategories.getOrNull(i).orEmpty().isNotBlank()
     }
     val splitValid = splitResolved != null && splitCategories.all { it.isNotBlank() } && splitSubsValid
     val splitSignature = if (splitMode) splitCategories.joinToString("|") + "#" + splitSubcategories.joinToString("|") + "#" + splitAmounts.joinToString("|") else ""
