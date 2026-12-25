@@ -21,8 +21,12 @@ data class ParsedParcel(
  *
  * Трек-номера: индексы Почты России (`AB123456789RU`), 13-значные (новый СДЭК и др.),
  * 10-значные — только при явном упоминании перевозчика (иначе это могут быть
- * номер телефона или заказа). Код получения — только с контекстом пункта выдачи,
- * чтобы промо и банковские СМС с кодами не создавали посылок.
+ * номер телефона или заказа). С 25.12.2026 (решение владельца): 13 цифр признаются треком
+ * только с посылочным контекстом рядом — голое число из пуша (id приложения RuStore, номер
+ * заказа) посылку не создаёт; «прибытие» — только сильные фразы («доступна к выдаче»,
+ * «готова к получению»), а голое «доступно» («обновление доступно») — нет; промо-тексты
+ * («скидка», «промокод») без трека посылкой не считаются. Код получения — только с контекстом
+ * пункта выдачи, чтобы банковские СМС с кодами не создавали посылок.
  */
 object ParcelParser {
 
@@ -30,16 +34,21 @@ object ParcelParser {
     private val digit13 = Regex("""\b(\d{13})\b""")
     private val cdek10 = Regex("""\b(\d{10})\b""")
     private val carrierHint = Regex(
-        """сдэк|cdek|boxberry|боксберри|почта\s*росси|яндекс|самокат|посылк|трек|отслеж""",
+        """сдэк|cdek|boxberry|боксберри|почта\s*росси|яндекс|посылк|трек|отслеж""",
     )
     private val qualifiedCode = Regex(
         """код\s+(?:получения|доступа|для\s+получения|из\s+ячейки)\s*[:№]?\s*(\d{4,8})""",
     )
     private val bareCode = Regex("""код\s*[:№]\s*(\d{4,8})""")
     private val parcelContext = Regex("""посылк|пвз|пункт|забир|ячейк|получени|трек|доставк""")
+    /** Сильный контекст именно пункта выдачи — для «голого» кода («код: 1234»). */
+    private val pickupContext = Regex("""пвз|пункт\s+(?:выдачи|самовывоза)|ячейк|постамат|самовывоз""")
+    /** Промо-шум: без трека такие тексты посылкой не считаем (25.12.2026). */
+    private val promoNoise = Regex("""промокод|скидк|акци|распродаж|купон""")
     private val addressLine = Regex("""(?:адрес[а-яё]*|пункт\s*выдачи|пвз)\s*[:\-]\s*([^\n]{5,160})""")
     private val arrivalHint = Regex(
-        """забирай|прибыл|прибыла|доступн|готов(?:а)?\s+к\s+выдаче|жд[её]т\s+вас|в\s+пункте\s+выдачи""",
+        """прибыл|забирай|можете\s+забрать|готов(?:а|о|ы)?\s+к\s+(?:выдаче|получению|забору)|""" +
+            """доступ(?:ен|на|но)\s+к\s+(?:выдаче|получению|забору)|жд[её]т\s+вас|в\s+пункте\s+выдачи""",
     )
 
     /**
@@ -51,13 +60,14 @@ object ParcelParser {
         if (t.isEmpty()) return null
         val low = t.lowercase()
 
+        val context = parcelContext.containsMatchIn(low)
         val track = rnTrack.find(t.uppercase())?.groupValues?.get(1)
-            ?: digit13.find(t)?.groupValues?.get(1)
+            // 13 цифр без посылочного контекста — id/номер заказа, не трек (25.12.2026).
+            ?: digit13.find(t)?.groupValues?.get(1)?.takeIf { context }
             ?: carrierHint.find(low)?.let { cdek10.find(t)?.groupValues?.get(1) }
 
-        val context = parcelContext.containsMatchIn(low)
         val code = qualifiedCode.find(low)?.groupValues?.get(1)
-            ?: bareCode.find(low)?.groupValues?.get(1)?.takeIf { context }
+            ?: bareCode.find(low)?.groupValues?.get(1)?.takeIf { pickupContext.containsMatchIn(low) }
 
         val address = addressLine.find(low)?.let { m ->
             // диапазон берём из исходного текста — регистр адреса сохраняем;
@@ -76,7 +86,10 @@ object ParcelParser {
         val deadline = SmartClipboard.extractExpiry(t, today, allowPast = true)
         val arrival = arrivalHint.containsMatchIn(low)
 
-        if (track == null && code.isNullOrBlank() && address.isBlank() && !arrival) return null
+        // Промо без трека («скидка 30%, код: …, адрес ПВЗ…») посылкой не считаем.
+        if (promoNoise.containsMatchIn(low) && track == null) return null
+        // Один лишь адрес/«доступно» больше не сигнал: нужен трек, код или прибытие.
+        if (track == null && code.isNullOrBlank() && !arrival) return null
         return ParsedParcel(
             track = track.orEmpty(),
             shop = fallbackShop,

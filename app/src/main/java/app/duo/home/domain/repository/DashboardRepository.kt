@@ -57,6 +57,8 @@ interface DashboardRepository {
     suspend fun addParcel(familyId: String, parcel: Parcel): Result<Unit>
     /** Обновление посылки по id (статус, заполнение полей из авто-парсера). */
     suspend fun saveParcel(familyId: String, parcel: Parcel): Result<Unit>
+    /** Удаление посылки по id (лист посылки / свайп, с undo-снекбаром в UI). */
+    suspend fun deleteParcel(familyId: String, parcelId: String): Result<Unit>
     /** Однократное чтение списка посылок (воркер напоминаний о сроке хранения). */
     suspend fun fetchParcels(familyId: String): Result<List<Parcel>>
     suspend fun saveLink(familyId: String, link: SavedLink): Result<SavedLink>

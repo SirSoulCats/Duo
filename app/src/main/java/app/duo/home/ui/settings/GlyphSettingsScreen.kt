@@ -169,7 +169,9 @@ fun GlyphSettingsScreen(onBack: () -> Unit, viewModel: GlyphSettingsViewModel = 
                                 valueRange = 0f..DuoGlyphManager.LED_COUNT.toFloat(),
                                 enabled = glyphOn,
                             )
-                            OutlinedButton(onClick = { DuoGlyphManager.turnOffAll() }, enabled = glyphOn) {
+                            // Погасить можно всегда — в т.ч. при выключенном тумблере
+                            // (иначе зависшее кольцо нечем было бы потушить, 25.12.2026).
+                            OutlinedButton(onClick = { DuoGlyphManager.turnOffAll() }) {
                                 Text("Погасить")
                             }
                         }

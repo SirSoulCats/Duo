@@ -33,6 +33,9 @@ class PromoCollector @Inject constructor(
     /** Пуш от другого приложения: заголовок + текст. Вызывается из слушателя уведомлений. */
     suspend fun ingestNotification(packageName: String, title: String?, body: String?) {
         if (packageName == context.packageName) return
+        // Тумблер «Промокоды из уведомлений» (решение владельца 25.12.2026): без него
+        // слушатель игнорируется, даже если доступ в системных настройках выдан.
+        if (!localState.promoFromNotifications.first()) return
         val raw = listOfNotNull(title?.trim(), body?.trim()).filter { it.isNotEmpty() }.joinToString(" — ")
         if (raw.isEmpty()) return
         val appName = runCatching {

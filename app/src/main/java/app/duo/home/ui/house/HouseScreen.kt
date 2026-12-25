@@ -63,6 +63,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -481,6 +484,31 @@ private fun ParcelsSection(
                         }
                     }
                     items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
+                        // Свайп влево — удалить (undo-снекбар покажет ParcelsSection).
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { value ->
+                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                    hub.deleteParcel(p)
+                                    true
+                                } else false
+                            },
+                        )
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = false,
+                            backgroundContent = {
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MaterialTheme.colorScheme.errorContainer)
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    Text("Удалить", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            },
+                        ) {
                         DuoCard(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { sheetParcelId = p.id },
@@ -530,6 +558,7 @@ private fun ParcelsSection(
                                     ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
                                 }
                             }
+                        }
                         }
                     }
                     item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
@@ -770,6 +799,13 @@ private fun ParcelSheet(parcel: Parcel, hub: HouseHubViewModel, onClose: () -> U
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Сохранить")
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = { hub.deleteParcel(parcel); onClose() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("🗑 Удалить посылку", color = MaterialTheme.colorScheme.error)
                 }
                 Text(
                     "Скриншоты хранятся в Firestore семьи, WebP ≤1024 px, шифрование не нужно.",

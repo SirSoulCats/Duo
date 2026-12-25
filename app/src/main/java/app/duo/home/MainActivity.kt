@@ -72,6 +72,8 @@ class MainActivity : FragmentActivity() {
                 notificationPrefs.settings.collect {
                     volumeQuickAddEnabled = it.volumeLongPressQuickAdd
                     DuoGlyphManager.enabled = it.glyphEnabled
+                    // Выключили глифы (в т.ч. с другого экрана) — гасим горящее кольцо.
+                    if (!it.glyphEnabled) DuoGlyphManager.turnOffAll()
                 }
             }
         }

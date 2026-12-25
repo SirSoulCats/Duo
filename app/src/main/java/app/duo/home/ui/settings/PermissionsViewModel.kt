@@ -20,6 +20,13 @@ class PermissionsViewModel @Inject constructor(
     val promoFromSms: StateFlow<Boolean> = localState.promoFromSms
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    // Default true в префах — начальное значение флага тоже true, чтобы не мигал при старте.
+    val promoFromNotifications: StateFlow<Boolean> = localState.promoFromNotifications
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val parcelFromNotifications: StateFlow<Boolean> = localState.parcelFromNotifications
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val geminiApiKey: StateFlow<String> = localState.geminiApiKey
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
@@ -33,5 +40,13 @@ class PermissionsViewModel @Inject constructor(
 
     fun setPromoFromSms(enabled: Boolean) {
         viewModelScope.launch { localState.setPromoFromSms(enabled) }
+    }
+
+    fun setPromoFromNotifications(enabled: Boolean) {
+        viewModelScope.launch { localState.setPromoFromNotifications(enabled) }
+    }
+
+    fun setParcelFromNotifications(enabled: Boolean) {
+        viewModelScope.launch { localState.setParcelFromNotifications(enabled) }
     }
 }

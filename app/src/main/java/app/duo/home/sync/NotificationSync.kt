@@ -56,11 +56,17 @@ class NotificationSync @Inject constructor(
             val name = members.displayNameOf(st.uid) ?: "Партнёр"
             val arriveAt = st.etaArriveAt
             val etaFresh = arriveAt != null && st.etaMinutes != null && now - st.updatedAt < STATUS_TTL_MS
-            if (!etaFresh) notifier.cancel(etaPillId(st.uid))
+            if (!etaFresh) {
+                notifier.cancel(etaPillId(st.uid))
+                // ETA закончилась/устарела — прогресс на глифе сам не гаснет (25.12.2026).
+                if (arriveAt != null) app.duo.home.core.nothing.DuoGlyphManager.clearProgress()
+            }
             if (etaFresh && arriveAt != null) {
                 if (now >= arriveAt) {
-                    // Партнёр уже дома — снимаем живую капсулу с обратным отсчётом.
+                    // Партнёр уже дома — снимаем живую капсулу с обратным отсчётом и глиф-прогресс:
+                    // раньше капсула снималась, а кольцо оставалось гореть на последнем значении.
                     notifier.cancel(etaPillId(st.uid))
+                    app.duo.home.core.nothing.DuoGlyphManager.clearProgress()
                 } else {
                     // Live Pill: постоянная капсула с хронометром до прибытия (Android 15/16),
                     // на старых версиях — обычное уведомление с таймером.
