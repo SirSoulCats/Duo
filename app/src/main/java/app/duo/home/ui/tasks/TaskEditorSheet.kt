@@ -146,7 +146,7 @@ fun TaskViewSheet(task: Task, me: Member?, partner: Member?, onDismiss: () -> Un
                     partner != null && task.doneByUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
                     else -> null
                 }
-                val whenText = task.doneAt?.let { Dates.human(Dates.epochMillisToLocalDate(it)) }
+                val whenText = task.doneAt?.let { Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it))) }
                 val doneLabel = listOfNotNull(who, whenText).joinToString(" · ")
                 if (doneLabel.isNotBlank()) TaskViewField("Выполнено", doneLabel)
             }
