@@ -348,6 +348,66 @@ enum class StockKind(val id: String, val title: String, val emoji: String, val c
     }
 }
 
+/**
+ * Ф3: отдел запасов как настраиваемая сущность (план одобрен владельцем 25.12.2026).
+ * [id] стабилен и не меняется при переименовании; отдел по-прежнему = коллекция Firestore:
+ * у встроенных — историческая ([StockKind.collection]), у своих — `stock_<id>`.
+ */
+data class StockDepartment(
+    val id: String = "",
+    val title: String = "",
+    val emoji: String = "",
+    val collection: String = "",
+) {
+    /** Встроенный ли это отдел (коллекция никогда не переименовывается). */
+    val builtinKind: StockKind? get() = StockKind.entries.firstOrNull { it.id == id && it.collection == collection }
+}
+
+/** Ф3: правка встроенного отдела в настройках семьи (пустое поле — оставить встроенное значение). */
+data class StockDepartmentOverride(val title: String = "", val emoji: String = "")
+
+/** Ф3: свой отдел запасов в настройках семьи (коллекция вычисляется из [id]). */
+data class CustomStockDepartment(val id: String = "", val title: String = "", val emoji: String = "📦")
+
+/** `kitchenSettings/main` — отделы запасов семьи (Ф3). */
+data class KitchenSettings(
+    /** Правки встроенных отделов: id отдела → новое имя/эмодзи (пусто — не правили). */
+    val builtinOverrides: Map<String, StockDepartmentOverride> = emptyMap(),
+    /** Свои отделы (свои коллекции `stock_<id>`), порядок — после встроенных. */
+    val customDepartments: List<CustomStockDepartment> = emptyList(),
+    val updatedAt: Long = 0L,
+)
+
+/** Ф3: сборка эффективного списка отделов из встроенных и настроек семьи. */
+object StockDepartments {
+    val BUILTINS: List<StockDepartment> = StockKind.entries.map { StockDepartment(it.id, it.title, it.emoji, it.collection) }
+
+    fun collectionForCustom(id: String): String = "stock_$id"
+
+    /** Эффективный список: встроенные (с правками имени/эмодзи) + свои, в заданном порядке. */
+    fun effective(settings: KitchenSettings): List<StockDepartment> {
+        val builtins = BUILTINS.map { b ->
+            val o = settings.builtinOverrides[b.id]
+            b.copy(
+                title = o?.title?.takeIf { it.isNotBlank() } ?: b.title,
+                emoji = o?.emoji?.takeIf { it.isNotBlank() } ?: b.emoji,
+            )
+        }
+        val customs = settings.customDepartments
+            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            .map { StockDepartment(it.id, it.title, it.emoji.ifBlank { "📦" }, collectionForCustom(it.id)) }
+        return builtins + customs
+    }
+
+    /** Отдел по стабильному id из эффективного списка; null — такого отдела нет. */
+    fun byId(id: String, settings: KitchenSettings): StockDepartment? =
+        effective(settings).firstOrNull { it.id == id }
+
+    /** Эффективный отдел встроенного вида (для маршрутизации из Закупок). */
+    fun forKind(kind: StockKind, settings: KitchenSettings): StockDepartment =
+        effective(settings).firstOrNull { it.id == kind.id } ?: BUILTINS.first { it.id == kind.id }
+}
+
 /** `pantry|household|medicine/{itemId}` — позиция запасов (продукты, химия, лекарства). */
 data class PantryItem(
     @DocumentId val id: String = "",

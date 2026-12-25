@@ -10,9 +10,12 @@ import app.duo.home.data.model.PurchaseHistoryItem
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
-import app.duo.home.data.model.StockKind
+import app.duo.home.data.model.StockDepartment
+import app.duo.home.data.model.StockDepartments
+import app.duo.home.data.model.KitchenSettings
 import app.duo.home.data.preferences.LocalStatePreferences
 import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.KitchenRepository
 import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.notifications.DuoNotificationChannels
@@ -70,9 +73,12 @@ data class KitchenUiState(
     /** Режим удаления: длинный тап по строке → галочки выбора, «Удалить выбранное» / «Удалить всё». */
     val deleteMode: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
-    // --- запасы: Продукты / Бытовая химия / Аптечка ---
-    val stockKind: StockKind = StockKind.FOOD,
-    val stockCounts: Map<StockKind, Int> = emptyMap(),
+    // --- запасы: отделы (Ф3 — настраиваемые; встроенные: Продукты / Быт / Аптечка + свои) ---
+    /** Эффективный список отделов (встроенные с правками + свои) из `kitchenSettings/main`. */
+    val departments: List<StockDepartment> = StockDepartments.BUILTINS,
+    /** Текущий отдел запасов по стабильному id (не enum: своих отделов может быть несколько). */
+    val stockDepartmentId: String = "food",
+    val stockCounts: Map<String, Int> = emptyMap(),
     val pantrySections: List<PantrySection> = emptyList(),
     /** Как сортируем запасы (сохраняется на устройстве). */
     val pantrySort: PantrySort = PantrySort.EXPIRY,
@@ -103,6 +109,7 @@ class KitchenViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val familyRepository: FamilyRepository,
     private val shopping: ShoppingRepository,
+    private val kitchen: KitchenRepository,
     private val haptics: DuoHaptics,
     private val notifier: DuoNotifier,
     private val localState: LocalStatePreferences,
@@ -115,10 +122,22 @@ class KitchenViewModel @Inject constructor(
     private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
     private val items = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
     private val history = perFamily(emptyList<PurchaseHistoryItem>()) { shopping.observeHistory(it) }
-    private val food = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.FOOD) }
-    private val household = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.CHEMISTRY) }
-    private val meds = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.MEDICINE) }
-    private val stocks = combine(food, household, meds) { f, h, m -> mapOf(StockKind.FOOD to f, StockKind.CHEMISTRY to h, StockKind.MEDICINE to m) }
+    private val kitchenSettings = perFamily(KitchenSettings()) { kitchen.observeSettings(it) }
+    /**
+     * Ф3: запасы по всем отделам из настроек (динамический список коллекций):
+     * при изменении списка отделов наблюдения пересобираются под новый состав.
+     */
+    private val stocks = me.flatMapLatest { m ->
+        val fid = m?.familyId
+        if (fid.isNullOrBlank()) flowOf(emptyMap<String, List<PantryItem>>())
+        else kitchenSettings.flatMapLatest { st ->
+            val depts = StockDepartments.effective(st)
+            if (depts.isEmpty()) flowOf(emptyMap<String, List<PantryItem>>())
+            else combine(depts.map { d -> shopping.observePantry(fid, d.collection) }) { arr ->
+                depts.mapIndexed { i, d -> d.id to arr[i] }.toMap()
+            }
+        }
+    }
     private val ui = MutableStateFlow(KitchenUiState())
 
     /**
@@ -132,12 +151,16 @@ class KitchenViewModel @Inject constructor(
     val state: StateFlow<KitchenUiState> = combine(
         combine(me, members) { m, list -> m to list },
         combine(items, suggestionsFlow) { all, sug -> all to sug },
-        history, stocks, ui,
-    ) { (m, list), (all, sug), _, stock, u ->
+        history, combine(stocks, kitchenSettings) { s, ks -> s to ks }, ui,
+    ) { (m, list), (all, sug), _, (stock, kst), u ->
         val today = LocalDate.now()
         val open = all.filter { !it.checked }
         val bought = all.filter { it.checked }.sortedByDescending { it.checkedAt ?: 0L }
-        val current = stock[u.stockKind].orEmpty()
+        // Ф3: список отделов из настроек; текущий отдел обязан существовать в списке.
+        val departments = StockDepartments.effective(kst)
+        val currentDeptId = if (departments.any { it.id == u.stockDepartmentId }) u.stockDepartmentId
+            else departments.firstOrNull()?.id ?: "food"
+        val current = stock[currentDeptId].orEmpty()
         u.copy(
             loading = m == null,
             me = m,
@@ -147,9 +170,11 @@ class KitchenViewModel @Inject constructor(
             bought = bought,
             openCount = open.size,
             openByNorm = open.associateBy { ShoppingCatalog.norm(it.name) },
+            departments = departments,
+            stockDepartmentId = currentDeptId,
             stockCounts = stock.mapValues { it.value.size },
-            pantrySections = pantrySections(current, today, u.stockKind, u.pantrySort),
-            soonCount = (stock[StockKind.FOOD].orEmpty() + stock[StockKind.MEDICINE].orEmpty()).count { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(SOON_DAYS)) } == true },
+            pantrySections = pantrySections(current, today, currentDeptId, u.pantrySort),
+            soonCount = (stock["food"].orEmpty() + stock["meds"].orEmpty()).count { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(SOON_DAYS)) } == true },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KitchenUiState())
 
@@ -186,7 +211,16 @@ class KitchenViewModel @Inject constructor(
     }
 
     fun setTab(tab: KitchenTab) = ui.update { it.copy(tab = tab, deleteMode = false, selectedIds = emptySet()) }
-    fun setStockKind(kind: StockKind) = ui.update { it.copy(stockKind = kind, deleteMode = false, selectedIds = emptySet()) }
+    fun setStockDepartment(id: String) = ui.update { it.copy(stockDepartmentId = id, deleteMode = false, selectedIds = emptySet()) }
+
+    /** Ф3: текущий отдел запасов из состояния (fallback — первый отдел списка). */
+    private fun currentDepartment(): StockDepartment {
+        val st = state.value
+        return st.departments.firstOrNull { it.id == st.stockDepartmentId } ?: st.departments.first()
+    }
+
+    private fun departmentById(id: String): StockDepartment =
+        state.value.departments.firstOrNull { it.id == id } ?: currentDepartment()
     fun consumeMessage() = ui.update { it.copy(message = null) }
 
     fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
@@ -209,7 +243,7 @@ class KitchenViewModel @Inject constructor(
         val ids = u.selectedIds
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            val r = if (u.tab == KitchenTab.PANTRY) shopping.deletePantryMany(m.familyId, ids, u.stockKind) else shopping.deleteMany(m.familyId, ids)
+            val r = if (u.tab == KitchenTab.PANTRY) shopping.deletePantryMany(m.familyId, ids, currentDepartment().collection) else shopping.deleteMany(m.familyId, ids)
             r.fold(
                 onSuccess = { n -> haptics.success(); ui.update { it.copy(deleteMode = false, selectedIds = emptySet(), message = "Удалили $n ${plural(n, "позицию", "позиции", "позиций")}") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
@@ -458,12 +492,22 @@ class KitchenViewModel @Inject constructor(
     }
     fun closePantry() = ui.update { it.copy(editingPantry = null) }
 
-    fun savePantry(item: PantryItem) {
+    /**
+     * Ф3: сохранить позицию запасов. [fromDepartmentId] — отдел, из которого открыт редактор
+     * (новая позиция пишется в [toDepartmentId]; существующая при смене отдела переносится
+     * между коллекциями одной операцией movePantry).
+     */
+    fun savePantry(item: PantryItem, fromDepartmentId: String = state.value.stockDepartmentId, toDepartmentId: String = state.value.stockDepartmentId) {
         val m = me.value ?: return
         if (item.name.isBlank()) return
-        val kind = state.value.stockKind
+        val from = departmentById(fromDepartmentId)
+        val to = departmentById(toDepartmentId)
         viewModelScope.launch {
-            val r = if (item.id.isBlank()) shopping.addPantry(m.familyId, item.copy(addedByUid = m.uid), kind).map { } else shopping.updatePantry(m.familyId, item, kind)
+            val r = when {
+                item.id.isBlank() -> shopping.addPantry(m.familyId, item.copy(addedByUid = m.uid), to.collection).map { }
+                to.id != from.id -> shopping.movePantry(m.familyId, item, from.collection, to.collection)
+                else -> shopping.updatePantry(m.familyId, item, to.collection)
+            }
             r.fold(
                 onSuccess = { haptics.tap(); ui.update { it.copy(editingPantry = null) } },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось сохранить: ${e.message}") } },
@@ -483,7 +527,7 @@ class KitchenViewModel @Inject constructor(
      */
     fun bumpPantry(item: PantryItem, delta: Double) {
         val m = me.value ?: return
-        val kind = state.value.stockKind
+        val collection = currentDepartment().collection
         viewModelScope.launch {
             if (delta < 0) {
                 // Список покупок — холодный Flow: снимок в момент действия через first() (как в У5).
@@ -500,7 +544,7 @@ class KitchenViewModel @Inject constructor(
                     ShoppingInput.StepDown.Decrease -> Unit
                 }
             }
-            shopping.updatePantry(m.familyId, item.copy(quantity = item.quantity + delta), kind)
+            shopping.updatePantry(m.familyId, item.copy(quantity = item.quantity + delta), collection)
                 .onSuccess { haptics.tap() }
                 .onFailure { e -> ui.update { it.copy(message = "Не удалось изменить количество: ${e.message}") } }
         }
@@ -509,16 +553,16 @@ class KitchenViewModel @Inject constructor(
     /** Просто удалить из запасов (без списка покупок). */
     fun removePantry(item: PantryItem) {
         val m = me.value ?: return
-        val kind = state.value.stockKind
-        viewModelScope.launch { shopping.deletePantry(m.familyId, item.id, kind).onSuccess { haptics.tap(); ui.update { it.copy(editingPantry = null, removingPantry = null) } } }
+        val collection = currentDepartment().collection
+        viewModelScope.launch { shopping.deletePantry(m.familyId, item.id, collection).onSuccess { haptics.tap(); ui.update { it.copy(editingPantry = null, removingPantry = null) } } }
     }
 
     /** Закончилось → одной транзакцией в список покупок (и, если нужно, убрать из запасов). */
     fun pantryToShopping(item: PantryItem, removeFromPantry: Boolean) {
         val m = me.value ?: return
-        val kind = state.value.stockKind
+        val collection = currentDepartment().collection
         viewModelScope.launch {
-            shopping.stockToShopping(m.familyId, item, kind, m.uid, removeFromPantry).fold(
+            shopping.stockToShopping(m.familyId, item, collection, m.uid, removeFromPantry).fold(
                 onSuccess = {
                     haptics.tap()
                     ui.update { it.copy(editingPantry = null, removingPantry = null, message = "«${item.name}» — в Закупках") }
@@ -567,7 +611,7 @@ class KitchenViewModel @Inject constructor(
         fun pantrySections(
             items: List<PantryItem>,
             today: LocalDate,
-            kind: StockKind = StockKind.FOOD,
+            departmentId: String = "food",
             sort: PantrySort = PantrySort.EXPIRY,
         ): List<PantrySection> {
             fun byDepartment(): List<PantrySection> =
@@ -580,7 +624,7 @@ class KitchenViewModel @Inject constructor(
                     return if (items.isEmpty()) emptyList()
                     else listOf(PantrySection("По алфавиту", false, items.sortedBy { it.name.lowercase() }))
                 PantrySort.DEPARTMENT -> return byDepartment()
-                PantrySort.EXPIRY -> if (kind == StockKind.CHEMISTRY) return byDepartment()
+                PantrySort.EXPIRY -> if (departmentId == "household") return byDepartment()
             }
             val soon = mutableListOf<PantryItem>()
             val fresh = mutableListOf<PantryItem>()
@@ -589,11 +633,11 @@ class KitchenViewModel @Inject constructor(
                 val d = p.expiresOn
                 when {
                     d == null -> noDate += p
-                    !d.isAfter(today.plusDays(if (kind == StockKind.MEDICINE) MEDS_SOON_DAYS else SOON_DAYS)) -> soon += p
+                    !d.isAfter(today.plusDays(if (departmentId == "meds") MEDS_SOON_DAYS else SOON_DAYS)) -> soon += p
                     else -> fresh += p
                 }
             }
-            val meds = kind == StockKind.MEDICINE
+            val meds = departmentId == "meds"
             return buildList {
                 if (soon.isNotEmpty()) add(PantrySection(if (meds) "Срок истекает" else "Съешь меня скоро", true, soon.sortedBy { it.expiresAt }))
                 if (fresh.isNotEmpty()) add(PantrySection(if (meds) "Годно" else "Свежее", false, fresh.sortedBy { it.expiresAt }))

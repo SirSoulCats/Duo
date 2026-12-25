@@ -4,12 +4,14 @@ import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.Family
 import app.duo.home.data.model.FinanceSettings
+import app.duo.home.data.model.KitchenSettings
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.domain.repository.DeviceRegistration
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.FinanceRepository
+import app.duo.home.domain.repository.KitchenRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
 import app.duo.home.data.model.MeterReading
@@ -62,7 +64,9 @@ class TagsCategoriesViewModelTest {
         finance: FakeFinanceRepository,
         family: FakeFamilyRepository = FakeFamilyRepository(),
         tasks: FakeTaskRepository = FakeTaskRepository(),
+        kitchen: FakeKitchenRepository = FakeKitchenRepository(),
     ) = TagsCategoriesViewModel(
+        kitchen = kitchen,
         userRepository = FakeUserRepository(member()),
         familyRepository = family,
         tasks = tasks,
@@ -322,4 +326,23 @@ private class FakeFinanceRepository(
         error("не используется в тесте")
     override suspend fun deleteReading(familyId: String, readingId: String): Result<Unit> =
         error("не используется в тесте")
+}
+
+private class FakeKitchenRepository(
+    settings: KitchenSettings = KitchenSettings(),
+    /** Коллекции отделов, которые «непустые» (для проверки запрета удаления Ф3). */
+    private val notEmptyCollections: Set<String> = emptySet(),
+) : KitchenRepository {
+    val settingsState = MutableStateFlow(settings)
+    val savedSettings = mutableListOf<KitchenSettings>()
+
+    override fun observeSettings(familyId: String): Flow<KitchenSettings> = settingsState
+    override suspend fun saveSettings(familyId: String, settings: KitchenSettings): Result<Unit> {
+        savedSettings += settings
+        settingsState.value = settings // эхо Firestore
+        return Result.success(Unit)
+    }
+
+    override suspend fun pantryCollectionNotEmpty(familyId: String, collection: String): Result<Boolean> =
+        Result.success(collection in notEmptyCollections)
 }

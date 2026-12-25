@@ -84,6 +84,7 @@ import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
+import app.duo.home.data.model.StockDepartment
 import app.duo.home.data.model.StockKind
 import app.duo.home.core.voice.VoiceMicIcon
 import app.duo.home.ui.house.HouseSection
@@ -105,11 +106,16 @@ private fun HouseSection.kitchenTab(): KitchenTab = when (this) {
     else -> KitchenTab.MENU
 }
 
-private fun HouseSection.stockKind(): StockKind = when (this) {
-    HouseSection.CHEMISTRY -> StockKind.CHEMISTRY
-    HouseSection.MEDICINE -> StockKind.MEDICINE
-    else -> StockKind.FOOD
+// Ф3: якоря разделов «Дома» ведут на встроенные отделы по стабильным id.
+private fun HouseSection.stockDepartmentId(): String = when (this) {
+    HouseSection.CHEMISTRY -> "household"
+    HouseSection.MEDICINE -> "meds"
+    else -> "food"
 }
+
+/** Ф3: текущий отдел запасов из состояния экрана (id гарантированно в списке — ViewModel). */
+private fun KitchenUiState.currentDepartment(): StockDepartment =
+    departments.firstOrNull { it.id == stockDepartmentId } ?: departments.first()
 
 /**
  * Разделы кухни внутри «Дома» (0.8.1): Закупки · Продукты · Быт · Аптечка · Книга рецептов · Меню на неделю.
@@ -140,7 +146,7 @@ fun KitchenSection(
     // ViewModel помнит, какой раздел открыт: от этого зависят удаление выбранного и раздел запасов.
     LaunchedEffect(section) {
         viewModel.setTab(section.kitchenTab())
-        if (section.kitchenTab() == KitchenTab.PANTRY) viewModel.setStockKind(section.stockKind())
+        if (section.kitchenTab() == KitchenTab.PANTRY) viewModel.setStockDepartment(section.stockDepartmentId())
     }
     val tab = section.kitchenTab()
 
@@ -198,11 +204,11 @@ fun KitchenSection(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        StockKind.entries.forEach { k ->
+                        s.departments.forEach { d ->
                             FilterChip(
-                                selected = s.stockKind == k,
-                                onClick = { viewModel.setStockKind(k) },
-                                label = { Text("${k.emoji} ${k.title}", maxLines = 1) },
+                                selected = s.stockDepartmentId == d.id,
+                                onClick = { viewModel.setStockDepartment(d.id) },
+                                label = { Text("${d.emoji} ${d.title}", maxLines = 1) },
                             )
                         }
                     }
@@ -254,7 +260,7 @@ fun KitchenSection(
         ShoppingViewSheet(item = item, onDismiss = { viewModel.openItemView(null) }, onEdit = { viewModel.editItemFromView(item) })
     }
     s.viewingPantry?.let { item ->
-        PantryViewSheet(item = item, kind = s.stockKind, onDismiss = { viewModel.openPantryView(null) }, onEdit = { viewModel.editPantryFromView(item) })
+        PantryViewSheet(item = item, department = s.currentDepartment(), onDismiss = { viewModel.openPantryView(null) }, onEdit = { viewModel.editPantryFromView(item) })
     }
     s.editingItem?.let { item ->
         ShoppingItemSheet(item = item, onDismiss = { viewModel.openItem(null) }, onSave = viewModel::saveItem, onDelete = viewModel::deleteItem)
@@ -262,14 +268,15 @@ fun KitchenSection(
     s.editingPantry?.let { item ->
         PantryItemSheet(
             item = item,
-            kind = s.stockKind,
+            departments = s.departments,
+            initialDepartmentId = s.stockDepartmentId,
             onDismiss = viewModel::closePantry,
-            onSave = viewModel::savePantry,
+            onSave = { edited, toId -> viewModel.savePantry(edited, fromDepartmentId = s.stockDepartmentId, toDepartmentId = toId) },
             onEaten = viewModel::askRemovePantry,
             onToShopping = { viewModel.pantryToShopping(it, removeFromPantry = true) },
         )
     }
-    s.removingPantry?.let { item -> OutOfStockDialog(item = item, kind = s.stockKind, viewModel = viewModel) }
+    s.removingPantry?.let { item -> OutOfStockDialog(item = item, department = s.currentDepartment(), viewModel = viewModel) }
     if (s.confirmClear) {
         BoughtDialog(s, onConfirm = { viewModel.clearBought(it) }, onDismiss = viewModel::dismissClear)
     }
@@ -287,12 +294,12 @@ fun KitchenSection(
 
 /** «Закончилось» в любом разделе запасов: 🛒 в Закупки или 🗑 просто удалить. */
 @Composable
-private fun OutOfStockDialog(item: PantryItem, kind: StockKind, viewModel: KitchenViewModel) {
-    val verb = when (kind) { StockKind.FOOD -> "Съели или выкинули"; StockKind.MEDICINE -> "Закончилось или просрочено"; StockKind.CHEMISTRY -> "Закончилось" }
+private fun OutOfStockDialog(item: PantryItem, department: StockDepartment, viewModel: KitchenViewModel) {
+    val verb = when (department.builtinKind) { StockKind.FOOD -> "Съели или выкинули"; StockKind.MEDICINE -> "Закончилось или просрочено"; else -> "Закончилось" }
     AlertDialog(
         onDismissRequest = viewModel::dismissRemovePantry,
         title = { Text("${ShoppingCatalog.emojiFor(item.name, item.category)} ${item.name}") },
-        text = { Text("$verb? Можно сразу добавить в Закупки, чтобы не забыть купить, или просто убрать из раздела «${kind.title}».") },
+        text = { Text("$verb? Можно сразу добавить в Закупки, чтобы не забыть купить, или просто убрать из раздела «${department.title}».") },
         confirmButton = {
             TextButton(onClick = { viewModel.pantryToShopping(item, removeFromPantry = true) }) { Text("🛒 Добавить в Закупки") }
         },
@@ -307,7 +314,10 @@ private fun OutOfStockDialog(item: PantryItem, kind: StockKind, viewModel: Kitch
 private fun BoughtDialog(s: KitchenUiState, onConfirm: (toStock: Boolean) -> Unit, onDismiss: () -> Unit) {
     var toStock by remember { mutableStateOf(true) }
     val byKind = s.bought.groupingBy { ShoppingCatalog.stockFor(it.category.ifBlank { ShoppingCatalog.guessDepartment(it.name) }) }.eachCount()
-    val where = StockKind.entries.filter { (byKind[it] ?: 0) > 0 }.joinToString(" · ") { "${it.emoji} ${it.title} ${byKind[it]}" }
+    val where = StockKind.entries.filter { (byKind[it] ?: 0) > 0 }.joinToString(" · ") { kind ->
+        val dept = s.departments.firstOrNull { it.id == kind.id }
+        "${dept?.emoji ?: kind.emoji} ${dept?.title ?: kind.title} ${byKind[kind]}"
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Купили ${s.bought.size} ${KitchenViewModel.plural(s.bought.size, "позицию", "позиции", "позиций")}?") },
@@ -355,7 +365,7 @@ private fun DeleteModeBar(s: KitchenUiState, viewModel: KitchenViewModel) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Удалить $n ${KitchenViewModel.plural(n, "позицию", "позиции", "позиций")}?") },
-            text = { Text(if (s.tab == KitchenTab.PANTRY) "Из раздела «${s.stockKind.title}» — без записи в историю покупок." else "Из списка покупок — без записи в историю и запасы.") },
+            text = { Text(if (s.tab == KitchenTab.PANTRY) "Из раздела «${s.currentDepartment().title}» — без записи в историю покупок." else "Из списка покупок — без записи в историю и запасы.") },
             confirmButton = { TextButton(onClick = { confirm = false; viewModel.deleteSelected() }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
         )
@@ -663,21 +673,26 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
         }
         if (s.pantrySections.isEmpty()) {
             item(key = "empty", contentType = KitchenContent.EMPTY) {
-                when (s.stockKind) {
-                    StockKind.FOOD -> EmptyState(
+                when (s.stockDepartmentId) {
+                    "food" -> EmptyState(
                         emoji = "🍎",
                         title = "Продуктов пока нет",
                         hint = "Добавьте продукты со сроком годности — Duo напомнит «съешь меня скоро». После «Купили ✓» вся еда из Закупок попадает сюда сама.",
                     )
-                    StockKind.CHEMISTRY -> EmptyState(
+                    "household" -> EmptyState(
                         emoji = "🧼",
                         title = "Бытовой химии пока нет",
                         hint = "Порошок, губки, мешки для мусора, корм — всё, что лежит дома. «Закончилось» → одной кнопкой в Закупки.",
                     )
-                    StockKind.MEDICINE -> EmptyState(
+                    "meds" -> EmptyState(
                         emoji = "💊",
                         title = "Аптечка пуста",
                         hint = "Добавьте лекарства со сроком годности и пометкой «от чего» — найдёте нужное за секунду и не пропустите просрочку.",
+                    )
+                    else -> EmptyState(
+                        emoji = s.currentDepartment().emoji,
+                        title = "В отделе «${s.currentDepartment().title}» пока пусто",
+                        hint = "Нажмите «+», чтобы добавить первую позицию в этот отдел.",
                     )
                 }
             }
@@ -692,7 +707,7 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
             }
             items(section.items, key = { it.id }, contentType = { KitchenContent.ITEM }) { item ->
                 PantryRow(
-                    item = item, today = today, kind = s.stockKind,
+                    item = item, today = today, departmentId = s.stockDepartmentId,
                     onClick = { viewModel.openPantryView(item) },
                     onOut = { viewModel.askRemovePantry(item) },
                     onBump = { delta -> viewModel.bumpPantry(item, delta) },
@@ -708,7 +723,7 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
 private fun PantryRow(
     item: PantryItem,
     today: LocalDate,
-    kind: StockKind,
+    departmentId: String,
     onClick: () -> Unit,
     onOut: () -> Unit,
     onBump: (Double) -> Unit = {},
@@ -719,7 +734,7 @@ private fun PantryRow(
 ) {
     val exp = item.expiresOn
     val expired = exp != null && exp.isBefore(today)
-    val soonDays = if (kind == StockKind.MEDICINE) KitchenViewModel.MEDS_SOON_DAYS else KitchenViewModel.SOON_DAYS
+    val soonDays = if (departmentId == "meds") KitchenViewModel.MEDS_SOON_DAYS else KitchenViewModel.SOON_DAYS
     val soon = exp != null && !expired && !exp.isAfter(today.plusDays(soonDays))
     DuoCard(
         modifier = Modifier.fillMaxWidth(),
@@ -772,7 +787,7 @@ private fun PantryRow(
                     Text(
                         when {
                             expired -> "Выкинуть"
-                            kind == StockKind.FOOD -> "Съели"
+                            departmentId == "food" -> "Съели"
                             else -> "Кончилось"
                         },
                         maxLines = 1,

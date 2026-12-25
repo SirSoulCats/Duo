@@ -3,11 +3,17 @@ package app.duo.home.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.duo.home.data.model.ExpenseCategories
+import app.duo.home.data.model.CustomStockDepartment
 import app.duo.home.data.model.FinanceSettings
+import app.duo.home.data.model.KitchenSettings
+import app.duo.home.data.model.StockDepartment
+import app.duo.home.data.model.StockDepartmentOverride
+import app.duo.home.data.model.StockDepartments
 import app.duo.home.data.model.Task
 import app.duo.home.data.model.TaskTemplate
 import app.duo.home.data.model.TaskTags
 import app.duo.home.domain.repository.FamilyRepository
+import app.duo.home.domain.repository.KitchenRepository
 import app.duo.home.domain.repository.FinanceRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.UserRepository
@@ -270,8 +276,53 @@ object CategoryOps {
  *    [FinanceSettings.customCategories] (перенос «своя категория» из редактора трат),
  *    переименование переносит историю трат и лимит.
  */
+/** Ф3: чистые операции над отделами запасов (настройки кухни) — тестируются на JVM. */
+object DepartmentOps {
+    private fun titleTaken(settings: KitchenSettings, title: String, exceptId: String? = null): Boolean =
+        StockDepartments.effective(settings).any { it.id != exceptId && it.title.equals(title, true) }
+
+    /** Добавить свой отдел (id генерирует вызывающий — стабилен на всю жизнь отдела). `null` — пустое/занятое имя. */
+    fun addCustom(settings: KitchenSettings, id: String, title: String, emoji: String): KitchenSettings? {
+        val clean = title.trim()
+        if (clean.isEmpty() || id.isBlank() || titleTaken(settings, clean)) return null
+        if (StockDepartments.effective(settings).any { it.id == id }) return null
+        return settings.copy(
+            customDepartments = settings.customDepartments +
+                CustomStockDepartment(id, clean, emoji.ifBlank { "📦" }),
+        )
+    }
+
+    /** Переименовать встроенный отдел: правка только отображения (id и коллекция не меняются). */
+    fun renameBuiltin(settings: KitchenSettings, id: String, title: String, emoji: String): KitchenSettings? {
+        val clean = title.trim()
+        if (clean.isEmpty() || titleTaken(settings, clean, exceptId = id)) return null
+        val cur = settings.builtinOverrides[id] ?: StockDepartmentOverride()
+        return settings.copy(
+            builtinOverrides = settings.builtinOverrides +
+                (id to StockDepartmentOverride(title = clean, emoji = emoji.ifBlank { cur.emoji })),
+        )
+    }
+
+    /** Переименовать свой отдел: только имя/эмодзи в настройках (коллекция выводится из id). */
+    fun renameCustom(settings: KitchenSettings, id: String, title: String, emoji: String): KitchenSettings? {
+        val clean = title.trim()
+        if (clean.isEmpty() || titleTaken(settings, clean, exceptId = id)) return null
+        if (settings.customDepartments.none { it.id == id }) return null
+        return settings.copy(
+            customDepartments = settings.customDepartments.map {
+                if (it.id == id) it.copy(title = clean, emoji = emoji.ifBlank { it.emoji }) else it
+            },
+        )
+    }
+
+    /** Убрать свой отдел из справочника (вызывающий обязан проверить, что отдел пуст). */
+    fun removeCustom(settings: KitchenSettings, id: String): KitchenSettings =
+        settings.copy(customDepartments = settings.customDepartments.filterNot { it.id == id })
+}
+
 @HiltViewModel
 class TagsCategoriesViewModel @Inject constructor(
+    private val kitchen: KitchenRepository,
     private val userRepository: UserRepository,
     private val familyRepository: FamilyRepository,
     private val tasks: TaskRepository,
@@ -291,6 +342,8 @@ class TagsCategoriesViewModel @Inject constructor(
         val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
         /** Ф2: настройки финансов целиком — экран считает эффективные подкатегории. */
         val financeSettings: FinanceSettings = FinanceSettings(),
+        /** Ф3: настройки кухни (отделы запасов: правки встроенных + свои). */
+        val kitchenSettings: KitchenSettings = KitchenSettings(),
         val message: String? = null,
         /** У5: снекбар «… · Отменить» (в стиле P1-5 в задачах) — откат последнего удаления. */
         val undoMessage: String? = null,
@@ -305,6 +358,10 @@ class TagsCategoriesViewModel @Inject constructor(
         val addSubcategoryParent: String? = null,
         val renameSubcategory: SubTarget? = null,
         val deleteSubcategory: SubTarget? = null,
+        // --- Ф3: диалоги отделов запасов ---
+        val addDepartmentOpen: Boolean = false,
+        val renameDepartment: StockDepartment? = null,
+        val deleteDepartment: StockDepartment? = null,
     )
 
     /** Ф2: цель действий над подкатегорией (родитель + исходное/эффективное имя + тип). */
@@ -322,6 +379,9 @@ class TagsCategoriesViewModel @Inject constructor(
         val addSubcategoryParent: String? = null,
         val renameSubcategory: SubTarget? = null,
         val deleteSubcategory: SubTarget? = null,
+        val addDepartmentOpen: Boolean = false,
+        val renameDepartment: StockDepartment? = null,
+        val deleteDepartment: StockDepartment? = null,
     )
 
     private val transient = MutableStateFlow(Transient())
@@ -345,6 +405,9 @@ class TagsCategoriesViewModel @Inject constructor(
     }
     private val settings = me.flatMapLatest { m ->
         if (m?.familyId.isNullOrBlank()) flowOf(FinanceSettings()) else finance.observeSettings(m!!.familyId)
+    }
+    private val kitchenSettingsFlow = me.flatMapLatest { m ->
+        if (m?.familyId.isNullOrBlank()) flowOf(KitchenSettings()) else kitchen.observeSettings(m!!.familyId)
     }
 
     private val financeData = combine(expenses, settings) { e, s -> e to s }
@@ -371,8 +434,12 @@ class TagsCategoriesViewModel @Inject constructor(
             addSubcategoryParent = tr.addSubcategoryParent,
             renameSubcategory = tr.renameSubcategory,
             deleteSubcategory = tr.deleteSubcategory,
+            addDepartmentOpen = tr.addDepartmentOpen,
+            renameDepartment = tr.renameDepartment,
+            deleteDepartment = tr.deleteDepartment,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TagsUiState())
+    }.combine(kitchenSettingsFlow) { uiState, ks -> uiState.copy(kitchenSettings = ks) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), TagsUiState())
 
     fun consumeMessage() {
         transient.update { it.copy(message = null) }
@@ -733,6 +800,99 @@ class TagsCategoriesViewModel @Inject constructor(
             val updated = CategoryOps.restoreSubcategory(settings.first(), parent, originName)
             finance.saveSettings(fid, updated).fold(
                 onSuccess = { transient.update { it.copy(message = "Подкатегория возвращена") } },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    // -------------------------------------------------------- Ф3: отделы запасов
+
+    fun openAddDepartment() {
+        transient.update { it.copy(addDepartmentOpen = true) }
+    }
+
+    fun closeAddDepartment() {
+        transient.update { it.copy(addDepartmentOpen = false) }
+    }
+
+    /** Ф3: свой отдел — новая коллекция `stock_<id>`; id генерируется один раз и стабилен. */
+    fun addDepartment(name: String, emoji: String) {
+        val fid = familyId ?: return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val id = java.util.UUID.randomUUID().toString().substring(0, 12)
+            val updated = DepartmentOps.addCustom(kitchenSettingsFlow.first(), id, clean, emoji)
+            if (updated == null) {
+                transient.update { it.copy(message = "Отдел «$clean» уже есть", addDepartmentOpen = false) }
+                return@launch
+            }
+            kitchen.saveSettings(fid, updated).fold(
+                onSuccess = { transient.update { it.copy(addDepartmentOpen = false, message = "Отдел «$clean» добавлен") } },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    fun openRenameDepartment(department: StockDepartment) {
+        transient.update { it.copy(renameDepartment = department) }
+    }
+
+    fun closeRenameDepartment() {
+        transient.update { it.copy(renameDepartment = null) }
+    }
+
+    /** Ф3: переименование отдела — только настройки (id и коллекция не меняются, позиции не трогаем). */
+    fun saveRenamedDepartment(name: String, emoji: String) {
+        val dept = transient.value.renameDepartment ?: return
+        val fid = familyId ?: return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val current = kitchenSettingsFlow.first()
+            val updated = if (dept.builtinKind != null) {
+                DepartmentOps.renameBuiltin(current, dept.id, clean, emoji)
+            } else {
+                DepartmentOps.renameCustom(current, dept.id, clean, emoji)
+            }
+            if (updated == null) {
+                transient.update { it.copy(message = "Отдел «$clean» уже есть") }
+                return@launch
+            }
+            kitchen.saveSettings(fid, updated).fold(
+                onSuccess = { transient.update { it.copy(renameDepartment = null, message = "Отдел обновлён") } },
+                onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
+            )
+        }
+    }
+
+    fun openDeleteDepartment(department: StockDepartment) {
+        transient.update { it.copy(deleteDepartment = department) }
+    }
+
+    fun closeDeleteDepartment() {
+        transient.update { it.copy(deleteDepartment = null) }
+    }
+
+    /** Ф3: удалить свой отдел можно только пустым — непустой отдел блокируем с объяснением. */
+    fun confirmDeleteDepartment() {
+        val dept = transient.value.deleteDepartment ?: return
+        if (dept.builtinKind != null) return
+        val fid = familyId ?: return
+        viewModelScope.launch {
+            val notEmpty = kitchen.pantryCollectionNotEmpty(fid, dept.collection).getOrElse { true }
+            if (notEmpty) {
+                transient.update {
+                    it.copy(
+                        deleteDepartment = null,
+                        message = "В отделе «${dept.title}» ещё есть позиции — сначала перенесите или удалите их",
+                    )
+                }
+                return@launch
+            }
+            val updated = DepartmentOps.removeCustom(kitchenSettingsFlow.first(), dept.id)
+            kitchen.saveSettings(fid, updated).fold(
+                onSuccess = { transient.update { it.copy(deleteDepartment = null, message = "Отдел «${dept.title}» удалён") } },
                 onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
             )
         }

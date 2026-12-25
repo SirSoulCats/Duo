@@ -2,7 +2,11 @@ package app.duo.home.ui.settings
 
 import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.FinanceSettings
+import app.duo.home.data.model.CustomStockDepartment
+import app.duo.home.data.model.KitchenSettings
 import app.duo.home.data.model.PinnedExpense
+import app.duo.home.data.model.StockDepartmentOverride
+import app.duo.home.data.model.StockDepartments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -217,5 +221,47 @@ class CategoryOpsTest {
         assertEquals(listOf("Бранчи"), renamedBuiltin.customSubcategories["Кафешки"])
         assertEquals(listOf("Рестораны"), renamedBuiltin.hiddenSubcategories["Кафешки"])
         assertEquals(mapOf("Кафешки/Бранчи" to 100.0), renamedBuiltin.subcategoryLimits)
+    }
+
+    // ---------------- Ф3: отделы запасов ----------------
+
+    @Test
+    fun `addCustom department appends and rejects duplicates`() {
+        val out = DepartmentOps.addCustom(KitchenSettings(), "pets1", "Питомцы", "🐾")!!
+        assertEquals(listOf(CustomStockDepartment("pets1", "Питомцы", "🐾")), out.customDepartments)
+        val eff = StockDepartments.effective(out)
+        assertEquals("stock_pets1", eff.last().collection)
+        assertNull(DepartmentOps.addCustom(out, "pets2", "питомцы", "🐾")) // занято (регистр)
+        assertNull(DepartmentOps.addCustom(out, "pets3", "Продукты", "🍎")) // занято встроенным
+        assertNull(DepartmentOps.addCustom(out, "food", "Дача", "🏡")) // id занят
+        assertNull(DepartmentOps.addCustom(out, "d1", "   ", "🏡")) // пустое имя
+    }
+
+    @Test
+    fun `renameBuiltin department overrides display only`() {
+        val out = DepartmentOps.renameBuiltin(KitchenSettings(), "food", "Еда и напитки", "🛒")!!
+        assertEquals(StockDepartmentOverride(title = "Еда и напитки", emoji = "🛒"), out.builtinOverrides["food"])
+        val eff = StockDepartments.effective(out)
+        assertEquals("Еда и напитки", eff[0].title)
+        assertEquals("pantry", eff[0].collection) // коллекция и id не тронуты
+        assertNull(DepartmentOps.renameBuiltin(KitchenSettings(), "food", "Быт", "🛒")) // имя занято
+    }
+
+    @Test
+    fun `renameCustom and removeCustom keep other departments`() {
+        val st = KitchenSettings(
+            customDepartments = listOf(
+                CustomStockDepartment("a1", "Питомцы", "🐾"),
+                CustomStockDepartment("b2", "Дача", "🏡"),
+            ),
+        )
+        val renamed = DepartmentOps.renameCustom(st, "a1", "Зоотовары", "🐶")!!
+        assertEquals(
+            listOf(CustomStockDepartment("a1", "Зоотовары", "🐶"), CustomStockDepartment("b2", "Дача", "🏡")),
+            renamed.customDepartments,
+        )
+        assertNull(DepartmentOps.renameCustom(st, "a1", "Дача", "🐶")) // занято другим своим
+        val removed = DepartmentOps.removeCustom(renamed, "a1")
+        assertEquals(listOf(CustomStockDepartment("b2", "Дача", "🏡")), removed.customDepartments)
     }
 }

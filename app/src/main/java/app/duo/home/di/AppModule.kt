@@ -7,11 +7,13 @@ import app.duo.home.data.repository.UserRepositoryImpl
 import app.duo.home.data.repository.PokeRepositoryImpl
 import app.duo.home.data.repository.RecipeRepositoryImpl
 import app.duo.home.data.repository.FinanceRepositoryImpl
+import app.duo.home.data.repository.KitchenRepositoryImpl
 import app.duo.home.data.repository.ShoppingRepositoryImpl
 import app.duo.home.data.repository.TaskRepositoryImpl
 import app.duo.home.domain.repository.PokeRepository
 import app.duo.home.domain.repository.RecipeRepository
 import app.duo.home.domain.repository.FinanceRepository
+import app.duo.home.domain.repository.KitchenRepository
 import app.duo.home.domain.repository.ShoppingRepository
 import app.duo.home.domain.repository.TaskRepository
 import app.duo.home.domain.repository.DashboardRepository
@@ -64,6 +66,7 @@ abstract class RepositoryModule {
     @Binds abstract fun bindTasks(impl: TaskRepositoryImpl): TaskRepository
     @Binds abstract fun bindPokes(impl: PokeRepositoryImpl): PokeRepository
     @Binds abstract fun bindShopping(impl: ShoppingRepositoryImpl): ShoppingRepository
+    @Binds abstract fun bindKitchen(impl: KitchenRepositoryImpl): KitchenRepository
     @Binds abstract fun bindRecipes(impl: RecipeRepositoryImpl): RecipeRepository
     @Binds abstract fun bindFinance(impl: FinanceRepositoryImpl): FinanceRepository
     @Binds abstract fun bindHouse(impl: app.duo.home.data.repository.HouseRepositoryImpl): app.duo.home.domain.repository.HouseRepository
