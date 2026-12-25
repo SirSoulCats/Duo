@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +77,76 @@ import app.duo.home.data.model.StockKind
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.time.LocalDate
 
+// ---------------------------------------------------------------------------------------------
+// У12 фаза 1: карточки просмотра запасов и закупок. Тап по строке открывает просмотр (только чтение),
+// кнопка «Редактировать» — существующий редактор; после «Сохранить»/«Отменить» — обратно в список.
+
+// ---------------------------------------------------------------------------------------------
+
+private fun departmentLabel(category: String): String {
+    val d = ShoppingCatalog.department(category)
+    return "${d.emoji} ${d.name}"
+}
+
+@Composable
+private fun ViewField(label: String, value: String) {
+    DuoLabel(label)
+    Spacer(Modifier.height(4.dp))
+    Text(value, style = MaterialTheme.typography.bodyLarge)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Просмотр позиции списка покупок (У12 фаза 1). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShoppingViewSheet(item: ShoppingItem, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item.name.ifBlank { "Позиция" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            ViewField("Количество", item.quantityLabel)
+            if (item.category.isNotBlank()) ViewField("Отдел", departmentLabel(item.category))
+            item.expiryDays?.let { ViewField("Срок", "$it дн. от покупки") }
+            if (item.checked) ViewField("Статус", "Куплено ✓")
+            if (item.note.isNotBlank()) ViewField("Заметка", item.note)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Просмотр позиции запасов (У12 фаза 1). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PantryViewSheet(item: PantryItem, kind: StockKind = StockKind.FOOD, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val today = remember { LocalDate.now() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${ShoppingCatalog.emojiFor(item.name, item.category)} ${item.name.ifBlank { "Позиция" }}",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(kind.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            ViewField("Количество", app.duo.home.data.model.formatQuantity(item.quantity, item.unit))
+            if (item.purpose.isNotBlank()) ViewField("От чего", item.purpose)
+            item.expiresOn?.let { ViewField("Срок годности", KitchenViewModel.expiryLabel(it, today)) }
+            if (item.category.isNotBlank()) ViewField("Отдел", departmentLabel(item.category))
+            if (item.note.isNotBlank()) ViewField("Заметка", item.note)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
 /** Количество / единицы / отдел / заметка позиции списка покупок. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -87,7 +158,20 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
     var category by rememberSaveable(item.id) { mutableStateOf(item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) }) }
     var note by rememberSaveable(item.id) { mutableStateOf(item.note) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // У12 фаза 1: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val initialCategory = item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) }
+    val editedItem = item.copy(name = name.trim(), quantity = ShoppingInput.parseQuantity(qty), unit = unit, category = category, note = note.trim())
+    val dirty = ShoppingInput.shoppingDirty(item.copy(category = initialCategory), editedItem)
+    var confirmDiscard by rememberSaveable(item.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun requestDismiss() {
+        if (dirty) {
+            confirmDiscard = true
+            scope.launch { sheetState.show() }
+        } else onDismiss()
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestDismiss() }, sheetState = sheetState) {
         // Стабильная высота (как у CatalogSheet): иначе высота плашки = высота контента,
         // и при клавиатуре/подсказках якорь Expanded съезжает — плашка «сворачивается» (У11).
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
@@ -133,16 +217,28 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
+            Spacer(Modifier.height(8.dp))
             DuoPrimaryButton(
                 text = "Сохранить",
                 enabled = name.isNotBlank(),
-                onClick = {
-                    onSave(item.copy(name = name.trim(), quantity = qty.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0, unit = unit, category = category, note = note.trim()))
-                },
+                onClick = { onSave(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Изменения не сохранены") },
+            text = { Text("Отменить внесённые изменения?") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDismiss() }) { Text("Отменить изменения", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить редактирование") } },
+        )
     }
 }
 
@@ -186,7 +282,30 @@ fun PantryItemSheet(
         else ShoppingCatalog.searchIndexed(name, 8).filter { ShoppingCatalog.stockFor(it.department) == kind && !it.name.equals(name.trim(), true) }.map { it.name }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // У12 фаза 1: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val initialCategory = item.category.ifBlank {
+        ShoppingCatalog.guessDepartment(item.name).takeIf { g -> kindDepartments.any { it.name == g } } ?: kindDepartments.first().name
+    }
+    val editedItem = item.copy(
+        name = name.trim(),
+        quantity = ShoppingInput.parseQuantity(qty),
+        unit = unit,
+        category = effectiveCategory,
+        expiresAt = Dates.fromIso(expIso)?.let { KitchenViewModel.dayMillis(it) },
+        note = note.trim(),
+        purpose = purpose.trim(),
+    )
+    val dirty = ShoppingInput.pantryDirty(item.copy(category = initialCategory), editedItem)
+    var confirmDiscard by rememberSaveable(item.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun requestDismiss() {
+        if (dirty) {
+            confirmDiscard = true
+            scope.launch { sheetState.show() }
+        } else onDismiss()
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestDismiss() }, sheetState = sheetState) {
         // Стабильная высота (как у CatalogSheet): иначе высота плашки = высота контента,
         // и при клавиатуре/подсказках якорь Expanded съезжает — плашка «сворачивается» (У11).
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
@@ -312,26 +431,28 @@ fun PantryItemSheet(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
+            Spacer(Modifier.height(8.dp))
             DuoPrimaryButton(
                 text = if (isNew) (if (kind == StockKind.MEDICINE) "В аптечку" else "Положить") else "Сохранить",
                 enabled = name.isNotBlank(),
-                onClick = {
-                    onSave(
-                        item.copy(
-                            name = name.trim(),
-                            quantity = qty.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0,
-                            unit = unit,
-                            category = effectiveCategory,
-                            expiresAt = Dates.fromIso(expIso)?.let { KitchenViewModel.dayMillis(it) },
-                            note = note.trim(),
-                            purpose = purpose.trim(),
-                        ),
-                    )
-                },
+                onClick = { onSave(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Изменения не сохранены") },
+            text = { Text("Отменить внесённые изменения?") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDismiss() }) { Text("Отменить изменения", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить редактирование") } },
+        )
     }
 
     if (showDate) {
