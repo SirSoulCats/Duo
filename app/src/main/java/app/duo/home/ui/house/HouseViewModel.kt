@@ -110,10 +110,14 @@ data class HouseUiState(
     val maintenance: List<MaintenanceRow> = emptyList(),
     val overdueCount: Int = 0,
     val editingMaintenance: MaintenanceItem? = null,
+    /** У12 фаза 4: карточка просмотра дела по дому (тап по строке → просмотр → «Редактировать»). */
+    val viewingMaintenance: MaintenanceItem? = null,
     // --- даты ---
     val dates: List<DateRow> = emptyList(),
     val soonDatesCount: Int = 0,
     val editingDate: ImportantDate? = null,
+    /** У12 фаза 4: карточка просмотра важной даты (тап по строке → просмотр → «Редактировать»). */
+    val viewingDate: ImportantDate? = null,
     val message: String? = null,
     /** Undo-снекбар (P1-5): «Удалено · Отменить». */
     val undoMessage: String? = null,
@@ -211,6 +215,10 @@ class HouseViewModel @Inject constructor(
     // ---------------- ТО дома ----------------
 
     fun editMaintenance(item: MaintenanceItem?) = ui.update { it.copy(editingMaintenance = item ?: MaintenanceItem()) }
+
+    /** У12 фаза 4: просмотр дела по дому; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openMaintenanceView(item: MaintenanceItem?) = ui.update { it.copy(viewingMaintenance = item) }
+    fun editMaintenanceFromView(item: MaintenanceItem) = ui.update { it.copy(viewingMaintenance = null, editingMaintenance = item) }
     fun newMaintenanceFromPreset(title: String, days: Int) = ui.update { it.copy(editingMaintenance = MaintenanceItem(title = title, intervalDays = days)) }
     fun closeMaintenanceEditor() = ui.update { it.copy(editingMaintenance = null) }
 
@@ -262,6 +270,10 @@ class HouseViewModel @Inject constructor(
 
     fun editDate(d: ImportantDate?) = ui.update { it.copy(editingDate = d ?: ImportantDate(date = Dates.toIso(LocalDate.now()))) }
     fun closeDateEditor() = ui.update { it.copy(editingDate = null) }
+
+    /** У12 фаза 4: просмотр важной даты; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openDateView(d: ImportantDate?) = ui.update { it.copy(viewingDate = d) }
+    fun editDateFromView(d: ImportantDate) = ui.update { it.copy(viewingDate = null, editingDate = d) }
 
     fun saveDate(d: ImportantDate) {
         val m = me.value ?: return

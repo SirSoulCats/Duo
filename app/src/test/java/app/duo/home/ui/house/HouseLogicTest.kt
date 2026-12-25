@@ -4,6 +4,7 @@ import app.duo.home.data.model.ImportantDate
 import app.duo.home.data.model.MaintenanceItem
 import app.duo.home.data.model.WikiArticle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -136,5 +137,30 @@ class HouseLogicTest {
         assertEquals("год", HouseViewModel.plural(1, "год", "года", "лет"))
         assertEquals("лет", HouseViewModel.plural(11, "год", "года", "лет"))
         assertEquals("года", HouseViewModel.plural(22, "год", "года", "лет"))
+    }
+
+    // ---------- У12 фаза 4: несохранённые правки ----------
+
+    @Test
+    fun `maintenance dirty detection notices schedule and note edits`() {
+        val m = MaintenanceItem(title = "Фильтр для воды", intervalDays = 90, lastDoneAt = 1000L, nextDueAt = 2000L, note = "")
+        assertFalse(maintenanceDirty(m, m.copy()))
+        assertTrue(maintenanceDirty(m, m.copy(title = "Фильтр для крана")))
+        assertTrue(maintenanceDirty(m, m.copy(intervalDays = 30)))
+        assertTrue(maintenanceDirty(m, m.copy(lastDoneAt = 3000L)))
+        assertTrue(maintenanceDirty(m, m.copy(nextDueAt = 0L)))
+        assertTrue(maintenanceDirty(m, m.copy(note = "модель BRITA")))
+    }
+
+    @Test
+    fun `date dirty detection notices kind repeat remind and note edits`() {
+        val d = ImportantDate(title = "Мама", date = "1990-05-01", remindDaysBefore = 7, repeatYearly = true, kind = "birthday")
+        assertFalse(dateDirty(d, d.copy()))
+        assertTrue(dateDirty(d, d.copy(date = "1990-05-02")))
+        assertTrue(dateDirty(d, d.copy(kind = "other")))
+        assertTrue(dateDirty(d, d.copy(repeatYearly = false)))
+        assertTrue(dateDirty(d, d.copy(remindDaysBefore = 1)))
+        assertTrue(dateDirty(d, d.copy(note = "тюльпаны")))
+        assertTrue(dateDirty(d, d.copy(title = "Мама дома")))
     }
 }

@@ -324,6 +324,13 @@ private fun HouseTabSection(
 private fun HouseSheets(s: HouseUiState, viewModel: HouseViewModel) {
     s.openWiki?.let { a -> WikiArticleSheet(article = a, me = s.me, partner = s.partner, onDismiss = { viewModel.openWiki(null) }, onEdit = { viewModel.editWiki(a) }) }
     s.editingWiki?.let { a -> WikiEditorSheet(initial = a, me = s.me, partner = s.partner, onDismiss = viewModel::closeWikiEditor, onSave = viewModel::saveWiki, onDelete = viewModel::deleteWiki) }
+    // У12 фаза 4: сначала просмотр, «Редактировать» — в редактор; после сохранения/отмены — в список.
+    s.viewingMaintenance?.let { m ->
+        MaintenanceViewSheet(item = m, onDismiss = { viewModel.openMaintenanceView(null) }, onEdit = { viewModel.editMaintenanceFromView(m) })
+    }
+    s.viewingDate?.let { d ->
+        DateViewSheet(d = d, onDismiss = { viewModel.openDateView(null) }, onEdit = { viewModel.editDateFromView(d) })
+    }
     s.editingMaintenance?.let { m -> MaintenanceEditorSheet(initial = m, onDismiss = viewModel::closeMaintenanceEditor, onSave = viewModel::saveMaintenance, onDelete = viewModel::deleteMaintenance) }
     s.editingDate?.let { d -> DateEditorSheet(initial = d, onDismiss = viewModel::closeDateEditor, onSave = viewModel::saveDate, onDelete = viewModel::deleteDate) }
 }
@@ -1002,7 +1009,7 @@ private fun MaintenanceList(s: HouseUiState, viewModel: HouseViewModel) {
                     )
                 }
                 items(list, key = { it.item.id }, contentType = { "maintenance" }) { row ->
-                    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editMaintenance(row.item) }, contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+                    DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.openMaintenanceView(row.item) }, contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(row.item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1079,7 +1086,7 @@ private fun DatesList(s: HouseUiState, viewModel: HouseViewModel) {
             item(key = "mine_h") { DuoLabel("Наши даты · ${s.dates.size}", modifier = Modifier.padding(top = 4.dp, bottom = 2.dp), color = DuoTheme.style.accent) }
             items(s.dates, key = { it.date.id }, contentType = { "date" }) { row ->
                 val soon = (row.daysLeft ?: Long.MAX_VALUE) <= 7
-                DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.editDate(row.date) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                DuoCard(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.openDateView(row.date) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(row.kind.emoji, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.width(10.dp))
