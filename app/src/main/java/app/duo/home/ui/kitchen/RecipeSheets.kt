@@ -132,10 +132,12 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
             s.openLines.forEach { line ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(
+                        // У9 (фидбек 24.12.2026): «есть»/«нет» — ✅/❌ вместо точки/❄;
+                        // в списке покупок — 🛒 (третье состояние сохраняем).
                         when {
-                            line.inPantry != null -> "🧊"
+                            line.inPantry != null -> "✅"
                             line.inShopping -> "🛒"
-                            else -> "•"
+                            else -> "❌"
                         },
                         modifier = Modifier.width(26.dp),
                     )
@@ -155,10 +157,10 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
             if (s.openLines.isNotEmpty()) {
                 Text(
                     buildString {
-                        append("🧊 дома $have")
+                        append("✅ дома $have")
                         val inShop = s.openLines.count { it.inShopping }
                         if (inShop > 0) append(" · 🛒 в списке $inShop")
-                        if (missing > 0) append(" · не хватает $missing")
+                        if (missing > 0) append(" · ❌ не хватает $missing")
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

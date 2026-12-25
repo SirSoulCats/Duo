@@ -223,7 +223,11 @@ private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> U
                 val meta = buildList {
                     RecipesViewModel.timeLabel(r.totalMinutes).takeIf { it.isNotBlank() }?.let { add("⏱ $it") }
                     add("${r.portions} ${KitchenViewModel.plural(r.portions, "порция", "порции", "порций")}")
-                    if (r.ingredients.isNotEmpty()) add("${card.inPantry}/${r.ingredients.size} дома")
+                    // У9: «есть/нет» — ✅/❌ вместо счётчика без маркера.
+                    if (r.ingredients.isNotEmpty()) {
+                        val missing = r.ingredients.size - card.inPantry
+                        add(if (missing == 0) "✅ всё дома" else "❌ не хватает $missing")
+                    }
                     if (r.timesCooked > 0) add("готовили ×${r.timesCooked}")
                 }
                 Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
