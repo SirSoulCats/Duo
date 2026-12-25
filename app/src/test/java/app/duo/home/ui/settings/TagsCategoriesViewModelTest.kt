@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,10 +57,14 @@ class TagsCategoriesViewModelTest {
 
     private fun member() = Member(uid = "u1", displayName = "Я", familyId = "f1")
 
-    private fun vm(finance: FakeFinanceRepository) = TagsCategoriesViewModel(
+    private fun vm(
+        finance: FakeFinanceRepository,
+        family: FakeFamilyRepository = FakeFamilyRepository(),
+        tasks: FakeTaskRepository = FakeTaskRepository(),
+    ) = TagsCategoriesViewModel(
         userRepository = FakeUserRepository(member()),
-        familyRepository = FakeFamilyRepository(),
-        tasks = FakeTaskRepository(),
+        familyRepository = family,
+        tasks = tasks,
         finance = finance,
     )
 
@@ -157,6 +162,62 @@ class TagsCategoriesViewModelTest {
         assertEquals(30_000.0, saved.monthlyBudget, 0.0)
         assertNull(vm.state.value.renameCategory)
     }
+
+    // ---------------------------------------------------------------- У5: откат удаления
+
+    @Test
+    fun `deleteTag offers undo that restores dictionary`() = runTest {
+        val family = FakeFamilyRepository(taskTags = listOf("ванная", "кухня"))
+        val vm = vm(FakeFinanceRepository(FinanceSettings()), family = family)
+        backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+
+        vm.openDeleteTag("ванная")
+        vm.confirmDeleteTag()
+        advanceUntilIdle()
+
+        assertEquals(listOf("кухня"), family.savedTags.single())
+        assertNotNull(vm.state.value.undoMessage)
+
+        vm.state.value.undoAction!!.invoke()
+        advanceUntilIdle()
+
+        assertEquals(listOf("ванная", "кухня"), family.savedTags.last())
+        assertNull(vm.state.value.undoMessage)
+        assertEquals("Тег восстановлен", vm.state.value.message)
+    }
+
+    @Test
+    fun `deleteCategory offers undo that restores settings snapshot`() = runTest {
+        val finance = FakeFinanceRepository(
+            FinanceSettings(
+                tariffs = mapOf("cold" to 50.0),
+                customCategories = listOf(
+                    ExpenseCategories.CustomCategory("Алкоголь", "🍺"),
+                    ExpenseCategories.CustomCategory("Быт", "🧴"),
+                ),
+            ),
+        )
+        val vm = vm(finance)
+        backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+
+        vm.openDeleteCategory(ExpenseCategories.CustomCategory("Алкоголь", "🍺"))
+        vm.confirmDeleteCategory()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Быт"), finance.savedSettings.single().customCategories.map { it.name })
+        assertNotNull(vm.state.value.undoMessage)
+
+        vm.state.value.undoAction!!.invoke()
+        advanceUntilIdle()
+
+        val restored = finance.savedSettings.last()
+        assertEquals(listOf("Алкоголь", "Быт"), restored.customCategories.map { it.name })
+        assertEquals(50.0, restored.tariffs["cold"]!!, 0.0)
+        assertNull(vm.state.value.undoMessage)
+        assertEquals("Категория «Алкоголь» восстановлена", vm.state.value.message)
+    }
 }
 
 // ------------------------------------------------------------------ фейки репозиториев
@@ -174,8 +235,9 @@ private class FakeUserRepository(private val member: Member) : UserRepository {
     override suspend fun currentDeviceId(): String = error("не используется в тесте")
 }
 
-private class FakeFamilyRepository : FamilyRepository {
-    override fun observeFamily(familyId: String): Flow<Family?> = flowOf(Family(id = familyId))
+private class FakeFamilyRepository(private val taskTags: List<String>? = null) : FamilyRepository {
+    val savedTags = mutableListOf<List<String>>()
+    override fun observeFamily(familyId: String): Flow<Family?> = flowOf(Family(id = familyId, taskTags = taskTags))
     override fun observeMembers(familyId: String): Flow<List<app.duo.home.data.model.Member>> = flowOf(emptyList())
     override suspend fun createFamily(me: app.duo.home.data.model.Member, familyName: String): Result<Family> =
         error("не используется в тесте")
@@ -185,7 +247,10 @@ private class FakeFamilyRepository : FamilyRepository {
         error("не используется в тесте")
     override suspend fun updateFamily(familyId: String, familyName: String, relationshipStartDate: String?): Result<Unit> =
         error("не используется в тесте")
-    override suspend fun saveTaskTags(familyId: String, tags: List<String>): Result<Unit> = Result.success(Unit)
+    override suspend fun saveTaskTags(familyId: String, tags: List<String>): Result<Unit> {
+        savedTags += tags
+        return Result.success(Unit)
+    }
 }
 
 private class FakeTaskRepository : TaskRepository {
@@ -217,7 +282,7 @@ private class FakeTaskRepository : TaskRepository {
         error("не используется в тесте")
     override suspend fun renameTag(familyId: String, from: String, to: String): Result<Int> =
         error("не используется в тесте")
-    override suspend fun removeTag(familyId: String, tag: String): Result<Int> = error("не используется в тесте")
+    override suspend fun removeTag(familyId: String, tag: String): Result<Int> = Result.success(1)
 }
 
 private class FakeFinanceRepository(

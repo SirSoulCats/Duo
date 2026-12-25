@@ -34,8 +34,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -71,10 +75,20 @@ import app.duo.home.core.util.EmojiOnly
 fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    // У5: под-экран — теги задач или категории трат (разводим два смысла одного экрана).
+    var section by rememberSaveable { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(s.message) {
         s.message?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.consumeMessage()
+        }
+    }
+    // Undo (У5, в стиле P1-5 в задачах): «… · Отменить» — откат последнего удаления.
+    androidx.compose.runtime.LaunchedEffect(s.undoMessage) {
+        s.undoMessage?.let {
+            val result = snackbarHostState.showSnackbar(it, actionLabel = "Отменить")
+            if (result == SnackbarResult.ActionPerformed) s.undoAction?.invoke()
+            viewModel.consumeUndo()
         }
     }
 
@@ -106,6 +120,18 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // У5: переключатель под-экранов — теги и категории больше не одна длинная лента.
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("Теги задач", "Категории трат").forEachIndexed { i, title ->
+                        SegmentedButton(
+                            selected = section == i,
+                            onClick = { section = i },
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = 2),
+                            label = { Text(title, maxLines = 1) },
+                        )
+                    }
+                }
+                if (section == 0) {
                 // ---------------- Теги задач
                 Text("Теги задач", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -135,9 +161,9 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                } // section == 0 (У5)
 
-                Spacer(Modifier.height(6.dp))
-
+                if (section == 1) {
                 // ---------------- Категории трат
                 Text("Категории трат", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -179,6 +205,7 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     Spacer(Modifier.width(8.dp))
                     Text("Своя категория")
                 }
+                } // section == 1 (У5)
             }
         }
     }
