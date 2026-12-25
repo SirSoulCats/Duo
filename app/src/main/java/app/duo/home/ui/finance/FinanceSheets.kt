@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -162,6 +163,12 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
     var showAddCategory by remember { mutableStateOf(false) }
     var showCalc by remember { mutableStateOf(false) }
 
+    // Ф1 «Разделить чек»: режим разделения — при создании и при редактировании (решение владельца: все траты).
+    var splitMode by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(false) }
+    var splitCategories by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(listOf("", "")) }
+    var splitAmounts by remember(initial.id, initial.receiptFnQrRaw) { mutableStateOf(listOf("", "")) }
+    var splitPickIndex by remember { mutableStateOf<Int?>(null) }
+
     // Категория подсказывается по названию, пока пользователь не выбрал её вручную.
     val guessed = remember(title) { ExpenseCategories.guess(title) }
     val effectiveCategory = when {
@@ -187,7 +194,22 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
         )
     }
     val initialEdited = remember(initial.id, initial.receiptFnQrRaw) { editedItem }
-    val dirty = FinanceMath.expenseDirty(initialEdited, editedItem)
+
+    // Ф1: включение разделения подставляет первой части уже выбранную категорию.
+    fun setSplitMode(on: Boolean) {
+        splitMode = on
+        if (on && splitCategories.firstOrNull().isNullOrBlank()) {
+            splitCategories = splitCategories.mapIndexed { i, c -> if (i == 0) effectiveCategory else c }
+        }
+    }
+    val splitEnteredTexts = splitAmounts.dropLast(1)
+    val splitEntered = splitEnteredTexts.map { FinanceMath.parseAmount(it) }
+    val splitResolved: List<Double>? = if (splitMode && parsedAmount != null && splitEntered.none { it == null }) {
+        FinanceMath.splitAmounts(parsedAmount, splitEntered.filterNotNull())
+    } else null
+    val splitValid = splitResolved != null && splitCategories.all { it.isNotBlank() }
+    val splitSignature = if (splitMode) splitCategories.joinToString("|") + "#" + splitAmounts.joinToString("|") else ""
+    val dirty = FinanceMath.expenseDirty(initialEdited, editedItem) || splitSignature.isNotEmpty()
     var confirmDiscard by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun requestDismiss() {
@@ -217,6 +239,11 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 modifier = Modifier.fillMaxWidth(),
                 isError = amount.isNotBlank() && parsedAmount == null,
             )
+            if (splitMode) {
+                OutlinedButton(onClick = { setSplitMode(false) }, modifier = Modifier.fillMaxWidth()) { Text("Отменить разделение") }
+            } else {
+                TextButton(onClick = { setSplitMode(true) }, modifier = Modifier.fillMaxWidth()) { Text("✂ Разделить чек") }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = title,
@@ -242,6 +269,55 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     onError = { viewModel.notify(it) },
                 )
             }
+            if (splitMode) {
+                DuoLabel("Части чека")
+                splitCategories.forEachIndexed { i, cat ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { splitPickIndex = i }, modifier = Modifier.weight(1f)) {
+                            Text(if (cat.isBlank()) "Категория" else "${ExpenseCategories.emojiFor(cat)} $cat", maxLines = 1)
+                        }
+                        if (i < splitCategories.lastIndex) {
+                            OutlinedTextField(
+                                value = splitAmounts[i],
+                                onValueChange = { v ->
+                                    splitAmounts = splitAmounts.mapIndexed { j, old -> if (j == i) v.filter { c -> c.isDigit() || c == ',' || c == '.' || c == ' ' } else old }
+                                },
+                                label = { Text("Сумма") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Text(
+                                if (splitResolved != null) "Остаток ${FinanceMath.moneyExact(splitResolved.last())}" else "Остаток —",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (splitCategories.size > 2) {
+                            IconButton(onClick = {
+                                splitCategories = splitCategories.filterIndexed { j, _ -> j != i }
+                                splitAmounts = splitAmounts.filterIndexed { j, _ -> j != i }
+                            }) { Icon(Icons.Filled.Close, contentDescription = "Убрать часть") }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        splitCategories = splitCategories + ""
+                        splitAmounts = splitAmounts + ""
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("+ Часть") }
+                if (splitResolved == null) {
+                    Text(
+                        "Укажите суммы частей меньше итога — последняя получит остаток",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
             DuoLabel("Категория")
             OutlinedTextField(
                 value = categoryQuery,
@@ -273,6 +349,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     label = { Text(if (query.isNotEmpty()) "＋ «$query»" else "＋ Своя категория", maxLines = 1) },
                 )
             }
+            }
             if (s.partner != null) {
                 DuoLabel("Кто платил")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -286,9 +363,15 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             }
             OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Заметка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             DuoPrimaryButton(
-                text = if (initial.id.isBlank()) "Записать" else "Сохранить",
-                enabled = parsedAmount != null,
-                onClick = { viewModel.saveExpense(editedItem) },
+                text = if (splitMode) "Записать части (${splitCategories.size})" else if (initial.id.isBlank()) "Записать" else "Сохранить",
+                enabled = if (splitMode) splitValid else parsedAmount != null,
+                onClick = {
+                    if (splitMode) {
+                        val resolved = splitResolved.orEmpty()
+                        val parts = splitCategories.mapIndexed { i, cat -> editedItem.copy(category = cat, amount = resolved.getOrElse(i) { 0.0 }) }
+                        viewModel.saveSplitExpenses(parts, if (initial.id.isNotBlank()) initial.id else null)
+                    } else viewModel.saveExpense(editedItem)
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
@@ -298,7 +381,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // PR-6: закрепить как быструю трату (pinned) — появится над списком, один тап = запись.
-                TextButton(onClick = {
+                if (!splitMode) TextButton(onClick = {
                     viewModel.pinExpense(
                         initial.copy(
                             title = title.ifBlank { effectiveCategory },
@@ -338,6 +421,30 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )
     }
+    splitPickIndex?.let { idx ->
+        AlertDialog(
+            onDismissRequest = { splitPickIndex = null },
+            title = { Text("Категория части") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    ExpenseCategories.allWith(s.settings).forEach { c ->
+                        TextButton(
+                            onClick = {
+                                splitCategories = splitCategories.mapIndexed { j, old -> if (j == idx) c.name else old }
+                                splitPickIndex = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(Modifier.fillMaxWidth()) { Text("${c.emoji} ${c.name}") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { splitPickIndex = null }) { Text("Отмена") } },
+        )
+    }
+
     if (showCalc) {
         CalcDialog(
             onResult = { amount = it; showCalc = false },

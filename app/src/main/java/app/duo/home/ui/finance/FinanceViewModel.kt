@@ -196,19 +196,43 @@ class FinanceViewModel @Inject constructor(
     fun openExpenseView(e: Expense?) = ui.update { it.copy(viewingExpense = e) }
     fun editExpenseFromView(e: Expense) = ui.update { it.copy(viewingExpense = null, editingExpense = e) }
 
+    /** Ф1: общая чистка траты перед записью (одиночной и частями) — поведение как раньше в saveExpense. */
+    private fun cleanExpense(e: Expense): Expense = e.copy(
+        title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings) + " " + e.category.ifBlank { "Трата" } }.trim(),
+        category = e.category.ifBlank { ExpenseCategories.guess(e.title) },
+        paidByUid = e.paidByUid.ifBlank { uid },
+        createdByUid = e.createdByUid.ifBlank { uid },
+    )
+
     fun saveExpense(e: Expense) {
         val fid = familyId ?: return
         if (e.amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
-        val clean = e.copy(
-            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings) + " " + e.category.ifBlank { "Трата" } }.trim(),
-            category = e.category.ifBlank { ExpenseCategories.guess(e.title) },
-            paidByUid = e.paidByUid.ifBlank { uid },
-            createdByUid = e.createdByUid.ifBlank { uid },
-        )
+        val clean = cleanExpense(e)
         viewModelScope.launch {
             val result: Result<Unit> = if (clean.id.isBlank()) finance.addExpense(fid, clean).map { } else finance.updateExpense(fid, clean)
             result.fold(
                 onSuccess = { haptics.success(); ui.update { it.copy(editingExpense = null, message = "Записали ${FinanceMath.money(clean.amount)} · ${clean.title}") } },
+                onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
+            )
+        }
+    }
+
+    /**
+     * Ф1 «Разделить чек»: записать трату частями. [replaceExpenseId] — id исходной траты
+     * при разделении уже записанной (батч удаляет её теми же записями, атомарно).
+     */
+    fun saveSplitExpenses(parts: List<Expense>, replaceExpenseId: String?) {
+        val fid = familyId ?: return
+        if (parts.isEmpty() || parts.any { it.amount <= 0 }) { ui.update { it.copy(message = "Проверьте суммы частей") }; return }
+        val cleanParts = parts.map { cleanExpense(it) }
+        viewModelScope.launch {
+            finance.addExpenses(fid, cleanParts, replaceExpenseId).fold(
+                onSuccess = { saved ->
+                    haptics.success()
+                    val total = FinanceMath.money(saved.sumOf { it.amount })
+                    val msg = if (replaceExpenseId != null) "Разделили на ${saved.size} траты · $total" else "Записали ${saved.size} траты · $total"
+                    ui.update { it.copy(editingExpense = null, message = msg) }
+                },
                 onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
             )
         }
