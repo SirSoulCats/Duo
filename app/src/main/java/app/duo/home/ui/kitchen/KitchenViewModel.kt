@@ -63,6 +63,8 @@ data class KitchenUiState(
     val openCount: Int = 0,
     val storeMode: Boolean = false,
     val editingItem: ShoppingItem? = null,
+    /** У12 фаза 1: карточка просмотра позиции закупки (тап по строке → просмотр → «Редактировать»). */
+    val viewingItem: ShoppingItem? = null,
     val confirmClear: Boolean = false,
     val catalogOpen: Boolean = false,
     /** Режим удаления: длинный тап по строке → галочки выбора, «Удалить выбранное» / «Удалить всё». */
@@ -380,6 +382,10 @@ class KitchenViewModel @Inject constructor(
     }
 
     fun openItem(item: ShoppingItem?) = ui.update { it.copy(editingItem = item) }
+
+    /** У12 фаза 1: просмотр позиции закупки; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openItemView(item: ShoppingItem?) = ui.update { it.copy(viewingItem = item) }
+    fun editItemFromView(item: ShoppingItem) = ui.update { it.copy(viewingItem = null, editingItem = item) }
     fun setCatalogOpen(open: Boolean) = ui.update { it.copy(catalogOpen = open) }
 
     fun saveItem(item: ShoppingItem) {

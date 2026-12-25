@@ -13,6 +13,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +74,7 @@ import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.ShoppingCatalog
+import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.StockKind
 import app.duo.home.ui.home.DuoDatePickerDialog
