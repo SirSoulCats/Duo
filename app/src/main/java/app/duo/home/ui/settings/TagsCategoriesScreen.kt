@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,12 +64,15 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.SettingRow
 import app.duo.home.core.util.EmojiOnly
+import app.duo.home.data.model.StockKind
 
 /**
- * П.3 «Категории и теги» (Ещё → Настройки): словарь тегов задач (порядок ↑↓, переименование
- * с миграцией задач и шаблонов, удаление) + справочник категорий трат (встроенные read-only,
- * свои: добавление/переименование с переносом истории/удаление).
+ * «Управление» (Ещё → Настройки; П.3 «Категории и теги», переименовано в У8): словарь тегов
+ * задач (порядок ↑↓, переименование с миграцией задач и шаблонов, удаление) + справочник
+ * категорий трат (встроенные read-only, свои: добавление/переименование с переносом истории/
+ * удаление) + отделы запасов (просмотр; редактирование — отдельно, Ф3).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -101,7 +105,7 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
-                    title = { DuoHeadline("Категории и теги", style = MaterialTheme.typography.titleLarge, rows = 8) },
+                    title = { DuoHeadline("Управление", style = MaterialTheme.typography.titleLarge, rows = 8) },
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
                     },
@@ -123,12 +127,13 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // У5: переключатель под-экранов — теги и категории больше не одна длинная лента.
+                // У8: третий раздел «Отделы запасов» — всё управление в одном экране.
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("Теги задач", "Категории трат").forEachIndexed { i, title ->
+                    listOf("Теги задач", "Категории трат", "Отделы запасов").forEachIndexed { i, title ->
                         SegmentedButton(
                             selected = section == i,
                             onClick = { section = i },
-                            shape = SegmentedButtonDefaults.itemShape(index = i, count = 2),
+                            shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
                             label = { Text(title, maxLines = 1) },
                         )
                     }
@@ -227,6 +232,35 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     Text("Своя категория")
                 }
                 } // section == 1 (У5)
+
+                if (section == 2) {
+                // ---------------- Отделы запасов (У8: просмотр; редактирование — Ф3)
+                Text("Отделы запасов", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Каждый отдел — своя коллекция запасов: купленное из Закупок после «Купили ✓» " +
+                        "попадает в свой отдел автоматически.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StockKind.entries.forEach { kind ->
+                    val subtitle = when (kind) {
+                        StockKind.FOOD -> "Еда и продукты со сроком годности"
+                        StockKind.CHEMISTRY -> "Порошок, губки, мешки, корм и расходники"
+                        StockKind.MEDICINE -> "Лекарства и средства от чего"
+                    }
+                    DuoCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                    ) {
+                        SettingRow(title = "${kind.emoji} ${kind.title}", subtitle = subtitle)
+                    }
+                }
+                Text(
+                    "Пока отделы только для просмотра.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                } // section == 2 (У8)
             }
         }
     }

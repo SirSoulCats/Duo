@@ -237,8 +237,8 @@ fun MoreScreen(
                     onClick = onOpenProfile,
                 )
                 SettingRow(
-                    title = "Категории и теги",
-                    subtitle = "Теги задач: порядок, переименование, удаление · категории трат",
+                    title = "Управление",
+                    subtitle = "Теги задач, категории трат, отделы запасов",
                     leading = { Icon(Icons.Filled.Sell, contentDescription = null, tint = accent) },
                     trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenTags,
