@@ -249,6 +249,13 @@ fun KitchenSection(
             onSetQty = viewModel::setQuantity,
         )
     }
+    // У12 фаза 1: сначала просмотр, «Редактировать» — в редактор; после сохранения/отмены — в список.
+    s.viewingItem?.let { item ->
+        ShoppingViewSheet(item = item, onDismiss = { viewModel.openItemView(null) }, onEdit = { viewModel.editItemFromView(item) })
+    }
+    s.viewingPantry?.let { item ->
+        PantryViewSheet(item = item, kind = s.stockKind, onDismiss = { viewModel.openPantryView(null) }, onEdit = { viewModel.editPantryFromView(item) })
+    }
     s.editingItem?.let { item ->
         ShoppingItemSheet(item = item, onDismiss = { viewModel.openItem(null) }, onSave = viewModel::saveItem, onDelete = viewModel::deleteItem)
     }
@@ -426,7 +433,7 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
             items(section.items, key = { it.id }, contentType = { KitchenContent.ITEM }) { item ->
                 ShoppingRow(
                     item = item, me = s.me, partner = s.partner,
-                    onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) },
+                    onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItemView(item) },
                     selecting = s.deleteMode, selected = item.id in s.selectedIds,
                     onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
                     onExpiryClick = { expiryFor = it },
@@ -444,7 +451,7 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
             items(s.bought, key = { it.id }, contentType = { KitchenContent.ITEM }) { item ->
                 ShoppingRow(
                     item = item, me = s.me, partner = s.partner,
-                    onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItem(item) },
+                    onToggle = { viewModel.toggle(item) }, onClick = { viewModel.openItemView(item) },
                     selecting = s.deleteMode, selected = item.id in s.selectedIds,
                     onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
                     onExpiryClick = { expiryFor = it },
@@ -686,7 +693,7 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
             items(section.items, key = { it.id }, contentType = { KitchenContent.ITEM }) { item ->
                 PantryRow(
                     item = item, today = today, kind = s.stockKind,
-                    onClick = { viewModel.openPantry(item) },
+                    onClick = { viewModel.openPantryView(item) },
                     onOut = { viewModel.askRemovePantry(item) },
                     onBump = { delta -> viewModel.bumpPantry(item, delta) },
                     selecting = s.deleteMode, selected = item.id in s.selectedIds,

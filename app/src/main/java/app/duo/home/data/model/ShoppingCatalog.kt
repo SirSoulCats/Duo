@@ -1154,5 +1154,30 @@ object ShoppingInput {
         else -> StepDown.AskRemove
     }
 
+    /** У12 фаза 1: разбор поля «Кол-во» редактора — то же правило, что и при сохранении (пусто/0/не число → 1). */
+    fun editorQuantity(text: String): Double = text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
+
+    /**
+     * У12 фаза 1: есть ли несохранённые правки у позиции закупки (редактор собрал [edited] так же,
+     * как для сохранения; [initial] — с эффективной категорией). Количество сравниваем с допуском:
+     * поле показывает округлённое значение.
+     */
+    fun shoppingDirty(initial: ShoppingItem, edited: ShoppingItem): Boolean =
+        edited.name != initial.name ||
+            kotlin.math.abs(edited.quantity - initial.quantity) > 0.001 ||
+            edited.unit != initial.unit ||
+            edited.category != initial.category ||
+            edited.note != initial.note
+
+    /** У12 фаза 1: есть ли несохранённые правки у позиции запасов (см. [shoppingDirty]). */
+    fun pantryDirty(initial: PantryItem, edited: PantryItem): Boolean =
+        edited.name != initial.name ||
+            kotlin.math.abs(edited.quantity - initial.quantity) > 0.001 ||
+            edited.unit != initial.unit ||
+            edited.category != initial.category ||
+            edited.expiresAt != initial.expiresAt ||
+            edited.note != initial.note ||
+            edited.purpose != initial.purpose
+
     private fun cap(s: String): String = s.trim().replaceFirstChar { it.uppercase() }
 }

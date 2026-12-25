@@ -253,4 +253,39 @@ class KitchenLogicTest {
         assertTrue(ShoppingCatalog.searchIndexed("кеторол", 5).isNotEmpty())
         assertTrue(ShoppingCatalog.allProducts.size >= 5000)
     }
+
+    // ---------- У12 фаза 1: несохранённые правки ----------
+
+    @Test
+    fun `editor quantity parsing mirrors the save rule`() {
+        assertEquals(1.5, ShoppingInput.editorQuantity("1,5"), 0.0)
+        assertEquals(1.5, ShoppingInput.editorQuantity("1.5"), 0.0)
+        assertEquals(300.0, ShoppingInput.editorQuantity("300"), 0.0)
+        assertEquals(1.0, ShoppingInput.editorQuantity(""), 0.0)
+        assertEquals(1.0, ShoppingInput.editorQuantity("0"), 0.0)
+        assertEquals(1.0, ShoppingInput.editorQuantity("abc"), 0.0)
+    }
+
+    @Test
+    fun `dirty detection notices shopping edits and ignores untouched copies`() {
+        val shop = ShoppingItem(name = "Молоко", quantity = 2.0, unit = "л", category = "Молочное и яйца")
+        assertFalse(ShoppingInput.shoppingDirty(shop, shop.copy()))
+        // Поле количества показывает округлённое значение — микроразница не правка.
+        assertFalse(ShoppingInput.shoppingDirty(shop, shop.copy(quantity = 2.0005)))
+        assertTrue(ShoppingInput.shoppingDirty(shop, shop.copy(name = "Кефир")))
+        assertTrue(ShoppingInput.shoppingDirty(shop, shop.copy(quantity = 3.0)))
+        assertTrue(ShoppingInput.shoppingDirty(shop, shop.copy(unit = "шт")))
+        assertTrue(ShoppingInput.shoppingDirty(shop, shop.copy(category = "Хлеб и выпечка")))
+        assertTrue(ShoppingInput.shoppingDirty(shop, shop.copy(note = "без лактозы")))
+    }
+
+    @Test
+    fun `dirty detection notices pantry edits including expiry and purpose`() {
+        val pan = PantryItem(name = "Сыр", quantity = 300.0, unit = "г", category = "Молочное и яйца")
+        assertFalse(ShoppingInput.pantryDirty(pan, pan.copy()))
+        assertTrue(ShoppingInput.pantryDirty(pan, pan.copy(expiresAt = 123L)))
+        assertTrue(ShoppingInput.pantryDirty(pan, pan.copy(purpose = "от головы")))
+        assertTrue(ShoppingInput.pantryDirty(pan, pan.copy(note = "открыто")))
+        assertTrue(ShoppingInput.pantryDirty(pan, pan.copy(quantity = 250.0)))
+    }
 }

@@ -63,6 +63,8 @@ data class KitchenUiState(
     val openCount: Int = 0,
     val storeMode: Boolean = false,
     val editingItem: ShoppingItem? = null,
+    /** У12 фаза 1: карточка просмотра позиции закупки (тап по строке → просмотр → «Редактировать»). */
+    val viewingItem: ShoppingItem? = null,
     val confirmClear: Boolean = false,
     val catalogOpen: Boolean = false,
     /** Режим удаления: длинный тап по строке → галочки выбора, «Удалить выбранное» / «Удалить всё». */
@@ -77,6 +79,8 @@ data class KitchenUiState(
     /** Сколько позиций (еда + лекарства) истекает в ближайшие дни. */
     val soonCount: Int = 0,
     val editingPantry: PantryItem? = null,
+    /** У12 фаза 1: карточка просмотра позиции запасов (тап по строке → просмотр → «Редактировать»). */
+    val viewingPantry: PantryItem? = null,
     /** «Закончилось / съели / выкинуть»: диалог «🛒 Добавить в Закупки» / «🗑 Просто удалить». */
     val removingPantry: PantryItem? = null,
     /** Подтверждение «Очистить весь список». */
@@ -378,6 +382,10 @@ class KitchenViewModel @Inject constructor(
     }
 
     fun openItem(item: ShoppingItem?) = ui.update { it.copy(editingItem = item) }
+
+    /** У12 фаза 1: просмотр позиции закупки; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openItemView(item: ShoppingItem?) = ui.update { it.copy(viewingItem = item) }
+    fun editItemFromView(item: ShoppingItem) = ui.update { it.copy(viewingItem = null, editingItem = item) }
     fun setCatalogOpen(open: Boolean) = ui.update { it.copy(catalogOpen = open) }
 
     fun saveItem(item: ShoppingItem) {
@@ -438,6 +446,10 @@ class KitchenViewModel @Inject constructor(
     // ---------------- Запасы ----------------
 
     fun openPantry(item: PantryItem?) = ui.update { it.copy(editingPantry = item ?: PantryItem(addedByUid = me.value?.uid.orEmpty())) }
+
+    /** У12 фаза 1: просмотр позиции запасов; «Редактировать» — в редактор, просмотр закрыт (после правок — в список). */
+    fun openPantryView(item: PantryItem?) = ui.update { it.copy(viewingPantry = item) }
+    fun editPantryFromView(item: PantryItem) = ui.update { it.copy(viewingPantry = null, editingPantry = item) }
 
     /** Сортировка запасов: сразу перерисовываем и запоминаем на устройстве. */
     fun setPantrySort(sort: PantrySort) {
