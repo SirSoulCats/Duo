@@ -1137,5 +1137,22 @@ object ShoppingInput {
     /** Шаг «+/−» в каталоге: граммы и миллилитры — по 100, остальное — по 1. */
     fun step(unit: String): Double = if (unit == "г" || unit == "мл") 100.0 else 1.0
 
+    /** У10: решение степпера запасов при «−». */
+    sealed interface StepDown {
+        /** Уменьшить на шаг — после уменьшения остаёмся выше нуля. */
+        object Decrease : StepDown
+        /** Количество уйдёт в ноль (или меньше), товара нет в Закупках — спросить «Съели/Кончилось». */
+        object AskRemove : StepDown
+        /** Товар в Закупках — не уменьшаем, сначала уберите оттуда. */
+        object Blocked : StepDown
+    }
+
+    /** У10: что делать при «−» на строке запасов (шаг — [step]). */
+    fun pantryStepDown(quantity: Double, unit: String, inShopping: Boolean): StepDown = when {
+        quantity - step(unit) > 0 -> StepDown.Decrease
+        inShopping -> StepDown.Blocked
+        else -> StepDown.AskRemove
+    }
+
     private fun cap(s: String): String = s.trim().replaceFirstChar { it.uppercase() }
 }

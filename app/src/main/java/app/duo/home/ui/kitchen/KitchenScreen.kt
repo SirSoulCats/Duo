@@ -82,6 +82,7 @@ import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.ShoppingCatalog
+import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.StockKind
 import app.duo.home.core.voice.VoiceMicIcon
@@ -687,6 +688,7 @@ private fun PantryList(s: KitchenUiState, viewModel: KitchenViewModel) {
                     item = item, today = today, kind = s.stockKind,
                     onClick = { viewModel.openPantry(item) },
                     onOut = { viewModel.askRemovePantry(item) },
+                    onBump = { delta -> viewModel.bumpPantry(item, delta) },
                     selecting = s.deleteMode, selected = item.id in s.selectedIds,
                     onSelect = { viewModel.toggleSelected(item.id) }, onLongClick = { viewModel.enterDeleteMode(item.id) },
                 )
@@ -702,6 +704,7 @@ private fun PantryRow(
     kind: StockKind,
     onClick: () -> Unit,
     onOut: () -> Unit,
+    onBump: (Double) -> Unit = {},
     selecting: Boolean = false,
     selected: Boolean = false,
     onSelect: () -> Unit = {},
@@ -742,6 +745,21 @@ private fun PantryRow(
                 )
             }
             if (!selecting) {
+                // У10: степпер количества — «+/−» вместо одного «убрать полностью».
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = { onBump(-ShoppingInput.step(item.unit)) },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(32.dp),
+                    ) { Text("−", style = MaterialTheme.typography.titleMedium) }
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(
+                        onClick = { onBump(+ShoppingInput.step(item.unit)) },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(32.dp),
+                    ) { Text("+", style = MaterialTheme.typography.titleMedium) }
+                }
+                Spacer(Modifier.width(4.dp))
                 // Любое «убрать» из запасов идёт через диалог «🛒 в Закупки / 🗑 удалить».
                 TextButton(onClick = onOut) {
                     Text(
