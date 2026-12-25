@@ -151,8 +151,8 @@ class KitchenViewModel @Inject constructor(
     val state: StateFlow<KitchenUiState> = combine(
         combine(me, members) { m, list -> m to list },
         combine(items, suggestionsFlow) { all, sug -> all to sug },
-        history, stocks, kitchenSettings, ui,
-    ) { (m, list), (all, sug), _, stock, kst, u ->
+        history, combine(stocks, kitchenSettings) { s, ks -> s to ks }, ui,
+    ) { (m, list), (all, sug), _, (stock, kst), u ->
         val today = LocalDate.now()
         val open = all.filter { !it.checked }
         val bought = all.filter { it.checked }.sortedByDescending { it.checkedAt ?: 0L }

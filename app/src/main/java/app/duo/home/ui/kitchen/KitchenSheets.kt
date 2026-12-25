@@ -226,7 +226,7 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
             DuoPrimaryButton(
                 text = "Сохранить",
                 enabled = name.isNotBlank(),
-                onClick = { onSave(editedItem, departmentId) },
+                onClick = { onSave(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
@@ -465,7 +465,7 @@ fun PantryItemSheet(
             DuoPrimaryButton(
                 text = if (isNew) (if (kind == StockKind.MEDICINE) "В аптечку" else "Положить") else "Сохранить",
                 enabled = name.isNotBlank(),
-                onClick = { onSave(editedItem) },
+                onClick = { onSave(editedItem, departmentId) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
