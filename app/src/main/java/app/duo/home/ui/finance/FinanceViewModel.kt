@@ -52,6 +52,8 @@ data class FinanceUiState(
     val days: List<ExpenseDay> = emptyList(),
     /** Фильтр списка трат по категории (тап по строке статистики); null — показываем всё. */
     val filterCategory: String? = null,
+    /** Ф2: фильтр по подкатегории внутри выбранной категории (тап по подстроке статистики); null — любая. */
+    val filterSubcategory: String? = null,
     /** У3: фильтр по «кто платил» (тап по пилюле в «Платили»); null — все. */
     val filterPayer: String? = null,
     val summary: MonthSummary? = null,
@@ -75,6 +77,8 @@ data class FinanceUiState(
     // --- PR-6 (Cashew-идеи) ---
     /** Открытый диалог лимита категории (null — закрыт). */
     val limitCategory: String? = null,
+    /** Ф2: открытый диалог лимита подкатегории — пара (родитель, подкатегория); null — закрыт. */
+    val limitSub: Pair<String, String>? = null,
     /** Undo-снекбар: «Записано · Отменить» для быстрой траты (pinned). */
     val undoMessage: String? = null,
     val undoAction: (() -> Unit)? = null,
@@ -129,7 +133,7 @@ class FinanceViewModel @Inject constructor(
         val partner = memberList.firstOrNull { it.uid != m?.uid }
         val today = LocalDate.now()
         val monthList = FinanceMath.inMonth(exp, u.month).sortedByDescending { it.date }
-        val visible = FinanceMath.applyFilters(monthList, u.filterCategory, u.filterPayer)
+        val visible = FinanceMath.applyFilters(monthList, u.filterCategory, u.filterPayer, u.filterSubcategory)
         val days = visible.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
             .map { (d, l) -> ExpenseDay(d, l, l.sumOf { it.amount }) }
         val types = st.meters.mapNotNull { MeterType.of(it) }.ifEmpty { MeterType.DEFAULT }
@@ -159,8 +163,20 @@ class FinanceViewModel @Inject constructor(
     /** У2: переход к выбранному периоду (дата из пикера в шапке); не дальше текущего месяца. */
     fun jumpToMonth(target: YearMonth) = ui.update { it.copy(month = FinanceMath.boundMonth(target, YearMonth.now())) }
 
-    /** Тап по категории в статистике: показать только её траты (повторный тап — снять фильтр). */
-    fun setCategoryFilter(category: String?) = ui.update { it.copy(filterCategory = if (it.filterCategory == category) null else category) }
+    /**
+     * Тап по категории в статистике: показать только её траты (повторный тап — снять фильтр).
+     * Ф2: смена/снятие категории всегда сбрасывает фильтр подкатегории.
+     */
+    fun setCategoryFilter(category: String?) = ui.update {
+        if (it.filterCategory == category) it.copy(filterCategory = null, filterSubcategory = null)
+        else it.copy(filterCategory = category, filterSubcategory = null)
+    }
+
+    /** Ф2: тап по подкатегории в статистике: фильтр по паре (повторный тап — снять подкатегорию). */
+    fun setSubcategoryFilter(category: String, subcategory: String) = ui.update {
+        if (it.filterCategory == category && it.filterSubcategory == subcategory) it.copy(filterSubcategory = null)
+        else it.copy(filterCategory = category, filterSubcategory = subcategory)
+    }
 
     /** У3: тап по пилюле «Платили»: показать только его траты (повторный тап — снять фильтр). */
     fun setPayerFilter(payer: String?) = ui.update { it.copy(filterPayer = if (it.filterPayer == payer) null else payer) }
@@ -197,12 +213,20 @@ class FinanceViewModel @Inject constructor(
     fun editExpenseFromView(e: Expense) = ui.update { it.copy(viewingExpense = null, editingExpense = e) }
 
     /** Ф1: общая чистка траты перед записью (одиночной и частями) — поведение как раньше в saveExpense. */
-    private fun cleanExpense(e: Expense): Expense = e.copy(
-        title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings) + " " + e.category.ifBlank { "Трата" } }.trim(),
-        category = e.category.ifBlank { ExpenseCategories.guess(e.title) },
-        paidByUid = e.paidByUid.ifBlank { uid },
-        createdByUid = e.createdByUid.ifBlank { uid },
-    )
+    private fun cleanExpense(e: Expense): Expense {
+        // Ф2: подкатегория обязательна при наличии подкатегорий у категории — пустую добиваем первой эффективной.
+        val cat = e.category.ifBlank { ExpenseCategories.guess(e.title) }
+        val sub = e.subcategory.ifBlank {
+            ExpenseCategories.subcategoriesOf(cat, state.value.settings).firstOrNull()?.name.orEmpty()
+        }
+        return e.copy(
+            title = e.title.trim().ifBlank { ExpenseCategories.emojiFor(e.category, state.value.settings) + " " + e.category.ifBlank { "Трата" } }.trim(),
+            category = cat,
+            subcategory = sub,
+            paidByUid = e.paidByUid.ifBlank { uid },
+            createdByUid = e.createdByUid.ifBlank { uid },
+        )
+    }
 
     fun saveExpense(e: Expense) {
         val fid = familyId ?: return
@@ -405,6 +429,38 @@ class FinanceViewModel @Inject constructor(
         }
     }
 
+    // --- Ф2: лимиты подкатегорий (ключ «Родитель/Подкатегория»; нет ключа — лимита нет) ---
+
+    fun openSubLimit(category: String, subcategory: String) = ui.update { it.copy(limitSub = category to subcategory) }
+    fun closeSubLimit() = ui.update { it.copy(limitSub = null) }
+
+    fun saveSubcategoryLimit(category: String, subcategory: String, limit: Double) {
+        val fid = familyId ?: return
+        if (limit <= 0) {
+            ui.update { it.copy(message = "Лимит должен быть больше нуля") }
+            return
+        }
+        val key = ExpenseCategories.subLimitKey(category, subcategory)
+        viewModelScope.launch {
+            val st = state.value.settings
+            finance.saveSettings(fid, st.copy(subcategoryLimits = st.subcategoryLimits + (key to limit), updatedAt = Dates.now()))
+                .fold(
+                    onSuccess = { haptics.success(); ui.update { it.copy(limitSub = null, message = "Лимит «$subcategory» — ${FinanceMath.money(limit)} в месяц") } },
+                    onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
+                )
+        }
+    }
+
+    fun removeSubcategoryLimit(category: String, subcategory: String) {
+        val fid = familyId ?: return
+        val key = ExpenseCategories.subLimitKey(category, subcategory)
+        viewModelScope.launch {
+            val st = state.value.settings
+            finance.saveSettings(fid, st.copy(subcategoryLimits = st.subcategoryLimits - key, updatedAt = Dates.now()))
+                .onSuccess { ui.update { it.copy(limitSub = null, message = "Лимит «$subcategory» убран") } }
+        }
+    }
+
     /** Закрепить трата из редактора → строка «Быстрые траты» (один тап = запись). */
     fun pinExpense(e: Expense) {
         val fid = familyId ?: return
@@ -418,7 +474,7 @@ class FinanceViewModel @Inject constructor(
             ui.update { it.copy(message = "«$title» уже закреплён") }
             return
         }
-        val pinned = PinnedExpense(title = title, amount = e.amount, category = e.category)
+        val pinned = PinnedExpense(title = title, amount = e.amount, category = e.category, subcategory = e.subcategory)
         viewModelScope.launch {
             finance.saveSettings(fid, st.copy(pinned = st.pinned + pinned, updatedAt = Dates.now()))
                 .fold(
@@ -448,6 +504,7 @@ class FinanceViewModel @Inject constructor(
             title = p.title,
             amount = p.amount,
             category = p.category,
+            subcategory = p.subcategory,
             date = now,
             paidByUid = myUid,
             createdByUid = myUid,

@@ -31,6 +31,167 @@ object ExpenseCategories {
 
     val names: List<String> = ALL.map { it.name }
 
+    // ---- Ф2 «Подкатегории финансовых категорий»: встроенные подкатегории «из коробки» (редактируются в Управлении) ----
+
+    /** Встроенная подкатегория: имя + ключевые слова для угадывания по названию траты. */
+    data class Sub(val name: String, val keywords: List<String> = emptyList())
+
+    /** Подкатегория после наложения правок семьи (эффективная для UI/выбора). */
+    data class Subcategory(
+        val name: String,
+        val keywords: List<String> = emptyList(),
+        val builtin: Boolean = false,
+        /** Исходное имя встроенной подкатегории (для переименований/скрытия); у своих = [name]. */
+        val originName: String = name,
+    )
+
+    /** Встроенные подкатегории по имени родителя (ключи — как в [ALL]). */
+    val SUBS: Map<String, List<Sub>> = mapOf(
+        "Продукты" to listOf(
+            Sub("Супермаркет", listOf("пятёрочка", "пятерочка", "магнит", "перекрёсток", "перекресток", "лента", "ашан", "дикси", "окей", "спар", "супермаркет")),
+            Sub("Рынок и ярмарка", listOf("рынок", "ярмарк", "фермер")),
+            Sub("Доставка продуктов", listOf("вкусвилл", "самокат", "купер", "sbermarket", "сбермаркет")),
+            Sub("Пекарня", listOf("булочн", "пекар", "выпечк")),
+        ),
+        "Кафе" to listOf(
+            Sub("Кофейни", listOf("кофе", "кофейн", "starbucks")),
+            Sub("Рестораны", listOf("ресторан", "стейк", "грузинск", "итальянск", "японск")),
+            Sub("Доставка еды", listOf("яндекс еда", "delivery", "суши", "пицц", "бургер", "доставка")),
+            Sub("Столовые и фастфуд", listOf("столов", "фастфуд", "макдоналд", "kfc", "вкусно и точка", "шаурм")),
+        ),
+        "Дом" to listOf(
+            Sub("Мебель", listOf("мебел", "икеа", "ikea", "hoff")),
+            Sub("Ремонт и стройка", listOf("леруа", "ремонт", "стройматериал", "обои", "краск")),
+            Sub("Хозтовары", listOf("fix price", "хозтовар", "посуд", "губк", "мешки")),
+            Sub("Декор и текстиль", listOf("декор", "текстиль", "шторы", "свеч", "ваза", "подушк")),
+        ),
+        "ЖКХ" to listOf(
+            Sub("Коммунальные услуги", listOf("жкх", "коммунал", "квартплат", "тсж", "ук ")),
+            Sub("Электроэнергия", listOf("электро", "свет", "энергосбыт")),
+            Sub("Вода и тепло", listOf("вода", "отоплен", "горяч")),
+            Sub("Взносы и домофон", listOf("капремонт", "домофон")),
+        ),
+        "Связь" to listOf(
+            Sub("Мобильная связь", listOf("мтс", "билайн", "мегафон", "теле2", "tele2", "yota")),
+            Sub("Интернет", listOf("интернет", "ростелеком", "провайдер", "wi-fi", "wifi")),
+        ),
+        "Подписки" to listOf(
+            Sub("Музыка", listOf("spotify", "музык", "вк музык", "vk музык")),
+            Sub("Кино и видео", listOf("кинопоиск", "netflix", "ivi", "okko", "youtube", "видео")),
+            Sub("Сервисы и прочее", listOf("яндекс плюс", "подписк", "apple", "google", "премиум")),
+        ),
+        "Транспорт" to listOf(
+            Sub("Такси и каршеринг", listOf("такси", "каршеринг", "ситимобил", "яндекс go", "indrive")),
+            Sub("Топливо", listOf("бензин", "азс", "заправк", "лукойл", "роснефть", "газпром", "топливо")),
+            Sub("Общественный транспорт", listOf("проезд", "тройк", "метро")),
+            Sub("Парковка", listOf("парков")),
+            Sub("Поездки и билеты", listOf("ржд", "авиа", "билет", "поезд")),
+        ),
+        "Здоровье" to listOf(
+            Sub("Аптека", listOf("аптек", "лекарств")),
+            Sub("Врачи и клиники", listOf("врач", "клиник", "стоматолог", "больниц", "доктор")),
+            Sub("Анализы и обследования", listOf("анализ", "мрт", "узи", "обследован")),
+        ),
+        "Красота" to listOf(
+            Sub("Парикмахерская", listOf("парикмахер", "барбершоп", "стрижк")),
+            Sub("Маникюр и педикюр", listOf("маникюр", "педикюр")),
+            Sub("Косметика", listOf("косметик", "золотое яблоко", "летуаль", "рив гош")),
+            Sub("Салоны красоты", listOf("салон")),
+        ),
+        "Одежда" to listOf(
+            Sub("Одежда", listOf("одежд", "zara", "h&m", "lamoda", "wildberries", "wb", "ozon")),
+            Sub("Обувь", listOf("обув", "кроссовк", "ботинк")),
+            Sub("Спорттовары", listOf("спортмастер", "спортив")),
+        ),
+        "Развлечения" to listOf(
+            Sub("Кино и театр", listOf("кино", "театр", "спектакль")),
+            Sub("Игры", listOf("steam", "игр", "playstation", "xbox")),
+            Sub("События и досуг", listOf("концерт", "музей", "боулинг", "квест", "развлеч")),
+        ),
+        "Подарки" to listOf(
+            Sub("Цветы", listOf("цвет", "букет")),
+            Sub("Подарки", listOf("подар", "сюрприз")),
+        ),
+        "Питомцы" to listOf(
+            Sub("Корм", listOf("корм")),
+            Sub("Ветеринар", listOf("ветеринар", "ветклиник")),
+            Sub("Аксессуары и уход", listOf("зоомагазин", "четыре лапы", "наполнител", "когтеточк", "ошейник")),
+        ),
+        "Путешествия" to listOf(
+            Sub("Проживание", listOf("отель", "гостиниц", "booking", "островок", "апартам")),
+            Sub("Билеты", listOf("билет", "авиасейлс")),
+            Sub("Туры и путёвки", listOf("тур", "путёвк", "путевк")),
+            Sub("Поездки", listOf("поездк")),
+        ),
+        "Образование" to listOf(
+            Sub("Курсы", listOf("курс")),
+            Sub("Книги", listOf("книг")),
+            Sub("Репетиторы и учёба", listOf("репетитор", "учеб", "обучен")),
+        ),
+        "Техника" to listOf(
+            Sub("Телефоны и компьютеры", listOf("телефон", "ноутбук", "днс", "dns", "компьютер", "планшет")),
+            Sub("Электроника", listOf("наушник", "мвидео", "м.видео", "эльдорадо", "ситилинк", "техник", "телевизор")),
+            Sub("Периферия и аксессуары", listOf("клавиатур", "мышь", "кабель", "зарядк", "чехол")),
+        ),
+        "Другое" to listOf(Sub("Прочее")),
+    )
+
+    /** Встроенные подкатегории родителя (без учёта регистра имени); у своих категорий — пусто. */
+    fun builtinSubs(parent: String): List<Sub> =
+        SUBS.entries.firstOrNull { it.key.equals(parent, true) }?.value.orEmpty()
+
+    /** Эффективные подкатегории родителя: встроенные (без скрытых, с переименованиями) + свои семьи. */
+    fun subcategoriesOf(parent: String, settings: FinanceSettings): List<Subcategory> {
+        val hidden = settings.hiddenSubcategories.entries.firstOrNull { it.key.equals(parent, true) }?.value.orEmpty()
+        val renames = settings.renamedSubcategories.entries.firstOrNull { it.key.equals(parent, true) }?.value.orEmpty()
+        val builtins = builtinSubs(parent)
+            .filterNot { b -> hidden.any { it.equals(b.name, true) } }
+            .map { b ->
+                val newName = renames.entries.firstOrNull { it.key.equals(b.name, true) }?.value
+                Subcategory(name = newName ?: b.name, keywords = b.keywords, builtin = true, originName = b.name)
+            }
+        val custom = settings.customSubcategories.entries.firstOrNull { it.key.equals(parent, true) }?.value.orEmpty()
+            .filter { it.isNotBlank() }
+            .map { Subcategory(name = it, builtin = false, originName = it) }
+        return (builtins + custom).distinctBy { it.name.lowercase() }
+    }
+
+    /** Скрытые встроенные подкатегории родителя (для восстановления в Управлении). */
+    fun hiddenSubcategoriesOf(parent: String, settings: FinanceSettings): List<Subcategory> {
+        val hidden = settings.hiddenSubcategories.entries.firstOrNull { it.key.equals(parent, true) }?.value.orEmpty()
+        if (hidden.isEmpty()) return emptyList()
+        val renames = settings.renamedSubcategories.entries.firstOrNull { it.key.equals(parent, true) }?.value.orEmpty()
+        return builtinSubs(parent)
+            .filter { b -> hidden.any { it.equals(b.name, true) } }
+            .map { b ->
+                val newName = renames.entries.firstOrNull { it.key.equals(b.name, true) }?.value
+                Subcategory(name = newName ?: b.name, keywords = b.keywords, builtin = true, originName = b.name)
+            }
+    }
+
+    /** Допустимое имя подкатегории: без «/» и «›» (ключ лимита — «Родитель/Подкатегория»). */
+    fun isValidSubName(name: String): Boolean {
+        val clean = name.trim()
+        return clean.isNotEmpty() && '/' !in clean && '›' !in clean
+    }
+
+    /** Ключ лимита подкатегории в [FinanceSettings.subcategoryLimits]. */
+    fun subLimitKey(parent: String, subcategory: String): String = "$parent/$subcategory"
+
+    /**
+     * Ф2: угадать пару (родитель, подкатегория) по названию траты.
+     * Родитель — как [guess]; подкатегория — первая эффективная подкатегория
+     * родителя, чьи keywords встретились в названии ("" — не угадана).
+     */
+    fun guessPair(title: String, settings: FinanceSettings): Pair<String, String> {
+        val parent = guess(title)
+        val t = title.lowercase()
+        if (t.isBlank()) return parent to ""
+        val sub = subcategoriesOf(parent, settings)
+            .firstOrNull { s -> s.keywords.any { k -> t.contains(k) } }
+        return parent to (sub?.name.orEmpty())
+    }
+
     fun emojiFor(name: String): String = ALL.firstOrNull { it.name.equals(name, true) }?.emoji ?: "💸"
 
     /** Угадать категорию по названию/магазину. */
@@ -78,6 +239,8 @@ data class PinnedExpense(
     val title: String = "",
     val amount: Double = 0.0,
     val category: String = "",
+    /** Ф2: подкатегория внутри [category] (имя); пустая — у категории нет подкатегорий. */
+    val subcategory: String = "",
 )
 
 /** Типы счётчиков. */

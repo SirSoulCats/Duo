@@ -26,6 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Share
@@ -82,6 +84,7 @@ import app.duo.home.core.designsystem.parseHexColor
 import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Expense
+import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.MeterType
 import app.duo.home.domain.usecase.FinanceMath
 import app.duo.home.domain.usecase.PaceMath
@@ -219,6 +222,7 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
     s.addingReading?.let { t -> ReadingDialog(t, s, viewModel) }
     if (s.tariffsOpen) TariffsSheet(s, viewModel)
     if (s.limitCategory != null) LimitDialog(s, viewModel)
+    if (s.limitSub != null) SubLimitDialog(s, viewModel)
 }
 
 // ---------------------------------------------------------------- Расходы
@@ -278,6 +282,17 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                             trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр", modifier = Modifier.size(14.dp)) },
                         )
                     }
+                    // Ф2: чип подкатегории — сброс только подкатегории, категория остаётся.
+                    val activeCat = s.filterCategory
+                    val activeSub = s.filterSubcategory
+                    if (activeCat != null && activeSub != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { viewModel.setSubcategoryFilter(activeCat, activeSub) },
+                            label = { Text("🏷 ${activeSub.ifBlank { "Без подкатегории" }} — только эти траты") },
+                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр подкатегории", modifier = Modifier.size(14.dp)) },
+                        )
+                    }
                     if (s.filterPayer != null) {
                         FilterChip(
                             selected = true,
@@ -295,8 +310,9 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 if (s.filterCategory != null || payerFilter != null) {
                     EmptyState(
                         emoji = "🔍",
-                        title = s.filterCategory?.let { "В категории «$it» пусто" }
-                            ?: "У ${s.name(payerFilter!!)} трат нет",
+                        title = s.filterCategory?.let { cat ->
+                            s.filterSubcategory?.let { "В подкатегории «${it.ifBlank { "Без подкатегории" }}» пусто" } ?: "В категории «$cat» пусто"
+                        } ?: "У ${s.name(payerFilter!!)} трат нет",
                         hint = "За этот месяц таких трат нет. Нажмите чип сверху, чтобы снять фильтр и увидеть все траты.",
                     )
                 } else {
@@ -392,6 +408,8 @@ fun PayerBadge(uid: String, s: FinanceUiState, modifier: Modifier = Modifier, se
 
 @Composable
 private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.usecase.MonthSummary, viewModel: FinanceViewModel) {
+    // Ф2: какая категория раскрыта до подкатегорий (шеврон в строке); null — все свёрнуты.
+    var expandedCat by remember { mutableStateOf<String?>(null) }
     DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
@@ -478,6 +496,15 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                             )
                         }
                     }
+                    // Ф2: шеврон раскрытия до подкатегорий — только если разбивка не тривиальна.
+                    if (c.subs.size > 1 || c.subs.any { it.subcategory.isNotBlank() }) {
+                        IconButton(onClick = { expandedCat = if (expandedCat == c.category) null else c.category }) {
+                            Icon(
+                                if (expandedCat == c.category) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = "Подкатегории",
+                            )
+                        }
+                    }
                     IconButton(onClick = { viewModel.openLimit(c.category) }) {
                         Icon(
                             Icons.Filled.Flag,
@@ -488,6 +515,51 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                             },
                         )
+                    }
+                }
+                // Ф2: раскрытая разбивка — подстроки подкатегорий; тап — фильтр пары, флаг — лимит подкатегории.
+                if (expandedCat == c.category) {
+                    c.subs.forEach { sub ->
+                        val subSelected = s.filterCategory == c.category && s.filterSubcategory == sub.subcategory
+                        val subLimit = if (sub.subcategory.isNotBlank()) {
+                            s.settings.subcategoryLimits[ExpenseCategories.subLimitKey(c.category, sub.subcategory)] ?: 0.0
+                        } else 0.0
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 28.dp, top = 2.dp, bottom = 2.dp, end = 4.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (subSelected) DuoTheme.style.accent.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable { viewModel.setSubcategoryFilter(c.category, sub.subcategory) }
+                                .padding(vertical = 3.dp, horizontal = 4.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Row {
+                                    Text(sub.subcategory.ifBlank { "Без подкатегории" }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    Text("${FinanceMath.money(sub.total)} · ${(sub.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (subLimit > 0) {
+                                    val left = subLimit - sub.total
+                                    Text(
+                                        "Лимит ${FinanceMath.money(subLimit)} · " +
+                                            if (left >= 0) "осталось ${FinanceMath.money(left)}" else "превышен на ${FinanceMath.money(-left)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                            }
+                            if (sub.subcategory.isNotBlank()) {
+                                IconButton(onClick = { viewModel.openSubLimit(c.category, sub.subcategory) }) {
+                                    Icon(
+                                        Icons.Filled.Flag,
+                                        contentDescription = "Лимит подкатегории",
+                                        tint = if (subLimit > 0) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -566,6 +638,52 @@ private fun LimitDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
                     TextButton(onClick = { viewModel.removeCategoryLimit(category) }) { Text("Убрать лимит") }
                 }
                 TextButton(onClick = viewModel::closeLimit) { Text("Отмена") }
+            }
+        },
+    )
+}
+
+/** Ф2: диалог лимита подкатегории — сумма в месяц, сохранить/убрать (нет ключа — лимита нет). */
+@Composable
+private fun SubLimitDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
+    val (category, subcategory) = s.limitSub ?: return
+    val current = s.settings.subcategoryLimits[ExpenseCategories.subLimitKey(category, subcategory)] ?: 0.0
+    var text by rememberSaveable(category, subcategory) {
+        mutableStateOf(if (current > 0) String.format(java.util.Locale.US, "%.0f", current) else "")
+    }
+    val parsed = FinanceMath.parseAmount(text)
+    AlertDialog(
+        onDismissRequest = viewModel::closeSubLimit,
+        title = { Text("Лимит на «$subcategory»") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter { c -> c.isDigit() || c == ',' || c == '.' } },
+                    label = { Text("Сумма в месяц, ₽") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Подкатегория категории «$category». В статистике месяца у неё появится строка лимита с остатком; лимит самой категории при этом не меняется.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = parsed != null && parsed > 0,
+                onClick = { parsed?.let { viewModel.saveSubcategoryLimit(category, subcategory, it) } },
+            ) { Text("Сохранить") }
+        },
+        dismissButton = {
+            Row {
+                if (current > 0) {
+                    TextButton(onClick = { viewModel.removeSubcategoryLimit(category, subcategory) }) { Text("Убрать лимит") }
+                }
+                TextButton(onClick = viewModel::closeSubLimit) { Text("Отмена") }
             }
         },
     )

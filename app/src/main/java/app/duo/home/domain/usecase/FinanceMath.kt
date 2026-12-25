@@ -14,8 +14,16 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Сумма по категории за месяц. */
-data class CategoryTotal(val category: String, val total: Double, val share: Double)
+/** Сумма по подкатегории внутри родителя за месяц (Ф2); [share] — доля от итога родителя. */
+data class CategorySubTotal(val subcategory: String, val total: Double, val share: Double)
+
+/** Сумма по категории за месяц. [subs] (Ф2) — разбивка по подкатегориям; сумма subs = [total]. */
+data class CategoryTotal(
+    val category: String,
+    val total: Double,
+    val share: Double,
+    val subs: List<CategorySubTotal> = emptyList(),
+)
 
 /** Сводка по месяцу. */
 data class MonthSummary(
@@ -73,16 +81,27 @@ object FinanceMath {
     /** Траты месяца (устаревшие «переводы» не считаются). */
     fun inMonth(expenses: List<Expense>, month: YearMonth): List<Expense> = expenses.filter { !it.isSettle && it.date > 0 && monthOf(it.date) == month }
 
-    /** У3: фильтр списка по категории и плательщику — точное совпадение, null — без фильтра (можно оба сразу). */
-    fun applyFilters(list: List<Expense>, category: String?, payer: String?): List<Expense> = list
+    /**
+     * У3: фильтр списка по категории и плательщику — точное совпадение, null — без фильтра (можно оба сразу).
+     * Ф2: [subcategory] дополнительно сужает до пары (категория, подкатегория); null — любая подкатегория.
+     */
+    fun applyFilters(list: List<Expense>, category: String?, payer: String?, subcategory: String? = null): List<Expense> = list
         .let { l -> if (category == null) l else l.filter { (it.category.ifBlank { "Другое" }) == category } }
+        .let { l -> if (subcategory == null) l else l.filter { it.subcategory == subcategory } }
         .let { l -> if (payer == null) l else l.filter { it.paidByUid == payer } }
 
     fun summary(expenses: List<Expense>, month: YearMonth, myUid: String?, partnerUid: String?): MonthSummary {
         val list = inMonth(expenses, month)
         val total = list.sumOf { it.amount }
-        val byCat = list.groupBy { it.category.ifBlank { "Другое" } }.map { (c, l) -> CategoryTotal(c, l.sumOf { it.amount }, if (total > 0) l.sumOf { it.amount } / total else 0.0) }
-            .sortedByDescending { it.total }
+        val byCat = list.groupBy { it.category.ifBlank { "Другое" } }.map { (c, l) ->
+            val catTotal = l.sumOf { it.amount }
+            // Ф2: разбивка по подкатегориям (пустая — «без подкатегории»); сумма subs = итог родителя.
+            val subs = l.groupBy { it.subcategory }.map { (sub, sl) ->
+                val subTotal = sl.sumOf { it.amount }
+                CategorySubTotal(sub, subTotal, if (catTotal > 0) subTotal / catTotal else 0.0)
+            }.sortedByDescending { it.total }
+            CategoryTotal(c, catTotal, if (total > 0) catTotal / total else 0.0, subs)
+        }.sortedByDescending { it.total }
         return MonthSummary(
             month = month,
             total = total,
@@ -223,6 +242,7 @@ object FinanceMath {
         edited.title != initial.title ||
             abs(edited.amount - initial.amount) > 0.001 ||
             edited.category != initial.category ||
+            edited.subcategory != initial.subcategory ||
             edited.paidByUid != initial.paidByUid ||
             edited.date != initial.date ||
             edited.note != initial.note

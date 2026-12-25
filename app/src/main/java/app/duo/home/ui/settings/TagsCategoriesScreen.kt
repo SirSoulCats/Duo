@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +84,8 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
     var section by rememberSaveable { mutableStateOf(0) }
     // У6: поиск по тегам при большом списке.
     var tagQuery by rememberSaveable { mutableStateOf("") }
+    // Ф2: какая категория раскрыта до подкатегорий в разделе категорий.
+    var expandedSubParent by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(s.message) {
         s.message?.let {
             snackbarHostState.showSnackbar(it)
@@ -194,7 +197,8 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                 Text("Категории трат", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Встроенные и свои правятся одинаково: переименование (история трат и лимит " +
-                        "переезжают на новое имя) и удаление из списка — траты сохраняют название.",
+                        "переезжают на новое имя) и удаление из списка — траты сохраняют название. " +
+                        "Шеврон у категории раскрывает её подкатегории (Ф2) — их тоже можно править.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -208,7 +212,11 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                             count = countFor(builtin.name),
                             onEdit = { viewModel.openRenameCategory(ExpenseCategories.CustomCategory(builtin.name, builtin.emoji)) },
                             onDelete = { viewModel.openDeleteCategory(ExpenseCategories.CustomCategory(builtin.name, builtin.emoji)) },
-                        )
+                            onToggleSubs = { expandedSubParent = if (expandedSubParent == builtin.name) null else builtin.name },
+                            subsExpanded = expandedSubParent == builtin.name,
+                        ) {
+                            SubcategoryList(parent = builtin.name, s = s, viewModel = viewModel)
+                        }
                     }
                 }
                 if (s.customCategories.isNotEmpty()) {
@@ -221,7 +229,11 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                         count = countFor(cat.name),
                         onEdit = { viewModel.openRenameCategory(cat) },
                         onDelete = { viewModel.openDeleteCategory(cat) },
-                    )
+                        onToggleSubs = { expandedSubParent = if (expandedSubParent == cat.name) null else cat.name },
+                        subsExpanded = expandedSubParent == cat.name,
+                    ) {
+                        SubcategoryList(parent = cat.name, s = s, viewModel = viewModel)
+                    }
                 }
                 FilledTonalButton(
                     onClick = viewModel::openAddCategory,
@@ -343,6 +355,39 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
             dismissButton = { TextButton(onClick = viewModel::closeDeleteCategory) { Text("Отмена") } },
         )
     }
+    // Ф2: диалоги подкатегорий
+    s.addSubcategoryParent?.let { parent ->
+        SubcategoryNameDialog(
+            title = "Своя подкатегория · $parent",
+            prefill = "",
+            confirmText = "Добавить",
+            onConfirm = viewModel::addSubcategory,
+            onDismiss = viewModel::closeAddSubcategory,
+        )
+    }
+    s.renameSubcategory?.let { target ->
+        SubcategoryNameDialog(
+            title = "Переименовать подкатегорию",
+            prefill = target.effectiveName,
+            confirmText = "Сохранить",
+            onConfirm = viewModel::renameSubcategory,
+            onDismiss = viewModel::closeRenameSubcategory,
+        )
+    }
+    s.deleteSubcategory?.let { target ->
+        AlertDialog(
+            onDismissRequest = viewModel::closeDeleteSubcategory,
+            title = { Text(if (target.builtin) "Скрыть подкатегорию?" else "Убрать подкатегорию?") },
+            text = {
+                Text(
+                    "«${target.effectiveName}» ${if (target.builtin) "исчезнет из списка (можно вернуть), а" else "уйдёт из справочника, а"} " +
+                        "траты с ней сохранят название; лимит подкатегории снимется.",
+                )
+            },
+            confirmButton = { TextButton(onClick = viewModel::confirmDeleteSubcategory) { Text("Убрать") } },
+            dismissButton = { TextButton(onClick = viewModel::closeDeleteSubcategory) { Text("Отмена") } },
+        )
+    }
 }
 
 /** Строка добавления тега: поле + кнопка. */
@@ -408,33 +453,132 @@ private fun TagRow(
     }
 }
 
-/** У4: единая строка категории (встроенная или своя): эмодзи-бокс, имя, счётчик, ✎ и 🗑. */
+/**
+ * У4: единая строка категории (встроенная или своя): эмодзи-бокс, имя, счётчик, ✎ и 🗑.
+ * Ф2: шеврон раскрывает [subsContent] — список подкатегорий категории.
+ */
 @Composable
-private fun CategoryRow(name: String, emoji: String, count: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun CategoryRow(
+    name: String,
+    emoji: String,
+    count: Int,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleSubs: () -> Unit,
+    subsExpanded: Boolean,
+    subsContent: @Composable () -> Unit,
+) {
     DuoCard(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Text(emoji, style = MaterialTheme.typography.headlineSmall)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleMedium)
-                if (count > 0) {
-                    Text(
-                        "трат: $count",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                    Text(emoji, style = MaterialTheme.typography.headlineSmall)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    if (count > 0) {
+                        Text(
+                            "трат: $count",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleSubs) {
+                    Icon(
+                        if (subsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Подкатегории",
                     )
                 }
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Убрать")
+                }
             }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Убрать")
-            }
+            if (subsExpanded) subsContent()
         }
     }
+}
+
+/** Ф2: список подкатегорий одной категории в Управлении: действующие, скрытые встроенные и добавление своей. */
+@Composable
+private fun SubcategoryList(parent: String, s: TagsCategoriesViewModel.TagsUiState, viewModel: TagsCategoriesViewModel) {
+    val subs = ExpenseCategories.subcategoriesOf(parent, s.financeSettings)
+    val hidden = ExpenseCategories.hiddenSubcategoriesOf(parent, s.financeSettings)
+    Column(
+        Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (subs.isEmpty() && hidden.isEmpty()) {
+            Text(
+                "Подкатегорий нет — траты будут просто в этой категории.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        subs.forEach { sub ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(sub.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                if (sub.builtin) {
+                    Text("встроенная", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = {
+                    viewModel.openRenameSubcategory(TagsCategoriesViewModel.SubTarget(parent, sub.originName, sub.name, sub.builtin))
+                }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Переименовать подкатегорию", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = {
+                    viewModel.openDeleteSubcategory(TagsCategoriesViewModel.SubTarget(parent, sub.originName, sub.name, sub.builtin))
+                }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Убрать подкатегорию", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        hidden.forEach { sub ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(sub.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("скрыта", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                IconButton(onClick = { viewModel.restoreSubcategory(parent, sub.originName) }) {
+                    Icon(Icons.Filled.RestartAlt, contentDescription = "Вернуть подкатегорию", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        TextButton(onClick = { viewModel.openAddSubcategory(parent) }) {
+            Text("+ Своя подкатегория")
+        }
+    }
+}
+
+/** Ф2: диалог имени подкатегории (добавление и переименование). */
+@Composable
+private fun SubcategoryNameDialog(
+    title: String,
+    prefill: String,
+    confirmText: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by rememberSaveable(prefill) { mutableStateOf(prefill) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Название подкатегории") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name) }) { Text(confirmText) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 /** Диалог категории (имя + эмодзи) — общий для добавления и переименования. */

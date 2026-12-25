@@ -139,4 +139,83 @@ class CategoryOpsTest {
         assertEquals(existing.monthlyBudget, out.monthlyBudget, 0.0)
         assertEquals(existing.pinned, out.pinned)
     }
+
+    // ---------------- Ф2: подкатегории ----------------
+
+    @Test
+    fun `addSubcategory appends custom and rejects duplicates and bad names`() {
+        val withSub = existing.copy(customSubcategories = mapOf("Продукты" to listOf("Свой рынок")))
+        val out = CategoryOps.addSubcategory(withSub, "Продукты", "Фермерский")!!
+        assertEquals(listOf("Свой рынок", "Фермерский"), out.customSubcategories["Продукты"])
+        // Эффективный список: встроенные + свои.
+        val names = ExpenseCategories.subcategoriesOf("Продукты", out).map { it.name }
+        assertEquals(listOf("Супермаркет", "Рынок и ярмарка", "Доставка продуктов", "Пекарня", "Свой рынок", "Фермерский"), names)
+        assertNull(CategoryOps.addSubcategory(withSub, "Продукты", "супермаркет")) // занято встроенной
+        assertNull(CategoryOps.addSubcategory(withSub, "Продукты", "А/Б")) // запрещённый символ (ключ лимита)
+        assertNull(CategoryOps.addSubcategory(withSub, "Продукты", "   ")) // пустое
+    }
+
+    @Test
+    fun `renameSubcategory builtin keeps keywords and moves limit`() {
+        val st = existing.copy(subcategoryLimits = mapOf("Продукты/Супермаркет" to 5_000.0))
+        val out = CategoryOps.renameSubcategory(st, "Продукты", "Супермаркет", isBuiltin = true, "Магазины")!!
+        val subs = ExpenseCategories.subcategoriesOf("Продукты", out)
+        val renamed = subs.first()
+        assertEquals("Магазины", renamed.name)
+        assertEquals("Супермаркет", renamed.originName)
+        assertTrue(renamed.keywords.contains("пятёрочка")) // угадывание продолжает работать
+        assertEquals(mapOf("Продукты/Магазины" to 5_000.0), out.subcategoryLimits)
+        assertNull(CategoryOps.renameSubcategory(st, "Продукты", "Супермаркет", isBuiltin = true, "Пекарня")) // занято
+    }
+
+    @Test
+    fun `renameSubcategory custom edits list and moves limit`() {
+        val st = existing.copy(
+            customSubcategories = mapOf("Алкоголь" to listOf("Вино", "Пиво")),
+            subcategoryLimits = mapOf("Алкоголь/Вино" to 700.0),
+        )
+        val out = CategoryOps.renameSubcategory(st, "Алкоголь", "Вино", isBuiltin = false, "Вина")!!
+        assertEquals(listOf("Вина", "Пиво"), out.customSubcategories["Алкоголь"])
+        assertEquals(mapOf("Алкоголь/Вина" to 700.0), out.subcategoryLimits)
+    }
+
+    @Test
+    fun `removeSubcategory hides builtin, restore brings back, custom is deleted`() {
+        val st = existing.copy(
+            customSubcategories = mapOf("Продукты" to listOf("Свой рынок")),
+            subcategoryLimits = mapOf("Продукты/Пекарня" to 300.0, "Продукты/Свой рынок" to 900.0),
+        )
+        val hidden = CategoryOps.removeSubcategory(st, "Продукты", "Пекарня", isBuiltin = true)
+        assertEquals(listOf("Пекарня"), hidden.hiddenSubcategories["Продукты"])
+        assertTrue(ExpenseCategories.subcategoriesOf("Продукты", hidden).none { it.name == "Пекарня" })
+        assertEquals(listOf("Пекарня"), ExpenseCategories.hiddenSubcategoriesOf("Продукты", hidden).map { it.name })
+        assertNull(hidden.subcategoryLimits["Продукты/Пекарня"]) // лимит снят
+        val restored = CategoryOps.restoreSubcategory(hidden, "Продукты", "Пекарня")
+        assertTrue(ExpenseCategories.subcategoriesOf("Продукты", restored).any { it.name == "Пекарня" })
+
+        val removed = CategoryOps.removeSubcategory(st, "Продукты", "Свой рынок", isBuiltin = false)
+        assertTrue(removed.customSubcategories["Продукты"].isNullOrEmpty())
+        assertNull(removed.subcategoryLimits["Продукты/Свой рынок"])
+    }
+
+    @Test
+    fun `renaming parent category moves subcategory keys and limits`() {
+        val custom = existing.copy(
+            customSubcategories = mapOf("Алкоголь" to listOf("Вино")),
+            subcategoryLimits = mapOf("Алкоголь/Вино" to 700.0),
+        )
+        val renamedCustom = CategoryOps.rename(custom, "Алкоголь", "Напитки", "🍺")!!
+        assertEquals(listOf("Вино"), renamedCustom.customSubcategories["Напитки"])
+        assertEquals(mapOf("Напитки/Вино" to 700.0), renamedCustom.subcategoryLimits)
+
+        val builtin = existing.copy(
+            customSubcategories = mapOf("Кафе" to listOf("Бранчи")),
+            hiddenSubcategories = mapOf("Кафе" to listOf("Рестораны")),
+            subcategoryLimits = mapOf("Кафе/Бранчи" to 100.0),
+        )
+        val renamedBuiltin = CategoryOps.renameBuiltin(builtin, "Кафе", "Кафешки", "☕")!!
+        assertEquals(listOf("Бранчи"), renamedBuiltin.customSubcategories["Кафешки"])
+        assertEquals(listOf("Рестораны"), renamedBuiltin.hiddenSubcategories["Кафешки"])
+        assertEquals(mapOf("Кафешки/Бранчи" to 100.0), renamedBuiltin.subcategoryLimits)
+    }
 }

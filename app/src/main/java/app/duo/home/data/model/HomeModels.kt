@@ -455,6 +455,8 @@ data class Expense(
     /** Историческое поле (деление трат убрано в 0.6.2 — в паре никто никому не должен). Не используется. */
     val splitRatio: Double = 0.5,
     val category: String = "",
+    /** Ф2: подкатегория внутри [category] (имя); пустая — у категории нет подкатегорий или трата старая. */
+    val subcategory: String = "",
     /** Момент траты, epoch millis. */
     val date: Long = 0L,
     /** Сырая строка QR-кода чека ФНС: t=...&s=...&fn=...&i=...&fp=...&n=1 */
@@ -533,6 +535,15 @@ data class FinanceSettings(
      * Показываются в статистике месяца вместе с темпом.
      */
     val categoryLimits: Map<String, Double> = emptyMap(),
+    // ---- Ф2 «Подкатегории финансовых категорий» ----
+    /** Свои подкатегории семьи: имя родителя → имена подкатегорий (для встроенных и своих родителей). */
+    val customSubcategories: Map<String, List<String>> = emptyMap(),
+    /** Скрытые встроенные подкатегории: имя родителя → исходные имена встроенных. */
+    val hiddenSubcategories: Map<String, List<String>> = emptyMap(),
+    /** Переименованные встроенные подкатегории: родитель → (исходное имя → новое имя). */
+    val renamedSubcategories: Map<String, Map<String, String>> = emptyMap(),
+    /** Лимиты подкатегорий (Ф2): ключ «Родитель/Подкатегория» → сумма в месяц (0/нет ключа — лимита нет). */
+    val subcategoryLimits: Map<String, Double> = emptyMap(),
     /** Закреплённые быстрые траты (PR-6): тап = запись траты. */
     val pinned: List<PinnedExpense> = emptyList(),
     val updatedAt: Long = 0L,
