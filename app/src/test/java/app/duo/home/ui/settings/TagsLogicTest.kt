@@ -2,6 +2,7 @@ package app.duo.home.ui.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** П.3: чистые операции словаря тегов (TagOps) — без Android и Firestore. */
@@ -58,5 +59,26 @@ class TagsLogicTest {
         assertEquals(tags, TagOps.move(tags, 1, 1))
         assertEquals(tags, TagOps.move(tags, 5, 1))
         assertEquals(tags, TagOps.move(tags, -1, 1))
+    }
+
+    // ------------------------------------------------------------------ search (У6)
+
+    @Test
+    fun `search filters case-insensitively and keeps original indices`() {
+        val tags = listOf("ванная", "кухня", "ВСЁ")
+        val found = TagOps.search(tags, "КУХ")
+        assertEquals(1, found.size)
+        assertEquals(1, found[0].index)
+        assertEquals("кухня", found[0].value)
+        // индекс исходный — «ВСЁ» остаётся вторым, даже когда «ванная» отфильтрована
+        assertEquals(2, TagOps.search(tags, "всё").single().index)
+    }
+
+    @Test
+    fun `search blank returns all with indices, no match returns empty`() {
+        val tags = listOf("дом", "спорт")
+        assertEquals(tags, TagOps.search(tags, "   ").map { it.value })
+        assertEquals(listOf(0, 1), TagOps.search(tags, "").map { it.index })
+        assertTrue(TagOps.search(tags, "zzz").isEmpty())
     }
 }

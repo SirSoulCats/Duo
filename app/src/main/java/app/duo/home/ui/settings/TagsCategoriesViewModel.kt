@@ -43,6 +43,16 @@ object TagOps {
     fun rename(tags: List<String>, from: String, to: String): List<String> =
         tags.map { if (it.equals(from, true)) to else it }.distinct()
 
+    /**
+     * У6: поиск по тегам — подстрока без учёта регистра; пустой запрос → весь список.
+     * Возвращает пары «индекс → тег»: индекс исходный, чтобы переупорядочивание
+     * ([move]) работало по полному списку, даже когда показана только часть.
+     */
+    fun search(tags: List<String>, query: String): List<IndexedValue<String>> {
+        val q = query.trim()
+        return tags.withIndex().filter { (_, tag) -> q.isEmpty() || tag.contains(q, ignoreCase = true) }
+    }
+
     /** Сдвиг тега на [delta] позиций (порядок П.3). Выход за границы списка = без изменений. */
     fun move(tags: List<String>, index: Int, delta: Int): List<String> {
         val target = index + delta

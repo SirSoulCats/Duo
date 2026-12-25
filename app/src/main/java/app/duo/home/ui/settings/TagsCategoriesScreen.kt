@@ -77,6 +77,8 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
     val snackbarHostState = remember { SnackbarHostState() }
     // У5: под-экран — теги задач или категории трат (разводим два смысла одного экрана).
     var section by rememberSaveable { mutableStateOf(0) }
+    // У6: поиск по тегам при большом списке.
+    var tagQuery by rememberSaveable { mutableStateOf("") }
     androidx.compose.runtime.LaunchedEffect(s.message) {
         s.message?.let {
             snackbarHostState.showSnackbar(it)
@@ -141,7 +143,26 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AddTagRow(onAdd = viewModel::addTag)
-                s.tags.forEachIndexed { index, tag ->
+                // У6: строка с лупой — при большом словаре; фильтрует список, индексы
+                // переупорядочивания остаются исходными (TagOps.search).
+                if (s.tags.size >= 8) {
+                    OutlinedTextField(
+                        value = tagQuery,
+                        onValueChange = { tagQuery = it },
+                        label = { Text("🔍 Поиск тега") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val visibleTags = TagOps.search(s.tags, tagQuery)
+                if (visibleTags.isEmpty() && s.tags.isNotEmpty()) {
+                    Text(
+                        "По запросу «$tagQuery» тегов нет.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                visibleTags.forEach { (index, tag) ->
                     val used = s.usedTags.entries.filter { it.key.equals(tag, true) }.sumOf { it.value }
                     TagRow(
                         tag = tag,
