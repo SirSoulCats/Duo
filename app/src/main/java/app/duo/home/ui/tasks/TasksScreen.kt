@@ -229,7 +229,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                             me = s.me,
                             partner = s.partner,
                             onToggle = { viewModel.toggleDone(task) },
-                            onClick = { viewModel.openEditor(task) },
+                            onClick = { viewModel.openView(task) },
                             onSubtask = { i -> viewModel.toggleSubtask(task, i) },
                         )
                     }
@@ -263,7 +263,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                                 me = s.me,
                                 partner = s.partner,
                                 onToggle = { viewModel.toggleDone(task) },
-                                onClick = { viewModel.openEditor(task) },
+                                onClick = { viewModel.openView(task) },
                                 onSubtask = { i -> viewModel.toggleSubtask(task, i) },
                             )
                         }
@@ -307,7 +307,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                                     me = s.me,
                                     partner = s.partner,
                                     onToggle = { viewModel.toggleDone(task) },
-                                    onClick = { viewModel.openEditor(task) },
+                                    onClick = { viewModel.openView(task) },
                                     onSubtask = { i -> viewModel.toggleSubtask(task, i) },
                                 )
                             }
@@ -360,6 +360,17 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = viewModel::cancelComplete) { Text("Отмена") } },
+        )
+    }
+
+    // У12 фаза 2: сначала просмотр, «Редактировать» — в редактор; после сохранения/отмены — в список.
+    s.viewing?.let { task ->
+        TaskViewSheet(
+            task = task,
+            me = s.me,
+            partner = s.partner,
+            onDismiss = { viewModel.openView(null) },
+            onEdit = { viewModel.editFromView(task) },
         )
     }
 

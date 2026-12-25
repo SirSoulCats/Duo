@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -18,12 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -70,6 +73,144 @@ import app.duo.home.ui.home.DuoDatePickerDialog
 import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.ZoneId
+
+/**
+ * У12 фаза 2: снимок черновика редактора задачи — по нему редактор определяет несохранённые правки.
+ * Подзадачи участвуют целиком (название, выполненность, исполнитель, цикл), а не только title:done.
+ */
+fun taskDraftSnapshot(
+    title: String,
+    notes: String,
+    assigneeUid: String,
+    dueIso: String?,
+    dueTime: String,
+    priority: Int,
+    repeatRule: String,
+    rotate: Boolean,
+    tags: String,
+    subtasks: List<Subtask>,
+    newSubtask: String,
+): String = listOf(
+    title, notes, assigneeUid, dueIso ?: "", dueTime, priority.toString(), repeatRule, rotate.toString(), tags,
+    subtasks.joinToString("|") { "${it.title}:${it.done}:${it.assigneeUid}:${it.repeatRule}" },
+    newSubtask,
+).joinToString("\u0001")
+
+@Composable
+private fun TaskViewField(label: String, value: String) {
+    DuoLabel(label)
+    Spacer(Modifier.height(4.dp))
+    Text(value, style = MaterialTheme.typography.bodyLarge)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Просмотр задачи (У12 фаза 2): только чтение; кнопка «Редактировать» — в редактор. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaskViewSheet(task: Task, me: Member?, partner: Member?, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val today = remember { LocalDate.now() }
+    val ownerLabel = when {
+        task.assigneeUid.isBlank() -> "Вместе"
+        task.assigneeUid == me?.uid -> "Я"
+        partner != null && task.assigneeUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+        else -> "Вместе"
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(task.title.ifBlank { "Задача" }, style = MaterialTheme.typography.titleLarge)
+                    val subtitle = listOfNotNull(
+                        ownerLabel,
+                        priorityTitle(task.priority).takeIf { it != "Нет" },
+                        "Выполнено".takeIf { task.done },
+                    ).joinToString(" · ")
+                    if (subtitle.isNotBlank()) {
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (task.done && (task.doneByUid.isNotBlank() || task.doneAt != null)) {
+                val who = when {
+                    task.doneByUid == me?.uid -> "я"
+                    partner != null && task.doneByUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+                    else -> null
+                }
+                val whenText = task.doneAt?.let { Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it))) }
+                val doneLabel = listOfNotNull(who, whenText).joinToString(" · ")
+                if (doneLabel.isNotBlank()) TaskViewField("Выполнено", doneLabel)
+            }
+            task.dueDate?.let { ms ->
+                val due = Dates.epochMillisToLocalDate(ms)
+                val label = dueLabel(due, today) + if (task.dueTime.isNotBlank()) " · в ${task.dueTime}" else ""
+                TaskViewField("Срок", label)
+            }
+            if (task.isRepeating) {
+                TaskViewField("Повтор", TaskRepeats.label(task.repeatRule))
+                if (task.rotate) {
+                    Text(
+                        "Чья очередь: после выполнения следующий повтор — другому",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            if (task.tags.isNotEmpty()) TaskViewField("Теги", task.tags.joinToString(" ") { "#$it" })
+            if (task.notes.isNotBlank()) {
+                DuoLabel("Заметка")
+                Spacer(Modifier.height(4.dp))
+                SelectionContainer { Text(task.notes, style = MaterialTheme.typography.bodyLarge) }
+                Spacer(Modifier.height(12.dp))
+            }
+            if (task.subtasks.isNotEmpty()) {
+                DuoLabel("Подзадачи · ${task.subtasksDone}/${task.subtasks.size}")
+                Spacer(Modifier.height(6.dp))
+                task.subtasks.forEach { st ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (st.done) "✓ " else "○ ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            st.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (st.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    val meta = listOfNotNull(
+                        when {
+                            st.assigneeUid.isBlank() -> "вместе"
+                            st.assigneeUid == me?.uid -> "Я"
+                            partner != null && st.assigneeUid == partner.uid -> partner.customNicknameByPartner.ifBlank { partner.displayName }
+                            else -> null
+                        },
+                        TaskRepeats.label(st.repeatRule).takeIf { st.hasCycle },
+                    ).joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            meta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 22.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
 
 /** Редактор задачи (создание и правка) в нижнем листе. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -131,13 +272,10 @@ fun TaskEditorSheet(
     }
 
     // Черновик: сверяем состояние до закрытия, чтобы не потерять правки (замечание 22.12).
-    fun draftSnapshot(): String = listOf(
-        title, notes, assignee, dueIso ?: "", dueTime, priority, repeat, rotate.toString(), tags,
-        subtasks.joinToString("|") { it.title + ":" + it.done },
-    ).joinToString("\u0001")
+    fun draftSnapshot(): String = taskDraftSnapshot(title, notes, assignee, dueIso, dueTime, priority, repeat, rotate, tags, subtasks, newSubtask)
 
     val initialSnapshot = remember(task.id) { draftSnapshot() }
-    val dirty = draftSnapshot() != initialSnapshot || newSubtask.isNotBlank()
+    val dirty = draftSnapshot() != initialSnapshot
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
 
     /** Закрытие: при несохранённом черновике — подтверждение, иначе — закрытие. */
@@ -176,6 +314,8 @@ fun TaskEditorSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                // У12 фаза 2: стабильная высота, как в У11/фазе 1 — иначе плашка «сворачивается» при вводе.
+                .fillMaxHeight(0.92f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .imePadding()
@@ -593,6 +733,8 @@ fun TaskEditorSheet(
                     Text("Сохранить как шаблон")
                 }
             }
+            OutlinedButton(onClick = { requestClose() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
+            Spacer(Modifier.height(8.dp))
             DuoPrimaryButton(
                 text = if (isNew) "Добавить задачу" else "Сохранить",
                 onClick = { onSave(build()) },

@@ -323,4 +323,26 @@ class TasksLogicTest {
         assertEquals(listOf("b", "a", "c"), TasksViewModel.tasksOn(all, today).map { it.id })
         assertTrue(TasksViewModel.tasksOn(all, today.plusDays(5)).isEmpty())
     }
+
+    // ---------- У12 фаза 2: снимок черновика редактора ----------
+
+    @Test
+    fun `task draft snapshot is stable for identical editor state`() {
+        fun snap(
+            title: String = "Купить корм",
+            subtasks: List<Subtask> = listOf(Subtask(title = "Открыть"), Subtask(title = "Насыпать", done = true)),
+            newSubtask: String = "",
+        ) = taskDraftSnapshot(
+            title = title, notes = "", assigneeUid = "uid-me", dueIso = null, dueTime = "",
+            priority = 0, repeatRule = "none", rotate = false, tags = "", subtasks = subtasks, newSubtask = newSubtask,
+        )
+        assertEquals(snap(), snap())
+        // Любое изменение полей редактора — другой снимок (dirty).
+        assertFalse(snap() == snap(title = "Другой корм"))
+        assertFalse(snap() == snap(newSubtask = "ещё шаг"))
+        // Подзадачи участвуют целиком: исполнитель и цикл шага тоже правки.
+        assertFalse(snap() == snap(subtasks = listOf(Subtask(title = "Открыть", assigneeUid = "uid-partner"), Subtask(title = "Насыпать", done = true))))
+        assertFalse(snap() == snap(subtasks = listOf(Subtask(title = "Открыть", repeatRule = "daily"), Subtask(title = "Насыпать", done = true))))
+        assertFalse(snap() == snap(subtasks = listOf(Subtask(title = "Открыть"), Subtask(title = "Насыпать"))))
+    }
 }
