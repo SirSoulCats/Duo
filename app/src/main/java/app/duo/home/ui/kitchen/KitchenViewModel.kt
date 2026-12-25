@@ -472,20 +472,22 @@ class KitchenViewModel @Inject constructor(
     fun bumpPantry(item: PantryItem, delta: Double) {
         val m = me.value ?: return
         val kind = state.value.stockKind
-        if (delta < 0) {
-            when (ShoppingInput.pantryStepDown(item.quantity, item.unit, item.inShopping)) {
-                ShoppingInput.StepDown.Blocked -> {
-                    ui.update { it.copy(message = "«${item.name}» — в Закупках: сначала уберите оттуда") }
-                    return
-                }
-                ShoppingInput.StepDown.AskRemove -> {
-                    askRemovePantry(item)
-                    return
-                }
-                ShoppingInput.StepDown.Decrease -> Unit
-            }
-        }
         viewModelScope.launch {
+            if (delta < 0) {
+                // Список покупок — холодный Flow: снимок в момент действия через first() (как в У5).
+                val inShopping = items.first().any { !it.checked && RecipesViewModel.sameProduct(it.name, item.name) }
+                when (ShoppingInput.pantryStepDown(item.quantity, item.unit, inShopping)) {
+                    ShoppingInput.StepDown.Blocked -> {
+                        ui.update { it.copy(message = "«${item.name}» — в Закупках: сначала уберите оттуда") }
+                        return@launch
+                    }
+                    ShoppingInput.StepDown.AskRemove -> {
+                        askRemovePantry(item)
+                        return@launch
+                    }
+                    ShoppingInput.StepDown.Decrease -> Unit
+                }
+            }
             shopping.updatePantry(m.familyId, item.copy(quantity = item.quantity + delta), kind)
                 .onSuccess { haptics.tap() }
                 .onFailure { e -> ui.update { it.copy(message = "Не удалось изменить количество: ${e.message}") } }
