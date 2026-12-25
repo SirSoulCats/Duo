@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,11 +34,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +59,7 @@ import app.duo.home.data.model.MaintenanceItem
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.WikiArticle
 import app.duo.home.ui.home.DuoDatePickerDialog
+import kotlinx.coroutines.launch
 import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 
@@ -190,6 +195,97 @@ fun WikiEditorSheet(
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// У12 фаза 4: карточки просмотра дома. Тап по строке открывает просмотр (только чтение),
+// кнопка «Редактировать» — существующий редактор; после «Сохранить»/«Отменить» — обратно в список.
+
+// ---------------------------------------------------------------------------------------------
+
+/** У12 фаза 4: есть ли несохранённые правки дела по дому (редактор собрал [edited] так же, как для сохранения). */
+fun maintenanceDirty(initial: MaintenanceItem, edited: MaintenanceItem): Boolean =
+    edited.title != initial.title ||
+        edited.intervalDays != initial.intervalDays ||
+        edited.lastDoneAt != initial.lastDoneAt ||
+        edited.nextDueAt != initial.nextDueAt ||
+        edited.note != initial.note
+
+/** У12 фаза 4: есть ли несохранённые правки важной даты. */
+fun dateDirty(initial: ImportantDate, edited: ImportantDate): Boolean =
+    edited.title != initial.title ||
+        edited.date != initial.date ||
+        edited.kind != initial.kind ||
+        edited.repeatYearly != initial.repeatYearly ||
+        edited.remindDaysBefore != initial.remindDaysBefore ||
+        edited.note != initial.note
+
+@Composable
+private fun HouseViewField(label: String, value: String) {
+    DuoLabel(label)
+    Spacer(Modifier.height(4.dp))
+    Text(value, style = MaterialTheme.typography.bodyLarge)
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Просмотр дела по дому (У12 фаза 4). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MaintenanceViewSheet(item: MaintenanceItem, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item.title.ifBlank { "Дело по дому" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            HouseViewField("Как часто", HouseViewModel.intervalLabel(item.intervalDays))
+            HouseViewField(
+                "Последний раз",
+                if (item.lastDoneAt > 0) Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(item.lastDoneAt))) else "Не отмечено",
+            )
+            item.nextDueOn?.let { HouseViewField("Следующий раз", Dates.human(Dates.toIso(it))) }
+            if (item.note.isNotBlank()) HouseViewField("Заметка", item.note)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Просмотр важной даты (У12 фаза 4). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateViewSheet(d: ImportantDate, onDismiss: () -> Unit, onEdit: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val kind = DateKind.of(d.kind)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${kind.emoji} ${d.title.ifBlank { "Дата" }}", style = MaterialTheme.typography.titleLarge)
+                    Text(kind.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (d.date.isNotBlank()) HouseViewField("Дата", Dates.human(d.date))
+            HouseViewField("Повтор", if (d.repeatYearly) "Каждый год" else "Один раз")
+            HouseViewField(
+                "Напомнить",
+                when (d.remindDaysBefore) {
+                    0 -> "в день"
+                    1 -> "за день"
+                    3 -> "за 3 дня"
+                    7 -> "за неделю"
+                    14 -> "за 2 недели"
+                    30 -> "за месяц"
+                    else -> "за ${d.remindDaysBefore} дн."
+                },
+            )
+            if (d.note.isNotBlank()) HouseViewField("Заметка", d.note)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
 // ---------------------------------------------------------------- ТО дома
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -205,8 +301,30 @@ fun MaintenanceEditorSheet(initial: MaintenanceItem, onDismiss: () -> Unit, onSa
     val quick = listOf(7 to "неделя", 14 to "2 недели", 30 to "месяц", 60 to "2 месяца", 90 to "3 месяца", 180 to "полгода", 365 to "год")
     val days = interval.toIntOrNull()?.coerceAtLeast(1) ?: 30
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
+    // У12 фаза 4: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val editedItem = run {
+        val last = Dates.fromIso(lastIso)?.let { app.duo.home.ui.kitchen.KitchenViewModel.dayMillis(it) } ?: 0L
+        val changedSchedule = last != initial.lastDoneAt || days != initial.intervalDays
+        initial.copy(
+            title = title, intervalDays = days, note = note,
+            lastDoneAt = last,
+            // Пересчитать срок, если поменяли интервал или дату последнего раза; иначе репозиторий оставит прежний.
+            nextDueAt = if (changedSchedule) 0L else initial.nextDueAt,
+        )
+    }
+    val initialEdited = remember(initial.id) { editedItem }
+    val dirty = maintenanceDirty(initialEdited, editedItem)
+    var confirmDiscard by rememberSaveable(initial.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun requestDismiss() {
+        if (dirty) {
+            confirmDiscard = true
+            scope.launch { sheetState.show() }
+        } else onDismiss()
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestDismiss() }, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isNew) "Новое дело по дому" else "Дело по дому", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (!isNew) IconButton(onClick = { onDelete(initial) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
@@ -260,25 +378,28 @@ fun MaintenanceEditorSheet(initial: MaintenanceItem, onDismiss: () -> Unit, onSa
                 singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
+            Spacer(Modifier.height(8.dp))
             DuoPrimaryButton(
                 text = if (isNew) "Добавить" else "Сохранить", enabled = title.isNotBlank(),
-                onClick = {
-                    val last = Dates.fromIso(lastIso)?.let { app.duo.home.ui.kitchen.KitchenViewModel.dayMillis(it) } ?: 0L
-                    val changedSchedule = last != initial.lastDoneAt || days != initial.intervalDays
-                    onSave(
-                        initial.copy(
-                            title = title, intervalDays = days, note = note,
-                            lastDoneAt = last,
-                            // Пересчитать срок, если поменяли интервал или дату последнего раза; иначе репозиторий оставит прежний.
-                            nextDueAt = if (changedSchedule) 0L else initial.nextDueAt,
-                        ),
-                    )
-                },
+                onClick = { onSave(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
         }
     }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Изменения не сохранены") },
+            text = { Text("Отменить внесённые изменения?") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDismiss() }) { Text("Отменить изменения", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить редактирование") } },
+        )
+    }
+
     if (showDate) {
         DuoDatePickerDialog(initial = Dates.fromIso(lastIso), onDismiss = { showDate = false }) { picked ->
             picked?.let { lastIso = Dates.toIso(it) }
@@ -302,8 +423,21 @@ fun DateEditorSheet(initial: ImportantDate, onDismiss: () -> Unit, onSave: (Impo
     var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
     var showDate by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
+    // У12 фаза 4: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val editedItem = initial.copy(title = title, date = iso, kind = kind.id, repeatYearly = yearly, remindDaysBefore = remind, note = note)
+    val initialEdited = remember(initial.id) { editedItem }
+    val dirty = dateDirty(initialEdited, editedItem)
+    var confirmDiscard by rememberSaveable(initial.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun requestDismiss() {
+        if (dirty) {
+            confirmDiscard = true
+            scope.launch { sheetState.show() }
+        } else onDismiss()
+    }
+
+    ModalBottomSheet(onDismissRequest = { requestDismiss() }, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isNew) "Новая дата" else "Дата", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (!isNew) IconButton(onClick = { onDelete(initial) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
@@ -353,14 +487,28 @@ fun DateEditorSheet(initial: ImportantDate, onDismiss: () -> Unit, onSave: (Impo
                 singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(14.dp))
+            OutlinedButton(onClick = { requestDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Отменить") }
+            Spacer(Modifier.height(8.dp))
             DuoPrimaryButton(
                 text = if (isNew) "Добавить" else "Сохранить", enabled = title.isNotBlank() && Dates.fromIso(iso) != null,
-                onClick = { onSave(initial.copy(title = title, date = iso, kind = kind.id, repeatYearly = yearly, remindDaysBefore = remind, note = note)) },
+                onClick = { onSave(editedItem) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
         }
     }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Изменения не сохранены") },
+            text = { Text("Отменить внесённые изменения?") },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDismiss() }) { Text("Отменить изменения", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Продолжить редактирование") } },
+        )
+    }
+
     if (showDate) {
         DuoDatePickerDialog(initial = Dates.fromIso(iso), onDismiss = { showDate = false }) { picked ->
             picked?.let { iso = Dates.toIso(it) }
