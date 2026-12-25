@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.duo.home.data.model.ExpenseCategories
 import app.duo.home.data.model.FinanceSettings
+import app.duo.home.data.model.Task
+import app.duo.home.data.model.TaskTemplate
 import app.duo.home.data.model.TaskTags
 import app.duo.home.domain.repository.FamilyRepository
 import app.duo.home.domain.repository.FinanceRepository
@@ -163,6 +165,9 @@ class TagsCategoriesViewModel @Inject constructor(
         val builtins: List<ExpenseCategories.Category> = emptyList(),
         val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
         val message: String? = null,
+        /** У5: снекбар «… · Отменить» (в стиле P1-5 в задачах) — откат последнего удаления. */
+        val undoMessage: String? = null,
+        val undoAction: (() -> Unit)? = null,
         // --- диалоги ---
         val renameTagFrom: String? = null,
         val deleteTag: String? = null,
@@ -173,6 +178,8 @@ class TagsCategoriesViewModel @Inject constructor(
 
     private data class Transient(
         val message: String? = null,
+        val undoMessage: String? = null,
+        val undoAction: (() -> Unit)? = null,
         val renameTagFrom: String? = null,
         val deleteTag: String? = null,
         val addCategoryOpen: Boolean = false,
@@ -216,6 +223,8 @@ class TagsCategoriesViewModel @Inject constructor(
             builtins = ExpenseCategories.visibleBuiltins(fin.second),
             customCategories = fin.second.customCategories,
             message = tr.message,
+            undoMessage = tr.undoMessage,
+            undoAction = tr.undoAction,
             renameTagFrom = tr.renameTagFrom,
             deleteTag = tr.deleteTag,
             addCategoryOpen = tr.addCategoryOpen,
@@ -226,6 +235,10 @@ class TagsCategoriesViewModel @Inject constructor(
 
     fun consumeMessage() {
         transient.update { it.copy(message = null) }
+    }
+
+    fun consumeUndo() {
+        transient.update { it.copy(undoMessage = null, undoAction = null) }
     }
 
     // ------------------------------------------------------------------ теги задач
@@ -295,17 +308,45 @@ class TagsCategoriesViewModel @Inject constructor(
 
     fun confirmDeleteTag() {
         val tag = transient.value.deleteTag ?: return
-        persistTags(state.value.tags.filterNot { it.equals(tag, true) })
         val fid = familyId ?: return
         viewModelScope.launch {
+            // У5: снимки до удаления — словарь (с порядком) и затронутые задачи/шаблоны
+            // для отмены. taskList/templateList — холодные потоки, читаем через first().
+            val dictSnapshot = state.value.tags
+            val affectedTasks = taskList.first().filter { t -> t.tags.any { it.equals(tag, true) } }
+            val affectedTemplates = templateList.first().filter { t -> t.tags.any { it.equals(tag, true) } }
+            persistTags(dictSnapshot.filterNot { it.equals(tag, true) })
             tasks.removeTag(fid, tag).fold(
                 onSuccess = { n ->
-                    transient.update { it.copy(deleteTag = null, message = "Тег «$tag» убран из записей: $n") }
+                    transient.update {
+                        it.copy(
+                            deleteTag = null,
+                            undoMessage = "Тег «$tag» убран из записей: $n",
+                            undoAction = { restoreTag(fid, dictSnapshot, affectedTasks, affectedTemplates) },
+                        )
+                    }
                 },
                 onFailure = { e ->
                     transient.update { it.copy(deleteTag = null, message = "Словарь обновлён, задачи не тронуты: ${e.message}") }
                 },
             )
+        }
+    }
+
+    /** У5: откат удаления тега — словарь + метки в затронутых задачах и шаблонах. */
+    private fun restoreTag(fid: String, dict: List<String>, tasksSnap: List<Task>, templatesSnap: List<TaskTemplate>) {
+        viewModelScope.launch {
+            var ok = true
+            familyRepository.saveTaskTags(fid, dict).onFailure { ok = false }
+            for (t in tasksSnap) tasks.update(fid, t).onFailure { ok = false }
+            for (tp in templatesSnap) tasks.saveTemplate(fid, tp).onFailure { ok = false }
+            transient.update {
+                it.copy(
+                    undoMessage = null,
+                    undoAction = null,
+                    message = if (ok) "Тег восстановлен" else "Восстановлено не всё — проверьте задачи",
+                )
+            }
         }
     }
 
@@ -415,8 +456,32 @@ class TagsCategoriesViewModel @Inject constructor(
             val updated = if (isBuiltin) CategoryOps.hide(current, cat.name) else CategoryOps.remove(current, cat.name)
             finance.saveSettings(fid, updated).fold(
                 onSuccess = {
+                    // У5: откат — возврат снимка настроек (правки после удаления не сохранятся).
                     transient.update {
-                        it.copy(deleteCategory = null, message = "Категория «${cat.name}» убрана из списка · траты сохранят название")
+                        it.copy(
+                            deleteCategory = null,
+                            undoMessage = "Категория «${cat.name}» убрана · траты сохранят название",
+                            undoAction = {
+                                viewModelScope.launch {
+                                    finance.saveSettings(fid, current).fold(
+                                        onSuccess = {
+                                            transient.update {
+                                                it.copy(
+                                                    undoMessage = null,
+                                                    undoAction = null,
+                                                    message = "Категория «${cat.name}» восстановлена",
+                                                )
+                                            }
+                                        },
+                                        onFailure = { e ->
+                                            transient.update {
+                                                it.copy(undoMessage = null, undoAction = null, message = "Не восстановить: ${e.message}")
+                                            }
+                                        },
+                                    )
+                                }
+                            },
+                        )
                     }
                 },
                 onFailure = { e -> transient.update { it.copy(message = "Не сохранилось: ${e.message}") } },
