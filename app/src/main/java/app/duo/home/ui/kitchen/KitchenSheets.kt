@@ -163,7 +163,7 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
 
     // У12 фаза 1: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
     val initialCategory = item.category.ifBlank { ShoppingCatalog.guessDepartment(item.name) }
-    val editedItem = item.copy(name = name.trim(), quantity = ShoppingInput.parseQuantity(qty), unit = unit, category = category, note = note.trim())
+    val editedItem = item.copy(name = name.trim(), quantity = ShoppingInput.editorQuantity(qty), unit = unit, category = category, note = note.trim())
     val dirty = ShoppingInput.shoppingDirty(item.copy(category = initialCategory), editedItem)
     var confirmDiscard by rememberSaveable(item.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -291,7 +291,7 @@ fun PantryItemSheet(
     }
     val editedItem = item.copy(
         name = name.trim(),
-        quantity = ShoppingInput.parseQuantity(qty),
+        quantity = ShoppingInput.editorQuantity(qty),
         unit = unit,
         category = effectiveCategory,
         expiresAt = Dates.fromIso(expIso)?.let { KitchenViewModel.dayMillis(it) },

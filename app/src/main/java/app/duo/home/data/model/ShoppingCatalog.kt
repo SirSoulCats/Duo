@@ -1155,7 +1155,7 @@ object ShoppingInput {
     }
 
     /** У12 фаза 1: разбор поля «Кол-во» редактора — то же правило, что и при сохранении (пусто/0/не число → 1). */
-    fun parseQuantity(text: String): Double = text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
+    fun editorQuantity(text: String): Double = text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
 
     /**
      * У12 фаза 1: есть ли несохранённые правки у позиции закупки (редактор собрал [edited] так же,

@@ -258,12 +258,12 @@ class KitchenLogicTest {
 
     @Test
     fun `editor quantity parsing mirrors the save rule`() {
-        assertEquals(1.5, ShoppingInput.parseQuantity("1,5"), 0.0)
-        assertEquals(1.5, ShoppingInput.parseQuantity("1.5"), 0.0)
-        assertEquals(300.0, ShoppingInput.parseQuantity("300"), 0.0)
-        assertEquals(1.0, ShoppingInput.parseQuantity(""), 0.0)
-        assertEquals(1.0, ShoppingInput.parseQuantity("0"), 0.0)
-        assertEquals(1.0, ShoppingInput.parseQuantity("abc"), 0.0)
+        assertEquals(1.5, ShoppingInput.editorQuantity("1,5"), 0.0)
+        assertEquals(1.5, ShoppingInput.editorQuantity("1.5"), 0.0)
+        assertEquals(300.0, ShoppingInput.editorQuantity("300"), 0.0)
+        assertEquals(1.0, ShoppingInput.editorQuantity(""), 0.0)
+        assertEquals(1.0, ShoppingInput.editorQuantity("0"), 0.0)
+        assertEquals(1.0, ShoppingInput.editorQuantity("abc"), 0.0)
     }
 
     @Test
