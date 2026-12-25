@@ -23,7 +23,10 @@ class GlyphSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             prefs.update(block)
             // Мгновенно обновить кэш — чтобы тестовые кнопки работали без перезапуска.
-            DuoGlyphManager.enabled = runCatching { prefs.current().glyphEnabled }.getOrDefault(false)
+            val enabledNow = runCatching { prefs.current().glyphEnabled }.getOrDefault(false)
+            DuoGlyphManager.enabled = enabledNow
+            // Выключение тумблера сразу гасит горящий прогресс/паттерн (25.12.2026).
+            if (!enabledNow) DuoGlyphManager.turnOffAll()
         }
     }
 }

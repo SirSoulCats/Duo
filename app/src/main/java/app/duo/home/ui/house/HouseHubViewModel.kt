@@ -437,6 +437,31 @@ class HouseHubViewModel @Inject constructor(
         viewModelScope.launch { dashboard.saveLink(m.familyId, link) }
     }
 
+    /** 🗑 Удаление посылки (лист и свайп в списке) с откатом по снекбару, как у ссылок. */
+    fun deleteParcel(parcel: Parcel) {
+        val m = me.value ?: return
+        if (m.familyId.isBlank() || parcel.id.isBlank()) return
+        viewModelScope.launch {
+            dashboard.deleteParcel(m.familyId, parcel.id).fold(
+                onSuccess = {
+                    ui.update {
+                        it.copy(
+                            undoMessage = "Посылка удалена",
+                            undoAction = { restoreParcel(parcel) },
+                        )
+                    }
+                },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
+            )
+        }
+    }
+
+    /** Откат удаления посылки (undo-снекбар): документ со всеми полями возвращается в Firestore. */
+    private fun restoreParcel(parcel: Parcel) {
+        val m = me.value ?: return
+        viewModelScope.launch { dashboard.saveParcel(m.familyId, parcel) }
+    }
+
     // «Умно отсортировать» (ручной сортировщик ссылок) убран по замечанию 23.12:
     // автоматический refine при «Поделиться → Duo» остался.
 

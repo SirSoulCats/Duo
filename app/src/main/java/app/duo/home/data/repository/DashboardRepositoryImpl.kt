@@ -167,6 +167,11 @@ class DashboardRepositoryImpl @Inject constructor(
         Unit
     }
 
+    override suspend fun deleteParcel(familyId: String, parcelId: String): Result<Unit> = runCatching {
+        col(familyId, FirestorePaths.PARCELS).document(parcelId).delete().await()
+        Unit
+    }
+
     override suspend fun fetchParcels(familyId: String): Result<List<Parcel>> = runCatching {
         col(familyId, FirestorePaths.PARCELS).get(Source.SERVER).await().documents.mapNotNull { it.toObjectOrNull<Parcel>() }
     }

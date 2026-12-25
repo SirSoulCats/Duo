@@ -37,6 +37,8 @@ class LocalStatePreferences @Inject constructor(
         val LAST_CLIPBOARD_HASH = stringPreferencesKey("last_clipboard_hash")
         val CALENDAR_LOG = booleanPreferencesKey("calendar_log_enabled")
         val PROMO_FROM_SMS = booleanPreferencesKey("promo_from_sms")
+        val PROMO_FROM_NOTIFICATIONS = booleanPreferencesKey("promo_from_notifications")
+        val PARCEL_FROM_NOTIFICATIONS = booleanPreferencesKey("parcel_from_notifications")
         val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val SEEN_NOTIFICATIONS = stringSetPreferencesKey("seen_notifications")
         val DOCUMENTS_LOCK = booleanPreferencesKey("documents_biometric_lock")
@@ -91,6 +93,27 @@ class LocalStatePreferences @Inject constructor(
     val promoFromSms: Flow<Boolean> = context.deviceDataStore.data.map { it[Keys.PROMO_FROM_SMS] ?: false }
     suspend fun setPromoFromSms(enabled: Boolean) {
         context.deviceDataStore.edit { it[Keys.PROMO_FROM_SMS] = enabled }
+    }
+
+    /**
+     * Собирать промокоды из пушей других приложений (слушатель уведомлений).
+     * Default true = поведение до появления тумблера (25.12.2026): раньше отключить сбор
+     * из приложения было нельзя — только отозвав доступ слушателя в системных настройках.
+     */
+    val promoFromNotifications: Flow<Boolean> =
+        context.deviceDataStore.data.map { it[Keys.PROMO_FROM_NOTIFICATIONS] ?: true }
+    suspend fun setPromoFromNotifications(enabled: Boolean) {
+        context.deviceDataStore.edit { it[Keys.PROMO_FROM_NOTIFICATIONS] = enabled }
+    }
+
+    /**
+     * Собирать посылки из пушей (только известные сервисы доставки —
+     * [app.duo.home.core.parcel.ParcelApps]). Default true, как и у промокодов.
+     */
+    val parcelFromNotifications: Flow<Boolean> =
+        context.deviceDataStore.data.map { it[Keys.PARCEL_FROM_NOTIFICATIONS] ?: true }
+    suspend fun setParcelFromNotifications(enabled: Boolean) {
+        context.deviceDataStore.edit { it[Keys.PARCEL_FROM_NOTIFICATIONS] = enabled }
     }
 
     /** Ключ Gemini API для ИИ-функций: сортировщик ссылок, умный голосовой ввод. Только на устройстве. */

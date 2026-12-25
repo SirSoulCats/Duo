@@ -172,7 +172,11 @@ object DuoGlyphManager {
     }
 
     fun clearProgress() {
-        withSession("clear") { turnOff() }
+        // Без проверки enabled: выключение настройки не должно оставлять горящее кольцо
+        // (раньше clearProgress через withSession молча пропускался при выключенном тумблере).
+        mainHandler.removeCallbacks(autoOff)
+        runCatching { manager?.turnOff() }
+            .onFailure { Log.d(TAG, "clearProgress skipped: ${it.message}") }
     }
 
     /** Показать паттерн (настройки «Глифы», уведомления) и погасить после анимации. */
@@ -195,8 +199,14 @@ object DuoGlyphManager {
         }
     }
 
-    /** Погасить все глифы (кнопка «Выключить» в настройках). */
+    /**
+     * Погасить все глифы (кнопка «Погасить» и выключение настройки).
+     * Сознательно без проверки [enabled]: гасить можно всегда, иначе выключенный
+     * тумблер оставлял горящий прогресс навсегда (25.12.2026).
+     */
     fun turnOffAll() {
-        withSession("turnOff") { turnOff() }
+        mainHandler.removeCallbacks(autoOff)
+        runCatching { manager?.turnOff() }
+            .onFailure { Log.d(TAG, "turnOffAll skipped: ${it.message}") }
     }
 }

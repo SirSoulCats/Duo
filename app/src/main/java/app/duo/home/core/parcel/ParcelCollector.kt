@@ -23,6 +23,11 @@ import javax.inject.Singleton
  * Правила: дедуп по трек-номеру (обновление существующей записи вместо дубля),
  * прибытие переводит статус «ожидается» → «забрать» и шлёт уведомление канала
  * «Посылка приехала». Обработка только на телефоне.
+ *
+ * С 25.12.2026 (решение владельца): пуши разбираются только с включённой настройкой
+ * «Посылки из уведомлений» и только от известных сервисов доставки ([ParcelApps]) —
+ * раньше любой 13-значный номер в любом пуше создавал посылку. Уведомление о себе
+ * шлём только при прибытии; тихое добавление в список — без шума.
  */
 @Singleton
 class ParcelCollector @Inject constructor(
@@ -37,12 +42,16 @@ class ParcelCollector @Inject constructor(
     /** Пуш от другого приложения (обычно приложение магазина/ПВЗ). */
     suspend fun ingestNotification(packageName: String, title: String?, body: String?) {
         if (packageName == context.packageName) return
+        if (!localState.parcelFromNotifications.first()) return
         val raw = listOfNotNull(title?.trim(), body?.trim()).filter { it.isNotEmpty() }.joinToString(" — ")
         if (raw.isEmpty()) return
         val appName = runCatching {
             context.packageManager.getApplicationInfo(packageName, 0)
                 .loadLabel(context.packageManager).toString()
         }.getOrDefault(packageName)
+        // Только известные сервисы доставки/маркетплейсов: RuStore, игры и мессенджеры
+        // в посылки не разбираются, что бы ни было в тексте пуша.
+        if (!ParcelApps.isDeliveryApp(packageName, appName)) return
         ingest(raw, appName)
     }
 
@@ -105,16 +114,9 @@ class ParcelCollector @Inject constructor(
                         .joinToString(" · ").ifBlank { "Посылка прибыла в пункт выдачи" },
                     deepLink = "house",
                 )
-            } else {
-                sync.showOnce(
-                    key = "parcel_new:$key",
-                    channelId = DuoNotificationChannels.GENERAL,
-                    title = "Посылка в списке 📦",
-                    text = listOfNotNull(parsed.shop.takeIf { it.isNotBlank() }, parsed.track.takeIf { it.isNotBlank() })
-                        .joinToString(" · ").ifBlank { "Добавлено из сообщения" },
-                    deepLink = "house",
-                )
             }
+            // Без прибытия — тихо: запись в списке без уведомления себе (25.12.2026).
+            // Раньше каждый авто-добавленный мусор спамил «Посылка в списке 📦».
         }
     }
 

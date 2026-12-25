@@ -91,6 +91,8 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
 
     // Промо из уведомлений и СМС
     val promoFromSms by viewModel.promoFromSms.collectAsStateWithLifecycle()
+    val promoFromNotifications by viewModel.promoFromNotifications.collectAsStateWithLifecycle()
+    val parcelFromNotifications by viewModel.parcelFromNotifications.collectAsStateWithLifecycle()
     // Ключ Gemini для ИИ-функций
     val geminiKey by viewModel.geminiApiKey.collectAsStateWithLifecycle()
     var geminiHelp by remember { mutableStateOf(false) }
@@ -186,14 +188,52 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                 )
                 Spacer(Modifier.height(12.dp))
                 PermissionCard(
-                    title = "Промокоды из уведомлений",
+                    title = "Слушатель уведомлений (доступ)",
                     granted = listenerGranted,
-                    description = "Duo читает тексты пушей других приложений, находит в них промокоды и сам сохраняет их в список. Обработка только на телефоне — наружу ничего не уходит. Сначала Android 13–16 для APK потребует «Разрешить настройки с ограниченным доступом» (инструкция ниже).",
-                    actionText = if (listenerGranted) "Включено" else "Включить слушатель",
+                    description = "Системный доступ: Duo видит тексты пушей других приложений. Сам сбор включается тумблерами ниже — доступ только открывает дверь, ничего не собирает само по себе. Обработка только на телефоне. Сначала Android 13–16 для APK потребует «Разрешить настройки с ограниченным доступом» (инструкция ниже).",
+                    actionText = if (listenerGranted) "Включён — открыть" else "Выдать доступ",
                     onAction = {
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
                 )
+                Spacer(Modifier.height(12.dp))
+                DuoCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Промокоды из уведомлений", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (listenerGranted) "Находит промокоды в пушах и сам сохраняет их в список. Выключите — и слушатель будет игнорироваться, даже если доступ в Android выдан."
+                                else "Сначала выдайте доступ слушателя карточкой выше, иначе собирать нечего.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        DuoSwitch(
+                            checked = promoFromNotifications,
+                            onCheckedChange = { on -> viewModel.setPromoFromNotifications(on) },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Посылки из уведомлений", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (listenerGranted) "Только от известных сервисов доставки и маркетплейсов (Ozon, Wildberries, СДЭК, Boxberry…), и только при явных признаках посылки: трек, код пункта выдачи или «прибыла». Уведомление придёт только о прибытии."
+                                else "Сначала выдайте доступ слушателя карточкой выше, иначе собирать нечего.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        DuoSwitch(
+                            checked = parcelFromNotifications,
+                            onCheckedChange = { on -> viewModel.setParcelFromNotifications(on) },
+                        )
+                    }
+                }
                 // Онбординг после сохранения ключа (замечание 22.12): где искать кнопки ИИ.
                 if (geminiHelp) {
                     AlertDialog(
@@ -258,14 +298,15 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                                 Text("Задачи → календарь", style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Задачи со сроком появляются событиями в вашем основном Google Календаре на этом телефоне (на день или на время — с напоминанием за 30 минут), перенос срока двигает событие, а закрытая задача становится «✅ название». Только на этом устройстве.",
+                                    "Задачи со сроком появляются событиями в вашем основном Google Календаре на этом телефоне (на день или на время — с напоминанием за 30 минут), перенос срока двигает событие, а закрытая задача становится «✅ название». Только на этом устройстве." +
+                                        if (calendarLog && !calendarGranted) " Сейчас разрешение на календарь не выдано — без него не работает." else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
                             DuoSwitch(
-                                checked = calendarLog && calendarGranted,
+                                checked = calendarLog,
                                 onCheckedChange = { on ->
                                     if (!on) viewModel.setCalendarLog(false)
                                     else if (calendarGranted) viewModel.setCalendarLog(true)
@@ -281,14 +322,15 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                                 Text("СМС от магазинов", style = MaterialTheme.typography.titleMedium)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Промокоды и трек-номера посылок из входящих СМС Duo разбирает и сохраняет автоматически. Читаются только входящие, локально.",
+                                    "Промокоды и трек-номера посылок из входящих СМС Duo разбирает и сохраняет автоматически. Читаются только входящие, локально." +
+                                        if (promoFromSms && !smsGranted) " Сейчас разрешение на СМС не выдано — без него не работает." else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
                             DuoSwitch(
-                                checked = promoFromSms && smsGranted,
+                                checked = promoFromSms,
                                 onCheckedChange = { on ->
                                     if (!on) viewModel.setPromoFromSms(false)
                                     else if (smsGranted) viewModel.setPromoFromSms(true)

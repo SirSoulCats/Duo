@@ -35,10 +35,57 @@ class ParcelParserTest {
     }
 
     @Test
-    fun `thirteen digit track is recognized without carrier hint`() {
-        val p = ParcelParser.parse("Ваш заказ 7777123456789 в пути", today = today)
+    fun `thirteen digit number without parcel context is not a track`() {
+        // 25.12.2026: голое 13-значное число из пуша (id приложения, номер заказа) —
+        // не трек. Старое поведение создавало «посылки» из RuStore и маркетплейсов.
+        assertNull(ParcelParser.parse("Ваш заказ 7777123456789 в пути", today = today))
+    }
+
+    @Test
+    fun `thirteen digit track with parcel context is recognized`() {
+        val p = ParcelParser.parse("Трек-номер 7777123456789, посылка в пути", today = today)
         assertNotNull(p)
         assertEquals("7777123456789", p!!.track)
+    }
+
+    @Test
+    fun `app update push with long number is not a parcel`() {
+        // RuStore-подобный пуш: «доступно обновление» + длинный код приложения.
+        assertNull(
+            ParcelParser.parse(
+                "RuStore: доступно обновление приложения. Код приложения: 1234567890123",
+                today = today,
+            ),
+        )
+    }
+
+    @Test
+    fun `bare available wording is not arrival`() {
+        // «Доступен к заказу» — не прибытие: нужно «к выдаче/получению».
+        assertNull(ParcelParser.parse("Товар снова доступен к заказу, успейте купить", today = today))
+    }
+
+    @Test
+    fun `pickup arrival wording counts as arrival`() {
+        val p = ParcelParser.parse(
+            "Ozon: посылка доступна к выдаче в пункте выдачи, код получения: 4821",
+            fallbackShop = "Ozon",
+            today = today,
+        )
+        assertNotNull(p)
+        assertEquals(true, p!!.arrival)
+        assertEquals("4821", p.pickupCode)
+    }
+
+    @Test
+    fun `promo text with code and address is not a parcel`() {
+        // Промо-гард: скидка + код + адрес ПВЗ без трека — не посылка (25.12.2026).
+        assertNull(
+            ParcelParser.parse(
+                "Скидка 30%! Ваш код: 123456, адрес пункта выдачи: ул. Мира, 5",
+                today = today,
+            ),
+        )
     }
 
     @Test
