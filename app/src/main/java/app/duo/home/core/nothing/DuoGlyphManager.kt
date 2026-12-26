@@ -118,6 +118,7 @@ object DuoGlyphManager {
                     serviceConnected = false
                     sessionOpen = false
                     runCatching { m.closeSession() }
+                        .onFailure { Log.w(TAG, "closeSession failed: ${it.message}") }
                     Log.d(TAG, "glyph service disconnected")
                 }
             })

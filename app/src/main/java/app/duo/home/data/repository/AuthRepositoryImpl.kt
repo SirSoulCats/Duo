@@ -4,7 +4,7 @@ import android.content.Context
 import app.duo.home.core.security.CredentialVault
 import app.duo.home.core.security.FamilyCrypto
 import app.duo.home.core.util.Dates
-import app.duo.home.core.util.DevResetGuard
+import app.duo.home.core.util.CacheClearGuard
 import app.duo.home.data.firestore.FirestorePaths
 import app.duo.home.data.firestore.toMemberOrNull
 import app.duo.home.data.preferences.LocalStatePreferences
@@ -68,7 +68,7 @@ class AuthRepositoryImpl @Inject constructor(
      * 3) чистим локальные данные аккаунта (ключи DataStore);
      * 4) сохранённую пару не трогаем, но автоматически входить обратно не будем,
      *    ключи шифрования семьи забываем;
-     * 5) офлайн-кэш Firestore — через флаг + рестарт (DevResetGuard): `clearPersistence()`
+     * 5) офлайн-кэш Firestore — через флаг + рестарт (CacheClearGuard): `clearPersistence()`
      *    невозможен при активных слушателях, а они ещё живут в момент выхода; кэш
      *    чистится при следующем старте, до запуска Firestore SDK.
      */
@@ -80,7 +80,7 @@ class AuthRepositoryImpl @Inject constructor(
         vault.markManualSignOut()
         familyCrypto.reset()
         auth.signOut()
-        DevResetGuard.scheduleCacheClearAndRestart(context)
+        CacheClearGuard.scheduleCacheClearAndRestart(context)
     }
 
     /** Убирает запись текущего устройства (вместе с FCM-токеном) из `users/{uid}.devices`. */

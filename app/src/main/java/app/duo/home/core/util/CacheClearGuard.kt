@@ -15,8 +15,10 @@ import com.google.firebase.firestore.FirebaseFirestore
  * Старый «автосброс каждой новой сборки» и «Сбросить всё» из экрана разработчика
  * удалены при подготовке к релизу (22.12.2026) — см. docs/SECURITY.md.
  */
-object DevResetGuard {
-    private const val TAG = "DevResetGuard"
+object CacheClearGuard {
+    private const val TAG = "CacheClearGuard"
+    // Имя файла prefs НЕ менять: флаг, выставленный старой версией перед перезапуском,
+    // должен прочитаться новой после обновления (совместимость через рестарт процесса).
     private const val PREFS = "duo_dev_reset"
     private const val KEY_CLEAR_CACHE = "clear_cache"
 

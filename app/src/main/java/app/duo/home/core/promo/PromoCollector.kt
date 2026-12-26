@@ -1,6 +1,7 @@
 package app.duo.home.core.promo
 
 import android.content.Context
+import android.util.Log
 import app.duo.home.core.util.SmartClipboard
 import app.duo.home.data.model.Promocode
 import app.duo.home.data.preferences.LocalStatePreferences
@@ -41,7 +42,7 @@ class PromoCollector @Inject constructor(
         val appName = runCatching {
             context.packageManager.getApplicationInfo(packageName, 0)
                 .loadLabel(context.packageManager).toString()
-        }.getOrDefault(packageName)
+        }.getOrElse { Log.w(TAG, "Не вышло имя приложения $packageName: ${it.message}"); packageName }
         save(raw, source = "notif:$packageName", fallbackShop = appName)
     }
 
@@ -78,6 +79,7 @@ class PromoCollector @Inject constructor(
     }
 
     companion object {
+        private const val TAG = "PromoCollector"
         internal const val NOTIFICATION_ID = 94073
 
         /** Чистая сборка промокода из сырого текста; `null` — явного промокода в тексте нет. */
