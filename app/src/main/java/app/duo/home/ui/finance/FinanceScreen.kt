@@ -328,7 +328,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    if (day.total > 0) Text(FinanceMath.money(day.total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (day.total > 0) Text(FinanceMath.moneyK(day.total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(day.items, key = { it.id }, contentType = { "expense" }) { e -> ExpenseRow(e, s, onClick = { viewModel.openExpenseView(e) }) }
@@ -364,7 +364,7 @@ private fun ExpenseRow(e: Expense, s: FinanceUiState, onClick: () -> Unit) {
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Text(FinanceMath.moneyExact(e.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(FinanceMath.moneyExactK(e.amountK), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -407,14 +407,14 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 DuoLabel("Потрачено за месяц")
-                Text(FinanceMath.money(summary.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(FinanceMath.moneyK(summary.total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             Text("${summary.count} ${KitchenViewModel.plural(summary.count, "трата", "траты", "трат")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        val budget = s.settings.monthlyBudget
+        val budget = s.settings.monthlyBudgetK
         if (budget > 0) {
             Spacer(Modifier.height(6.dp))
-            val frac = (summary.total / budget).toFloat().coerceIn(0f, 1f)
+            val frac = (summary.total.toFloat() / budget).coerceIn(0f, 1f)
             LinearProgressIndicator(
                 progress = { frac },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
@@ -422,7 +422,7 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Text(
-                if (summary.total > budget) "Бюджет ${FinanceMath.money(budget)} превышен на ${FinanceMath.money(summary.total - budget)}" else "Осталось ${FinanceMath.money(budget - summary.total)} из ${FinanceMath.money(budget)}",
+                if (summary.total > budget) "Бюджет ${FinanceMath.moneyK(budget)} превышен на ${FinanceMath.moneyK(summary.total - budget)}" else "Осталось ${FinanceMath.moneyK(budget - summary.total)} из ${FinanceMath.moneyK(budget)}",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
             )
             // PR-6: темп (Cashew pace) — сколько «по плану» к сегодня и прогноз к концу месяца.
@@ -430,8 +430,8 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                 Spacer(Modifier.height(4.dp))
                 val diff = summary.total - p.expectedByNow
                 Text(
-                    (if (p.overPace) "Темп: быстрее плана на ${FinanceMath.money(diff)}" else "Темп: в плане, запас ${FinanceMath.money(-diff)}") +
-                        " · прогноз ${FinanceMath.money(p.forecast)} к концу месяца",
+                    (if (p.overPace) "Темп: быстрее плана на ${FinanceMath.moneyK(diff)}" else "Темп: в плане, запас ${FinanceMath.moneyK(-diff)}") +
+                        " · прогноз ${FinanceMath.moneyK(p.forecast)} к концу месяца",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (p.overPace) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -444,10 +444,10 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                 // У3: тап по пилюле — фильтр «кто платил» (повторный тап — снять).
                 s.me?.let { me ->
                     PayerBadge(uid = me.uid, s = s, selected = s.filterPayer == me.uid, modifier = Modifier.clickable { viewModel.setPayerFilter(me.uid) })
-                    Text(FinanceMath.money(summary.paidByMe), style = MaterialTheme.typography.bodySmall)
+                    Text(FinanceMath.moneyK(summary.paidByMe), style = MaterialTheme.typography.bodySmall)
                 }
                 PayerBadge(uid = s.partner.uid, s = s, selected = s.filterPayer == s.partner.uid, modifier = Modifier.clickable { viewModel.setPayerFilter(s.partner.uid) })
-                Text(FinanceMath.money(summary.paidByPartner), style = MaterialTheme.typography.bodySmall)
+                Text(FinanceMath.moneyK(summary.paidByPartner), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (summary.byCategory.isNotEmpty()) {
@@ -468,7 +468,7 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                     Column(Modifier.weight(1f)) {
                         Row {
                             Text(c.category, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Text("${FinanceMath.money(c.total)} · ${(c.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${FinanceMath.moneyK(c.total)} · ${(c.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         LinearProgressIndicator(
                             progress = { c.share.toFloat() },
@@ -477,12 +477,12 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         )
                         // PR-6: лимит категории — строка «Лимит … · осталось/превышен».
-                        val limit = s.settings.categoryLimits[c.category] ?: 0.0
+                        val limit = s.settings.categoryLimitKopecks(c.category) ?: 0L
                         if (limit > 0) {
                             val left = limit - c.total
                             Text(
-                                "Лимит ${FinanceMath.money(limit)} · " +
-                                    if (left >= 0) "осталось ${FinanceMath.money(left)}" else "превышен на ${FinanceMath.money(-left)}",
+                                "Лимит ${FinanceMath.moneyK(limit)} · " +
+                                    if (left >= 0) "осталось ${FinanceMath.moneyK(left)}" else "превышен на ${FinanceMath.moneyK(-left)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -502,7 +502,7 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                         Icon(
                             DuoIcons.FilledFlag,
                             contentDescription = "Лимит категории",
-                            tint = if ((s.settings.categoryLimits[c.category] ?: 0.0) > 0) {
+                            tint = if ((s.settings.categoryLimitKopecks(c.category) ?: 0L) > 0) {
                                 DuoTheme.style.accent
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
@@ -515,7 +515,7 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                     c.subs.forEach { sub ->
                         val subSelected = s.filterCategory == c.category && s.filterSubcategory == sub.subcategory
                         val subLimit = if (sub.subcategory.isNotBlank()) {
-                            s.settings.subcategoryLimits[ExpenseCategories.subLimitKey(c.category, sub.subcategory)] ?: 0.0
+                            s.settings.subcategoryLimitKopecks(ExpenseCategories.subLimitKey(c.category, sub.subcategory)) ?: 0L
                         } else 0.0
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -530,13 +530,13 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                             Column(Modifier.weight(1f)) {
                                 Row {
                                     Text(sub.subcategory.ifBlank { "Без подкатегории" }, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                    Text("${FinanceMath.money(sub.total)} · ${(sub.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${FinanceMath.moneyK(sub.total)} · ${(sub.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (subLimit > 0) {
                                     val left = subLimit - sub.total
                                     Text(
-                                        "Лимит ${FinanceMath.money(subLimit)} · " +
-                                            if (left >= 0) "осталось ${FinanceMath.money(left)}" else "превышен на ${FinanceMath.money(-left)}",
+                                        "Лимит ${FinanceMath.moneyK(subLimit)} · " +
+                                            if (left >= 0) "осталось ${FinanceMath.moneyK(left)}" else "превышен на ${FinanceMath.moneyK(-left)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                                         modifier = Modifier.padding(top = 2.dp),
@@ -577,7 +577,7 @@ private fun PinnedRow(s: FinanceUiState, viewModel: FinanceViewModel) {
                 AssistChip(
                     onClick = { viewModel.quickAdd(p) },
                     label = {
-                        Text("${s.categoryEmoji(p.category)} ${p.title} · ${FinanceMath.money(p.amount)}", maxLines = 1)
+                        Text("${s.categoryEmoji(p.category)} ${p.title} · ${FinanceMath.moneyK(p.amountK)}", maxLines = 1)
                     },
                     trailingIcon = {
                         IconButton(onClick = { viewModel.unpin(index) }, modifier = Modifier.size(30.dp)) {
@@ -697,7 +697,7 @@ private fun PaymentsList(s: FinanceUiState, viewModel: FinanceViewModel) {
                 DuoLabel(FinanceMath.monthTitle(s.month))
                 val left = s.recurring.count { !it.paid }
                 Text(
-                    if (s.recurring.isEmpty()) "Регулярных платежей пока нет" else if (left == 0) "Всё оплачено 🎉" else "Осталось $left из ${s.recurring.size}" + if (unpaid > 0) " · ${FinanceMath.money(unpaid)}" else "",
+                    if (s.recurring.isEmpty()) "Регулярных платежей пока нет" else if (left == 0) "Всё оплачено 🎉" else "Осталось $left из ${s.recurring.size}" + if (unpaid > 0) " · ${FinanceMath.moneyK(unpaid)}" else "",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
                 Text("ЖКХ, интернет, аренда, подписки. Напомним за 5, 3, 2 дня и за день до срока; «Оплачено» записывает трату и запоминает, кто платил.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -737,7 +737,7 @@ private fun RecurringRow(st: RecurringStatus, s: FinanceUiState, viewModel: Fina
                     else -> "до ${st.dueDate.format(shortDate)} · через ${st.daysLeft} ${KitchenViewModel.plural(st.daysLeft, "день", "дня", "дней")}"
                 }
                 Text(
-                    listOf(if (r.amount > 0) FinanceMath.money(r.amount) else "сумма при оплате", "${r.dayOfMonth}-го", due).joinToString(" · "),
+                    listOf(if (r.amountK > 0) FinanceMath.moneyExactK(r.amountK) else "сумма при оплате", "${r.dayOfMonth}-го", due).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (st.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -769,11 +769,11 @@ private fun MetersList(s: FinanceUiState, viewModel: FinanceViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            val lastCost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0.0 }
+            val lastCost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0L }
             DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = DuoTheme.style.accent.copy(alpha = 0.10f), contentPadding = PaddingValues(14.dp)) {
                 DuoLabel("Показания")
                 Text(
-                    if (lastCost > 0) "За последний период ≈ ${FinanceMath.money(lastCost)} по тарифам" else "Вносите показания раз в месяц — посчитаем расход и примерную сумму по тарифам",
+                    if (lastCost > 0) "За последний период ≈ ${FinanceMath.moneyK(lastCost)} по тарифам" else "Вносите показания раз в месяц — посчитаем расход и примерную сумму по тарифам",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -802,7 +802,7 @@ private fun MeterCard(t: MeterType, s: FinanceUiState, viewModel: FinanceViewMod
                 Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (last == null) "Показаний ещё нет" else "${FinanceMath.formatReading(last.reading.value)} ${t.unit} · ${app.duo.home.core.util.Dates.epochMillisToLocalDate(last.reading.date).format(shortDate)}" +
-                        (last.delta?.let { d -> " · расход ${FinanceMath.formatReading(d)} ${t.unit}" + (last.cost?.let { c -> " ≈ ${FinanceMath.money(c)}" } ?: "") } ?: ""),
+                        (last.delta?.let { d -> " · расход ${FinanceMath.formatReading(d)} ${t.unit}" + (last.cost?.let { c -> " ≈ ${FinanceMath.moneyK(c)}" } ?: "") } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text("тариф ${FinanceMath.formatReading(s.tariff(t))} ₽/${t.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,4 +1,5 @@
 package app.duo.home.data.model
+import com.google.firebase.firestore.Exclude
 
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -237,11 +238,18 @@ object ExpenseCategories {
  */
 data class PinnedExpense(
     val title: String = "",
+    /** Легаси-сумма в рублях — см. Expense.amount. */
     val amount: Double = 0.0,
+    /** Сумма в копейках; null — старый документ настроек. */
+    val amountKopecks: Long? = null,
     val category: String = "",
     /** Ф2: подкатегория внутри [category] (имя); пустая — у категории нет подкатегорий. */
     val subcategory: String = "",
-)
+) {
+    /** Сумма в копейках: приоритет новому полю, fallback — легаси-рубли. */
+    @get:Exclude
+    val amountK: Long get() = amountKopecks ?: app.duo.home.core.util.Money.rublesToKopecks(amount)
+}
 
 /** Типы счётчиков. */
 enum class MeterType(val id: String, val title: String, val short: String, val emoji: String, val unit: String, val defaultTariff: Double) {
@@ -251,6 +259,9 @@ enum class MeterType(val id: String, val title: String, val short: String, val e
     ELECTRIC_NIGHT("electric_night", "Электричество (ночь)", "Свет ночь", "🌙", "кВт·ч", 3.0),
     GAS("gas", "Газ", "Газ", "🔥", "м³", 8.0),
     HEAT("heat", "Отопление", "Тепло", "🌡️", "Гкал", 2500.0);
+
+    /** Дефолтный тариф в копейках за единицу (для новых тарифов-копеек). */
+    val defaultTariffKopecks: Long get() = app.duo.home.core.util.Money.rublesToKopecks(defaultTariff)
 
     companion object {
         val DEFAULT: List<MeterType> = listOf(COLD, HOT, ELECTRIC)
@@ -264,7 +275,10 @@ enum class MeterType(val id: String, val title: String, val short: String, val e
  */
 data class FnsReceipt(
     val dateTime: LocalDateTime?,
+    /** Сумма чека в рублях (Double — только для совместимости/отображения на переходный период). */
     val sum: Double,
+    /** Сумма чека в копейках: точный парс строки «s=...» без Double (пакет «Деньги в копейках», M1). */
+    val sumKopecks: Long = 0L,
     val fn: String,
     val fd: String,
     val fp: String,
@@ -286,8 +300,9 @@ data class FnsReceipt(
                 if (idx <= 0) null else part.substring(0, idx).trim().lowercase() to part.substring(idx + 1).trim()
             }.toMap()
             val sumStr = params["s"] ?: return null
+            val sumKopecks = app.duo.home.core.util.Money.parseRublesToKopecks(sumStr) ?: return null
+            if (sumKopecks <= 0) return null
             val sum = sumStr.replace(',', '.').toDoubleOrNull() ?: return null
-            if (sum <= 0) return null
             val fn = params["fn"].orEmpty()
             if (fn.isBlank() && params["t"].isNullOrBlank()) return null
             val t = params["t"].orEmpty()
@@ -300,6 +315,7 @@ data class FnsReceipt(
             return FnsReceipt(
                 dateTime = dt,
                 sum = sum,
+                sumKopecks = sumKopecks,
                 fn = fn,
                 fd = params["i"].orEmpty(),
                 fp = params["fp"].orEmpty(),

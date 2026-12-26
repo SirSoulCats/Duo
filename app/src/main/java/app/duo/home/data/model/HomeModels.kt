@@ -510,7 +510,10 @@ data class MenuPlanEntry(
 data class Expense(
     @DocumentId val id: String = "",
     val title: String = "",
+    /** Легаси-сумма в рублях (Double): читается только из старых документов; новые записи дублируют сюда amountKopecks ради отката на старую версию. */
     val amount: Double = 0.0,
+    /** Сумма в копейках (пакет «Деньги в копейках»): null — старый документ, берём [amount]. */
+    val amountKopecks: Long? = null,
     val paidByUid: String = "",
     /** Историческое поле (деление трат убрано в 0.6.2 — в паре никто никому не должен). Не используется. */
     val splitRatio: Double = 0.5,
@@ -533,6 +536,9 @@ data class Expense(
 ) {
     @get:Exclude
     val isSettle: Boolean get() = kind == KIND_SETTLE
+    /** Сумма в копейках: приоритет новому полю, fallback — легаси-рубли. */
+    @get:Exclude
+    val amountK: Long get() = amountKopecks ?: app.duo.home.core.util.Money.rublesToKopecks(amount)
 
     @get:Exclude
     val emoji: String get() = if (isSettle) "🤝" else ExpenseCategories.emojiFor(category)
@@ -547,8 +553,10 @@ data class Expense(
 data class RecurringPayment(
     @DocumentId val id: String = "",
     val title: String = "",
-    /** Ожидаемая сумма (0 — каждый раз разная, вводим при оплате). */
+    /** Ожидаемая сумма (0 — каждый раз разная, вводим при оплате). Легаси в рублях — см. Expense.amountKopecks. */
     val amount: Double = 0.0,
+    /** Сумма в копейках; null — старый документ. */
+    val amountKopecks: Long? = null,
     val dayOfMonth: Int = 1,
     val category: String = "ЖКХ",
     val active: Boolean = true,
@@ -562,7 +570,11 @@ data class RecurringPayment(
     val note: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-)
+) {
+    /** Ожидаемая сумма в копейках: приоритет новому полю, fallback — легаси-рубли. */
+    @get:Exclude
+    val amountK: Long get() = amountKopecks ?: app.duo.home.core.util.Money.rublesToKopecks(amount)
+}
 
 /** `meterReadings/{readingId}` — показание счётчика. */
 data class MeterReading(
@@ -578,12 +590,16 @@ data class MeterReading(
 
 /** `financeSettings/main` — тарифы и настройки финансов семьи. */
 data class FinanceSettings(
-    /** Тариф за единицу по типу счётчика (₽ за м³ / кВт·ч). */
+    /** Тариф за единицу по типу счётчика (₽ за м³ / кВт·ч). Легаси — см. tariffsKopecks. */
     val tariffs: Map<String, Double> = emptyMap(),
+    /** Тарифы в копейках за единицу (пакет «Деньги в копейках»). */
+    val tariffsKopecks: Map<String, Long> = emptyMap(),
     /** Какие счётчики есть в квартире (id типов). Пусто — холодная, горячая, электро. */
     val meters: List<String> = emptyList(),
-    /** Месячный бюджет на общие траты (0 — не задан). */
+    /** Месячный бюджет на общие траты (0 — не задан). Легаси в рублях — см. monthlyBudgetKopecks. */
     val monthlyBudget: Double = 0.0,
+    /** Бюджет в копейках; null — старый документ. */
+    val monthlyBudgetKopecks: Long? = null,
     /** Пользовательские категории трат семьи (добавляются в редакторе траты). */
     val customCategories: List<ExpenseCategories.CustomCategory> = emptyList(),
     /** У4 (фидбек 24.12): убранные из списка встроенные категории (имена); история трат сохраняется. */
@@ -595,6 +611,8 @@ data class FinanceSettings(
      * Показываются в статистике месяца вместе с темпом.
      */
     val categoryLimits: Map<String, Double> = emptyMap(),
+    /** Лимиты категорий в копейках. */
+    val categoryLimitsKopecks: Map<String, Long> = emptyMap(),
     // ---- Ф2 «Подкатегории финансовых категорий» ----
     /** Свои подкатегории семьи: имя родителя → имена подкатегорий (для встроенных и своих родителей). */
     val customSubcategories: Map<String, List<String>> = emptyMap(),
@@ -604,10 +622,28 @@ data class FinanceSettings(
     val renamedSubcategories: Map<String, Map<String, String>> = emptyMap(),
     /** Лимиты подкатегорий (Ф2): ключ «Родитель/Подкатегория» → сумма в месяц (0/нет ключа — лимита нет). */
     val subcategoryLimits: Map<String, Double> = emptyMap(),
+    /** Лимиты подкатегорий в копейках. */
+    val subcategoryLimitsKopecks: Map<String, Long> = emptyMap(),
     /** Закреплённые быстрые траты (PR-6): тап = запись траты. */
     val pinned: List<PinnedExpense> = emptyList(),
     val updatedAt: Long = 0L,
-)
+) {
+    /** Бюджет в копейках: приоритет новому полю, fallback — легаси-рубли. */
+    @get:Exclude
+    val monthlyBudgetK: Long get() = monthlyBudgetKopecks ?: app.duo.home.core.util.Money.rublesToKopecks(monthlyBudget)
+
+    /** Тариф в копейках за единицу по типу счётчика или null, если не задан ни в новом, ни в легаси поле. */
+    fun tariffKopecks(typeId: String): Long? =
+        tariffsKopecks[typeId] ?: tariffs[typeId]?.let { app.duo.home.core.util.Money.rublesToKopecks(it) }
+
+    /** Лимит категории в копейках или null (нет лимита). */
+    fun categoryLimitKopecks(category: String): Long? =
+        categoryLimitsKopecks[category] ?: categoryLimits[category]?.let { app.duo.home.core.util.Money.rublesToKopecks(it) }
+
+    /** Лимит подкатегории («Родитель/Подкатегория») в копейках или null. */
+    fun subcategoryLimitKopecks(key: String): Long? =
+        subcategoryLimitsKopecks[key] ?: subcategoryLimits[key]?.let { app.duo.home.core.util.Money.rublesToKopecks(it) }
+}
 
 /** `promocodes/{promoHashId}` — id = sha1(shop + code) для дедупликации между телефонами. */
 data class Promocode(

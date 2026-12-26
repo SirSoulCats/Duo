@@ -819,11 +819,11 @@ private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit, onOpen: ()
 }
 
 @Composable
-private fun FinanceCard(monthTotal: Double, paidByMe: Double, paidByPartner: Double, partner: Member?, onClick: () -> Unit) {
+private fun FinanceCard(monthTotal: Long, paidByMe: Long, paidByPartner: Long, partner: Member?, onClick: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         CardTitle("💸", "Финансы") { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) }
         Spacer(Modifier.height(6.dp))
-        if (monthTotal <= 0.0) {
+        if (monthTotal <= 0L) {
             Hint("Расходов в этом месяце пока нет. Записать трату или отсканировать чек — во вкладке «Финансы».")
         } else {
             Text("За месяц: ${money(monthTotal)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -833,4 +833,4 @@ private fun FinanceCard(monthTotal: Double, paidByMe: Double, paidByPartner: Dou
     }
 }
 
-private fun money(v: Double): String = "${v.roundToInt().toString().reversed().chunked(3).joinToString(" ").reversed()} ₽"
+private fun money(kopecks: Long): String = app.duo.home.core.util.Money.formatKopecks(kopecks)
