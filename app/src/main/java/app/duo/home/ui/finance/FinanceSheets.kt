@@ -60,6 +60,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import app.duo.home.core.designsystem.DuoIcons
+import kotlin.math.roundToLong
 
 private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 
@@ -783,7 +784,7 @@ fun ReadingDialog(initialType: MeterType, s: FinanceUiState, viewModel: FinanceV
                 )
                 if (last != null && parsed != null && parsed >= last.value) {
                     val d = parsed - last.value
-                    Text("Расход ${FinanceMath.formatReading(d)} ${t.unit} ≈ ${FinanceMath.moneyK(kotlin.math.round(d * s.tariffK(t)))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Расход ${FinanceMath.formatReading(d)} ${t.unit} ≈ ${FinanceMath.moneyK((d * s.tariffK(t)).roundToLong())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Дата", modifier = Modifier.weight(1f))
