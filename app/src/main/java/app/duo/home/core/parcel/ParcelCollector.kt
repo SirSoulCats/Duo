@@ -43,7 +43,7 @@ class ParcelCollector @Inject constructor(
     suspend fun ingestNotification(packageName: String, title: String?, body: String?) {
         if (packageName == context.packageName) return
         if (!localState.parcelFromNotifications.first()) return
-        val raw = listOfNotNull(title?.trim(), body?.trim()).filter { it.isNotEmpty() }.joinToString(" — ")
+        val raw = app.duo.home.core.util.NotificationText.joinTitleBody(title, body)
         if (raw.isEmpty()) return
         val appName = runCatching {
             context.packageManager.getApplicationInfo(packageName, 0)
