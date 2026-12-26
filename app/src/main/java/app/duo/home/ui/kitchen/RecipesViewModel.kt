@@ -125,6 +125,9 @@ data class RecipesUiState(
     val autoMenuOpen: Boolean = false,
     val autoPlanning: Boolean = false,
     val message: String? = null,
+    /** Undo-снекбар экрана кухни: удаление рецепта / очистка меню. */
+    val undoMessage: String? = null,
+    val undoAction: (() -> Unit)? = null,
 ) {
     val isCurrentWeek: Boolean get() = weekStart == LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 }
@@ -255,15 +258,25 @@ class RecipesViewModel @Inject constructor(
     /** Очистить день (или всю неделю при [date] == null) — одним WriteBatch. */
     fun clearMenuRange(date: LocalDate?) {
         val fid = familyId ?: return
-        val ids = state.value.week.filter { date == null || it.date == date }.flatMap { d -> d.entries.values.map { it.id } }
+        val cleared = state.value.week.filter { date == null || it.date == date }.flatMap { d -> d.entries.values }
+        val ids = cleared.map { it.id }
         ui.update { it.copy(confirmClearMenu = false) }
         if (ids.isEmpty()) { ui.update { it.copy(message = "Здесь и так пусто") }; return }
         viewModelScope.launch {
             recipes.clearMenuMany(fid, ids).fold(
-                onSuccess = { n -> haptics.success(); ui.update { it.copy(message = if (date == null) "Меню недели очищено · $n" else "Меню на ${Dates.human(Dates.toIso(date))} очищено") } },
+                onSuccess = { n ->
+                    haptics.success()
+                    val text = if (date == null) "Меню недели очищено · $n" else "Меню на ${Dates.human(Dates.toIso(date))} очищено"
+                    ui.update { it.copy(undoMessage = text, undoAction = { restoreMenuEntries(cleared) }) }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
         }
+    }
+
+    private fun restoreMenuEntries(entries: List<MenuPlanEntry>) {
+        val fid = familyId ?: return
+        viewModelScope.launch { recipes.setMenuAll(fid, entries) }
     }
 
     // ---------------------------------------------------------------- карточка
@@ -280,8 +293,34 @@ class RecipesViewModel @Inject constructor(
     fun delete(recipe: Recipe) {
         val fid = familyId ?: return
         viewModelScope.launch {
-            recipes.delete(fid, recipe.id).onSuccess { ui.update { it.copy(open = null, editing = null, message = "Рецепт «${recipe.title}» удалён") } }
+            recipes.delete(fid, recipe.id).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update {
+                        it.copy(
+                            open = null,
+                            editing = null,
+                            undoMessage = "Рецепт «${recipe.title}» удалён",
+                            undoAction = { restoreRecipe(recipe) },
+                        )
+                    }
+                },
+                onFailure = { e -> ui.update { it.copy(message = "Не вышло удалить рецепт: ${e.message}") } },
+            )
         }
+    }
+
+    private fun restoreRecipe(recipe: Recipe) {
+        val fid = familyId ?: return
+        viewModelScope.launch { recipes.add(fid, recipe) }
+    }
+
+    fun consumeUndo() = ui.update { it.copy(undoMessage = null, undoAction = null) }
+
+    fun runUndo() {
+        val action = state.value.undoAction
+        consumeUndo()
+        action?.invoke()
     }
 
     /** Недостающие ингредиенты открытого рецепта — в список покупок (с пересчётом на порции). */
@@ -513,7 +552,17 @@ class RecipesViewModel @Inject constructor(
 
     fun clearMenu(entry: MenuPlanEntry) {
         val fid = familyId ?: return
-        viewModelScope.launch { recipes.clearMenu(fid, entry.id); ui.update { it.copy(pickFor = null) } }
+        viewModelScope.launch {
+            recipes.clearMenu(fid, entry.id).onSuccess {
+                ui.update {
+                    it.copy(
+                        pickFor = null,
+                        undoMessage = "Ячейка меню очищена",
+                        undoAction = { restoreMenuEntries(listOf(entry)) },
+                    )
+                }
+            }
+        }
     }
 
     /** Случайный рецепт в выбранную ячейку (любимые — чаще). */
