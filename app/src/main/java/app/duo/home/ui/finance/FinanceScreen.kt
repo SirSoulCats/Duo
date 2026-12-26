@@ -87,7 +87,6 @@ import app.duo.home.ui.home.DuoDatePickerDialog
 import app.duo.home.ui.kitchen.KitchenViewModel
 import app.duo.home.ui.pairing.QrScannerScreen
 import kotlinx.coroutines.launch
-
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter

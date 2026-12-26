@@ -81,7 +81,6 @@ import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.StockDepartment
 import app.duo.home.data.model.StockKind
 import app.duo.home.ui.house.HouseSection
-
 import java.time.LocalDate
 
 /** Стабильные contentType для ленивых списков кухни (меньше перекомпозиций при скролле). */
