@@ -2,8 +2,8 @@ package app.duo.home.ui.house
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,14 +82,15 @@ import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
+import app.duo.home.core.designsystem.DuoBase64Image
 import app.duo.home.core.designsystem.DuoCard
+import app.duo.home.core.designsystem.DuoIcons
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.DuoSkeleton
 import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.DuoBase64Image
 import app.duo.home.core.designsystem.rememberBase64Bitmap
 import app.duo.home.core.security.DuoBiometrics
 import app.duo.home.core.security.SecureWindow
@@ -102,7 +103,6 @@ import app.duo.home.sync.NotificationSync
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.io.File
 import java.time.LocalDate
-import app.duo.home.core.designsystem.DuoIcons
 
 /** 📄 Документы: сканы и номера семейных документов. Камера → FileProvider, галерея → PickMultipleVisualMedia, WebP ≤ 1024 px. */
 @Composable

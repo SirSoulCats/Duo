@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +64,7 @@ import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoIcons
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
@@ -71,6 +72,7 @@ import app.duo.home.core.designsystem.DuoSkeleton
 import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.voice.VoiceMicIcon
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PantryItem
 import app.duo.home.data.model.ShoppingCatalog
@@ -78,10 +80,8 @@ import app.duo.home.data.model.ShoppingInput
 import app.duo.home.data.model.ShoppingItem
 import app.duo.home.data.model.StockDepartment
 import app.duo.home.data.model.StockKind
-import app.duo.home.core.voice.VoiceMicIcon
 import app.duo.home.ui.house.HouseSection
 import java.time.LocalDate
-import app.duo.home.core.designsystem.DuoIcons
 
 /** Стабильные contentType для ленивых списков кухни (меньше перекомпозиций при скролле). */
 internal object KitchenContent {
