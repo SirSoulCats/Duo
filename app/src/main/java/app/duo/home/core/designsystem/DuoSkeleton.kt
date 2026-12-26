@@ -77,7 +77,7 @@ fun DuoSkeleton(
 
 /** Строка-скелетон: кружок «чекбокса» + две полоски текста. */
 @Composable
-private fun SkeletonTaskRow(modifier: Modifier = Modifier) {
+fun SkeletonListRow(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -99,8 +99,8 @@ fun DashboardSkeleton(modifier: Modifier = Modifier) {
         repeat(3) {
             DuoSkeleton(Modifier.fillMaxWidth().height(104.dp))
         }
-        SkeletonTaskRow(Modifier.fillMaxWidth())
-        SkeletonTaskRow(Modifier.fillMaxWidth())
+        SkeletonListRow(Modifier.fillMaxWidth())
+        SkeletonListRow(Modifier.fillMaxWidth())
     }
 }
 
@@ -117,5 +117,18 @@ fun HouseSkeleton(modifier: Modifier = Modifier) {
             DuoSkeleton(Modifier.fillMaxWidth().height(72.dp))
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+/** Сколько строк показывает скелетон списка по умолчанию (шапка отдельно — в композициях экранов). */
+private const val SKELETON_ROWS = 5
+
+/** Столбик строк-скелетонов (списки задач, финансов, документов): ведущий блок + две полоски текста. */
+@Composable
+fun DuoSkeletonRows(count: Int = SKELETON_ROWS, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(count) {
+            SkeletonListRow(Modifier.fillMaxWidth())
+        }
     }
 }

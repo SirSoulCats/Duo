@@ -1,58 +1,56 @@
 package app.duo.home.ui.house
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import app.duo.home.data.model.ShoppingCatalog
-import app.duo.home.ui.kitchen.KitchenSection
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,53 +58,58 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.res.stringResource
-import app.duo.home.R
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import android.content.Intent
-import android.net.Uri
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.duo.home.R
 import app.duo.home.core.designsystem.BackgroundKind
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoIcons
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoSkeleton
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.HouseSkeleton
+import app.duo.home.core.designsystem.rememberBase64Bitmap
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Parcel
+import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.WikiArticle
+import app.duo.home.ui.kitchen.KitchenSection
 import java.time.LocalDate
-import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Вкладка «Дом» (0.8.1): Bento-сетка 2×5 из 10 плиток с живыми бейджами (П.1: «Запасы» объединяет
@@ -483,122 +486,146 @@ private fun ParcelsSection(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent) }
-                    if (parcels.isEmpty()) {
+                    // Скелетон первого рендера (D1): пока грузится база (me), строки вместо пустоты.
+                    if (h.loading) {
+                        items(count = 6, key = { "skel_parcel_$it" }, contentType = { "skeleton" }) {
+                            DuoSkeleton(Modifier.fillMaxWidth().height(64.dp))
+                        }
+                    }
+                    if (!h.loading) {
+                        item(key = "parcels_h", contentType = "header") {
+                            DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent)
+                        }
+                    }
+                    if (parcels.isEmpty() && !h.loading) {
                         item(key = "parcels_empty", contentType = "empty") {
                             Text("Посылки приходят сами из СМС и уведомлений ПВЗ, добавляются QR-кодом плитки «QR посылки» или кнопкой «+ Посылка».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(parcels, key = { it.id }, contentType = { "parcel" }) { p ->
-                        // Свайп влево — удалить (undo-снекбар покажет ParcelsSection).
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    hub.deleteParcel(p)
-                                    true
-                                } else false
-                            },
-                        )
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            enableDismissFromStartToEnd = false,
-                            backgroundContent = {
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.errorContainer)
-                                        .padding(horizontal = 16.dp),
-                                    contentAlignment = Alignment.CenterEnd,
-                                ) {
-                                    Text(stringResource(R.string.parcel_delete_short), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
-                                }
-                            },
-                        ) {
-                        DuoCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { sheetParcelId = p.id },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
-                                val qrBitmap = remember(p.qrImageBase64Webp) {
-                                    if (p.qrImageBase64Webp.isBlank()) null else runCatching {
-                                        val bytes = android.util.Base64.decode(p.qrImageBase64Webp, android.util.Base64.DEFAULT)
-                                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                    }.getOrNull()
-                                }
-                                var qrZoom by remember { mutableStateOf(false) }
-                                if (qrBitmap != null) {
-                                    Image(
-                                        bitmap = qrBitmap.asImageBitmap(),
-                                        contentDescription = "QR посылки",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { qrZoom = true },
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = listOfNotNull(
-                                        p.barcodeValue.takeIf { it.isNotBlank() },
-                                        p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
-                                        p.pickupAddress.takeIf { it.isNotBlank() },
-                                        p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
-                                        p.comment.takeIf { it.isNotBlank() },
-                                    ).joinToString(" · ")
-                                    if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                                Spacer(Modifier.width(4.dp))
-                                // Ф11: одна кнопка — цикл ожидается → забрано → получено → ожидается.
-                                TextButton(
-                                    onClick = { hub.setParcelStatus(p, nextParcelStatus(p.status)) },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text(parcelStatusLabel(p.status))
-                                }
-                                if (qrZoom && qrBitmap != null) {
-                                    ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
+                    if (!h.loading) {
+                        items(parcels, key = { it.id }, contentType = { "parcel" }) { p ->
+                            // Свайп влево — удалить (undo-снекбар покажет ParcelsSection).
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { value ->
+                                    if (value == SwipeToDismissBoxValue.EndToStart) {
+                                        hub.deleteParcel(p)
+                                        true
+                                    } else false
+                                },
+                            )
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                enableDismissFromStartToEnd = false,
+                                backgroundContent = {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(MaterialTheme.colorScheme.errorContainer)
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.CenterEnd,
+                                    ) {
+                                        Text(stringResource(R.string.parcel_delete_short), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    }
+                                },
+                            ) {
+                            DuoCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { sheetParcelId = p.id },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
+                                    // D1: декод через общий кэш на IO; пока декодируется — скелетон-квадрат.
+                                    val qrBitmap = rememberBase64Bitmap(p.qrImageBase64Webp)
+                                    var qrZoom by remember { mutableStateOf(false) }
+                                    if (p.qrImageBase64Webp.isNotBlank()) {
+                                        if (qrBitmap != null) {
+                                            Image(
+                                                bitmap = qrBitmap,
+                                                contentDescription = "QR посылки",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(46.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { qrZoom = true },
+                                            )
+                                        } else {
+                                            DuoSkeleton(Modifier.size(46.dp), shape = RoundedCornerShape(8.dp))
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${p.shop.ifBlank { "Посылка" }} · ${p.status}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val sub = listOfNotNull(
+                                            p.barcodeValue.takeIf { it.isNotBlank() },
+                                            p.pickupCodeDigits.takeIf { it.isNotBlank() }?.let { "код $it" },
+                                            p.pickupAddress.takeIf { it.isNotBlank() },
+                                            p.storageDeadline?.let { "хранится до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" },
+                                            p.comment.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · ")
+                                        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    // Ф11: одна кнопка — цикл ожидается → забрано → получено → ожидается.
+                                    TextButton(
+                                        onClick = { hub.setParcelStatus(p, nextParcelStatus(p.status)) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text(parcelStatusLabel(p.status))
+                                    }
+                                    if (qrZoom && qrBitmap != null) {
+                                        ParcelQrZoomDialog(qrBitmap.asAndroidBitmap()) { qrZoom = false }
+                                    }
                                 }
                             }
-                        }
+                            }
                         }
                     }
-                    item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
-                    if (promocodes.isEmpty()) {
+                    if (!h.loading) {
+                        item(key = "promo_h", contentType = "header") {
+                            DuoLabel(
+                                "🎟️ Промокоды · ${promoActive}",
+                                modifier = Modifier.padding(top = 8.dp),
+                                color = DuoTheme.style.accent,
+                            )
+                        }
+                    }
+                    if (promocodes.isEmpty() && !h.loading) {
                         item(key = "promo_empty", contentType = "empty") {
                             Text("Сохраняйте промокоды из рассылок — скопированный код Duo подхватит сам на «Главной». Или добавьте вручную кнопкой «+ Промокод».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
-                        val clipboard = LocalClipboardManager.current
-                        DuoCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { clipboard.setText(AnnotatedString(promo.code)) },
-                            contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                            containerColor = if (promo.used) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${promo.shop} · ${promo.code}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (promo.used) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                                    val sub = listOfNotNull(promo.discount.takeIf { it.isNotBlank() }, promo.expiresAt?.let { "до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" }, "тап — скопировать").joinToString(" · ")
-                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!h.loading) {
+                        items(promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
+                            val clipboard = LocalClipboardManager.current
+                            DuoCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { clipboard.setText(AnnotatedString(promo.code)) },
+                                contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                containerColor = if (promo.used) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surface,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${promo.shop} · ${promo.code}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (promo.used) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                        val sub = listOfNotNull(promo.discount.takeIf { it.isNotBlank() }, promo.expiresAt?.let { "до ${Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(it)))}" }, "тап — скопировать").joinToString(" · ")
+                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(onClick = { hub.setPromoUsed(promo, !promo.used) }) { Text(if (promo.used) "Вернуть" else "Использован") }
                                 }
-                                TextButton(onClick = { hub.setPromoUsed(promo, !promo.used) }) { Text(if (promo.used) "Вернуть" else "Использован") }
                             }
                         }
                     }
-                    item(key = "links_h", contentType = "header") {
-                        // Ф11 (§3.3): ручное добавление — «+» прямо в шапке «Ссылки».
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            DuoLabel("🔗 Ссылки · ${links.size}", modifier = Modifier.weight(1f).padding(top = 8.dp), color = DuoTheme.style.accent)
-                            TextButton(onClick = { addLink = true }) { Text("+ Ссылка") }
+                    if (!h.loading) {
+                        item(key = "links_h", contentType = "header") {
+                            // Ф11 (§3.3): ручное добавление — «+» прямо в шапке «Ссылки».
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                DuoLabel("🔗 Ссылки · ${links.size}", modifier = Modifier.weight(1f).padding(top = 8.dp), color = DuoTheme.style.accent)
+                                TextButton(onClick = { addLink = true }) { Text("+ Ссылка") }
+                            }
                         }
                     }
-                    if (links.isEmpty()) {
+                    if (links.isEmpty() && !h.loading) {
                         item(key = "links_empty", contentType = "empty") {
                             Text("Ссылки приходят из «Поделиться → Duo» или добавляются кнопкой «+ Ссылка» — тап открывает их в браузере. Удалить можно крестиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

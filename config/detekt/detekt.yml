@@ -9,3 +9,9 @@ build:
 formatting:
   Indentation:
     indentSize: 4
+
+naming:
+  # Конвенция Duo: @Composable-функции — PascalCase (как весь UI-слой), прочие — camelCase.
+  # Дефолтный паттерн detekt допускает только camelCase; расширяем под обе конвенции.
+  FunctionNaming:
+    functionPattern: '([a-z][a-zA-Z0-9]*)|([A-Z][a-zA-Z0-9]*)'

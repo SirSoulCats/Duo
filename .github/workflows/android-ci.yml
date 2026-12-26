@@ -96,6 +96,7 @@ jobs:
       - name: Detekt (новые нарушения; существующие закрыты baseline)
         run: ./gradlew :app:detekt --console=plain
 
+
   firestore-rules:
     name: Firestore rules tests
     runs-on: ubuntu-latest

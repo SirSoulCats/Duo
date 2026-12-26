@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -65,15 +65,17 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.duo.home.core.designsystem.BackgroundKind
-import app.duo.home.core.security.SecureWindow
 import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
+import app.duo.home.core.designsystem.DuoIcons
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoSkeleton
+import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.parseHexColor
-import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.security.SecureWindow
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ExpenseCategories
@@ -89,7 +91,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import app.duo.home.core.designsystem.DuoIcons
 
 private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
 private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
@@ -122,7 +123,16 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
 
     DuoScreenContainer(kind = BackgroundKind.FINANCE) {
         if (s.loading) {
-            LoadingState()
+            // Скелетон первого рендера (D1): шапка + вкладки + карточка месяца + строки.
+            Column(
+                Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DuoSkeleton(Modifier.height(30.dp).width(170.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(44.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(128.dp))
+                DuoSkeletonRows()
+            }
             return@DuoScreenContainer
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
