@@ -41,7 +41,8 @@ object SmartClipboard {
         val clip = cm.primaryClip ?: return null
         if (clip.itemCount == 0) return null
         val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
-        return text.takeIf { it.isNotBlank() && it.length <= TextLimits.INPUT_MAX }
+        // B4: длинные тексты обрезаем (как analyze/parse), а не отклоняем целиком.
+        return text.take(TextLimits.INPUT_MAX).takeIf { it.isNotBlank() }
     }
 
     /**

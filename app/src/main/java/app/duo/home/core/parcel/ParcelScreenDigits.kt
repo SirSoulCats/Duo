@@ -1,5 +1,6 @@
 package app.duo.home.core.parcel
 
+import app.duo.home.core.util.TextLimits
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -23,6 +24,8 @@ object ParcelScreenDigits {
 
     /** `null` — на экране ничего похожего на код или срок посылки. */
     fun extract(text: String, today: LocalDate = LocalDate.now()): ScreenDigits? {
+        // B4: OCR-текст может быть длинным — режем до единого INPUT_MAX, как прочие парсеры.
+        val text = text.take(TextLimits.INPUT_MAX)
         if (text.isBlank()) return null
 
         val dates = dateToken.findAll(text).mapNotNull { m ->
