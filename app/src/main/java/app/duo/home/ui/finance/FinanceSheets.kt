@@ -63,7 +63,8 @@ import app.duo.home.core.designsystem.DuoIcons
 
 private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 
-private fun amountText(v: Double): String = if (v <= 0) "" else FinanceMath.formatReading(v).replace('.', ',')
+private fun amountText(kopecks: Long): String =
+    if (kopecks <= 0) "" else app.duo.home.core.util.Money.csvAmount(kopecks).trimEnd('0').trimEnd('.').replace('.', ',')
 
 // ---------------------------------------------------------------------------------------------
 // У12 фаза 3: карточки просмотра финансов. Тап по строке открывает просмотр (только чтение),
@@ -100,7 +101,7 @@ fun ExpenseViewSheet(e: Expense, s: FinanceUiState, onDismiss: () -> Unit, onEdi
                 IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
-            FinanceViewField("Сумма", FinanceMath.moneyExact(e.amount))
+            FinanceViewField("Сумма", FinanceMath.moneyExactK(e.amountK))
             if (e.paidByUid.isNotBlank()) FinanceViewField("Кто платил", s.name(e.paidByUid))
             if (e.date > 0) FinanceViewField("Дата", Dates.human(Dates.toIso(Dates.epochMillisToLocalDate(e.date))))
             if (e.category.isNotBlank()) FinanceViewField("Категория", "${ExpenseCategories.emojiFor(e.category)} ${e.category}" + e.subcategory.takeIf { it.isNotBlank() }?.let { " › $it" }.orEmpty())
@@ -127,7 +128,7 @@ fun RecurringViewSheet(r: RecurringPayment, s: FinanceUiState, onDismiss: () -> 
                 IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
-            FinanceViewField("Сумма", if (r.amount > 0) FinanceMath.moneyExact(r.amount) else "Разная")
+            FinanceViewField("Сумма", if (r.amountK > 0) FinanceMath.moneyExactK(r.amountK) else "Разная")
             FinanceViewField("День оплаты", "Ежемесячно, ${r.dayOfMonth} числа")
             if (r.category.isNotBlank()) FinanceViewField("Категория", "${ExpenseCategories.emojiFor(r.category)} ${r.category}")
             if (r.lastPaidPeriod.isNotBlank()) {
@@ -147,7 +148,7 @@ fun RecurringViewSheet(r: RecurringPayment, s: FinanceUiState, onDismiss: () -> 
 fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(initial.title.takeIf { it != "Чек" }.orEmpty()) }
-    var amount by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(amountText(initial.amount)) }
+    var amount by rememberSaveable(initial.id, initial.receiptFnQrRaw) { mutableStateOf(amountText(initial.amountK)) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
     var categoryTouched by rememberSaveable(initial.id) { mutableStateOf(initial.category.isNotBlank() && initial.id.isNotBlank()) }
     // Ф2: подкатегория (обязательна при наличии подкатегорий у категории — см. effectiveSubcategory ниже).
@@ -186,7 +187,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
         guessedPair.first == effectiveCategory && guessedPair.second.isNotBlank() -> guessedPair.second
         else -> subsOfEffective.first().name
     }
-    val parsedAmount = FinanceMath.parseAmount(amount)
+    val parsedAmount: Long? = app.duo.home.core.util.Money.parseRublesToKopecks(amount)?.takeIf { it > 0 }
     val partnerName = s.partner?.let { s.name(it.uid) } ?: "партнёр"
     val payerIsMe = paidBy == s.me?.uid
 
@@ -196,7 +197,8 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
         val millis = if (d == LocalDate.now() && initial.date > 0 && Dates.epochMillisToLocalDate(initial.date) == d) initial.date else if (d == LocalDate.now()) Dates.now() else FinanceMath.startOfDayMillis(d).plusHoursNoon()
         initial.copy(
             title = title.ifBlank { effectiveCategory.ifBlank { "Трата" } },
-            amount = parsedAmount ?: 0.0,
+            amountKopecks = parsedAmount ?: 0L,
+            amount = (parsedAmount ?: 0L) / 100.0,
             category = effectiveCategory,
             subcategory = effectiveSubcategory,
             paidByUid = paidBy,
@@ -216,8 +218,8 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
         }
     }
     val splitEnteredTexts = splitAmounts.dropLast(1)
-    val splitEntered = splitEnteredTexts.map { FinanceMath.parseAmount(it) }
-    val splitResolved: List<Double>? = if (splitMode && parsedAmount != null && splitEntered.none { it == null }) {
+    val splitEntered = splitEnteredTexts.map { app.duo.home.core.util.Money.parseRublesToKopecks(it)?.takeIf { v -> v > 0 } }
+    val splitResolved: List<Long>? = if (splitMode && parsedAmount != null && splitEntered.none { it == null }) {
         FinanceMath.splitAmounts(parsedAmount, splitEntered.filterNotNull())
     } else null
     // Ф2: у части подкатегория обязательна, если у её категории есть подкатегории.
@@ -275,11 +277,11 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 VoiceMicIcon(
                     onText = { raw ->
                         val plain = VoiceExpenseParser.plain(raw)
-                        if (plain.amount > 0) amount = amountText(plain.amount)
+                        if (plain.amountKopecks > 0) amount = amountText(plain.amountKopecks)
                         if (plain.title.isNotBlank()) title = plain.title
                         viewModel.polishExpenseVoice(raw) { p ->
                             title = p.title
-                            if (p.amount > 0) amount = amountText(p.amount)
+                            if (p.amountKopecks > 0) amount = amountText(p.amountKopecks)
                             p.category?.let { category = it; categoryTouched = true }
                             p.dateIso?.let { date = it }
                         }
@@ -307,7 +309,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                             )
                         } else {
                             Text(
-                                if (splitResolved != null) "Остаток ${FinanceMath.moneyExact(splitResolved.last())}" else "Остаток —",
+                                if (splitResolved != null) "Остаток ${FinanceMath.moneyExactK(splitResolved.last())}" else "Остаток —",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -401,7 +403,10 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 onClick = {
                     if (splitMode) {
                         val resolved = splitResolved.orEmpty()
-                        val parts = splitCategories.mapIndexed { i, cat -> editedItem.copy(category = cat, subcategory = splitSubcategories.getOrElse(i) { "" }, amount = resolved.getOrElse(i) { 0.0 }) }
+                        val parts = splitCategories.mapIndexed { i, cat ->
+                            val partK = resolved.getOrElse(i) { 0L }
+                            editedItem.copy(category = cat, subcategory = splitSubcategories.getOrElse(i) { "" }, amountKopecks = partK, amount = partK / 100.0)
+                        }
                         viewModel.saveSplitExpenses(parts, if (initial.id.isNotBlank()) initial.id else null)
                     } else viewModel.saveExpense(editedItem)
                 },
@@ -418,7 +423,8 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                     viewModel.pinExpense(
                         initial.copy(
                             title = title.ifBlank { effectiveCategory },
-                            amount = parsedAmount ?: 0.0,
+                            amountKopecks = parsedAmount ?: 0L,
+                            amount = (parsedAmount ?: 0L) / 100.0,
                             category = effectiveCategory,
                             subcategory = effectiveSubcategory,
                         ),
@@ -450,7 +456,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить трату?") },
-            text = { Text("«${initial.title}» на ${FinanceMath.moneyExact(initial.amount)} исчезнет из списка и баланса.") },
+            text = { Text("«${initial.title}» на ${FinanceMath.moneyExactK(initial.amountK)} исчезнет из списка и баланса.") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.deleteExpense(initial) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
         )
@@ -634,7 +640,7 @@ private fun Long.plusHoursNoon(): Long = this + 12L * 60 * 60 * 1000
 fun RecurringEditorSheet(initial: RecurringPayment, s: FinanceUiState, viewModel: FinanceViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by rememberSaveable(initial.id) { mutableStateOf(initial.title) }
-    var amount by rememberSaveable(initial.id) { mutableStateOf(amountText(initial.amount)) }
+    var amount by rememberSaveable(initial.id) { mutableStateOf(amountText(initial.amountK)) }
     var day by rememberSaveable(initial.id) { mutableStateOf(initial.dayOfMonth.toString()) }
     var category by rememberSaveable(initial.id) { mutableStateOf(initial.category) }
     var active by rememberSaveable(initial.id) { mutableStateOf(initial.active) }
@@ -643,8 +649,9 @@ fun RecurringEditorSheet(initial: RecurringPayment, s: FinanceUiState, viewModel
     val suggestions = listOf("Квартплата" to 10, "Интернет" to 1, "Электричество" to 10, "Аренда" to 5, "Мобильная связь" to 1, "Подписки" to 15)
 
     // У12 фаза 3: несохранённые правки — подтверждение перед закрытием (кнопка, свайп или назад).
+    val amountKopecksEdit = app.duo.home.core.util.Money.parseRublesToKopecks(amount)?.takeIf { it > 0 } ?: 0L
     val editedItem = initial.copy(
-        title = title, amount = FinanceMath.parseAmount(amount) ?: 0.0, dayOfMonth = dayInt ?: 1,
+        title = title, amountKopecks = amountKopecksEdit, amount = amountKopecksEdit / 100.0, dayOfMonth = dayInt ?: 1,
         category = category.ifBlank { "ЖКХ" }, active = active, note = note.trim(),
     )
     val initialEdited = remember(initial.id) { editedItem }
@@ -722,9 +729,9 @@ fun RecurringEditorSheet(initial: RecurringPayment, s: FinanceUiState, viewModel
 @Composable
 fun PayDialog(st: RecurringStatus, s: FinanceUiState, viewModel: FinanceViewModel) {
     val r = st.payment
-    var amount by rememberSaveable(r.id) { mutableStateOf(amountText(r.amount)) }
+    var amount by rememberSaveable(r.id) { mutableStateOf(amountText(r.amountK)) }
     var paidBy by rememberSaveable(r.id) { mutableStateOf(s.me?.uid.orEmpty()) }
-    val parsed = FinanceMath.parseAmount(amount)
+    val parsed: Long? = app.duo.home.core.util.Money.parseRublesToKopecks(amount)?.takeIf { it > 0 }
     AlertDialog(
         onDismissRequest = viewModel::closePay,
         title = { Text("${r.title} — оплачен") },
@@ -776,7 +783,7 @@ fun ReadingDialog(initialType: MeterType, s: FinanceUiState, viewModel: FinanceV
                 )
                 if (last != null && parsed != null && parsed >= last.value) {
                     val d = parsed - last.value
-                    Text("Расход ${FinanceMath.formatReading(d)} ${t.unit} ≈ ${FinanceMath.money(d * s.tariff(t))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Расход ${FinanceMath.formatReading(d)} ${t.unit} ≈ ${FinanceMath.moneyK(kotlin.math.round(d * s.tariffK(t)))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Дата", modifier = Modifier.weight(1f))
@@ -797,8 +804,8 @@ fun ReadingDialog(initialType: MeterType, s: FinanceUiState, viewModel: FinanceV
 fun TariffsSheet(s: FinanceUiState, viewModel: FinanceViewModel) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selected = remember { mutableStateOf(s.meterTypes.map { it.id }.toSet()) }
-    val tariffs = remember { mutableStateOf(MeterType.entries.associate { it.id to amountText(s.tariff(it)) }) }
-    var budget by rememberSaveable { mutableStateOf(amountText(s.settings.monthlyBudget)) }
+    val tariffs = remember { mutableStateOf(MeterType.entries.associate { it.id to amountText(s.tariffK(it)) }) }
+    var budget by rememberSaveable { mutableStateOf(amountText(s.settings.monthlyBudgetK)) }
     ModalBottomSheet(onDismissRequest = viewModel::closeTariffs, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Счётчики и тарифы", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -833,9 +840,11 @@ fun TariffsSheet(s: FinanceUiState, viewModel: FinanceViewModel) {
                     enabled = selected.value.isNotEmpty(),
                     onClick = {
                         viewModel.saveSettings(
-                            tariffs = tariffs.value.mapNotNull { (k, v) -> FinanceMath.parseAmount(v)?.let { k to it } }.toMap(),
+                            tariffsKopecks = tariffs.value.mapNotNull { (k, v) ->
+                                app.duo.home.core.util.Money.parseRublesToKopecks(v)?.takeIf { it > 0 }?.let { k to it }
+                            }.toMap(),
                             meters = MeterType.entries.filter { it.id in selected.value }.map { it.id },
-                            budget = FinanceMath.parseAmount(budget) ?: 0.0,
+                            budgetKopecks = app.duo.home.core.util.Money.parseRublesToKopecks(budget) ?: 0L,
                         )
                     },
                     modifier = Modifier.weight(1f),

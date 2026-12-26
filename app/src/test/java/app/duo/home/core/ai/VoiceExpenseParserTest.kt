@@ -14,7 +14,7 @@ class VoiceExpenseParserTest {
     @Test
     fun `plain extracts amount and leaves title`() {
         val p = VoiceExpenseParser.plain("потратил 350 рублей в пятёрочке")
-        assertEquals(350.0, p.amount, 0.01)
+        assertEquals(35000L, p.amountKopecks)
         assertTrue(p.title.contains("пятёрочке"))
         assertTrue(!p.title.contains("350"))
     }
@@ -22,13 +22,13 @@ class VoiceExpenseParserTest {
     @Test
     fun `plain handles comma decimal`() {
         val p = VoiceExpenseParser.plain("кофе 125,50")
-        assertEquals(125.5, p.amount, 0.01)
+        assertEquals(12550L, p.amountKopecks)
     }
 
     @Test
     fun `plain without number keeps zero and raw title`() {
         val p = VoiceExpenseParser.plain("кофе в кафе")
-        assertEquals(0.0, p.amount, 0.01)
+        assertEquals(0L, p.amountKopecks)
         assertEquals("кофе в кафе", p.title)
     }
 
@@ -44,7 +44,7 @@ class VoiceExpenseParserTest {
         """.trimIndent()
         val p = VoiceExpenseParser.parse(out)!!
         assertEquals("Пятёрочка", p.title)
-        assertEquals(1250.5, p.amount, 0.01)
+        assertEquals(125050L, p.amountKopecks)
         assertEquals("Продукты", p.category)
         assertEquals("2026-12-15", p.dateIso)
     }
@@ -74,7 +74,7 @@ class VoiceExpenseParserTest {
         val args = JSONObject("""{"title":"Пятёрочка","amount":1250.5,"category":"Продукты","date":"2026-12-15"}""")
         val p = VoiceExpenseParser.parseArgs(args)!!
         assertEquals("Пятёрочка", p.title)
-        assertEquals(1250.5, p.amount, 0.01)
+        assertEquals(125050L, p.amountKopecks)
         assertEquals("Продукты", p.category)
         assertEquals("2026-12-15", p.dateIso)
     }
@@ -86,7 +86,7 @@ class VoiceExpenseParserTest {
         assertNull(VoiceExpenseParser.parseArgs(null))
         val p = VoiceExpenseParser.parseArgs(JSONObject("""{"title":"Такси","amount":700,"category":"-","date":"завтра"}"""))!!
         assertEquals("Такси", p.title)
-        assertEquals(700.0, p.amount, 0.01)
+        assertEquals(70000L, p.amountKopecks)
         assertNull(p.category)
         assertNull(p.dateIso)
     }

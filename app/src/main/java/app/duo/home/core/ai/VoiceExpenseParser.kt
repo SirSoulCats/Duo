@@ -11,10 +11,10 @@ import org.json.JSONObject
  */
 object VoiceExpenseParser {
 
-    /** Результат структурирования. [amount]=0 — суммы в диктовке не было; [category]/[dateIso]=null — не распознаны. */
+    /** Результат структурирования. [amountKopecks]=0 — суммы в диктовке не было; [category]/[dateIso]=null — не распознаны. */
     data class Structured(
         val title: String,
-        val amount: Double,
+        val amountKopecks: Long,
         val category: String? = null,
         val dateIso: String? = null,
     )
@@ -47,19 +47,21 @@ object VoiceExpenseParser {
     fun parseArgs(args: JSONObject?): Structured? {
         if (args == null) return null
         val title = args.optString("title").trim().takeIf { it.isNotBlank() }?.take(140) ?: return null
-        val amount = args.optDouble("amount", -1.0).takeIf { it > 0 } ?: return null
+        // Сумма ИИ приходит JSON-числом: переводим в копейки из строкового вида (без Double-арифметики денег).
+        val amountRaw = args.opt("amount")?.toString() ?: return null
+        val amountKopecks = app.duo.home.core.util.Money.parseRublesToKopecks(amountRaw)?.takeIf { it > 0 } ?: return null
         val category = args.optString("category").trim().takeIf { it.isNotBlank() && it != "-" }
         val dateIso = args.optString("date").trim().takeIf { it.matches(Regex("""\d{4}-\d{2}-\d{2}""")) }?.let { iso ->
             runCatching { java.time.LocalDate.parse(iso) }.getOrNull()?.let { iso }
         }
-        return Structured(title, amount, category, dateIso)
+        return Structured(title, amountKopecks, category, dateIso)
     }
 
     /** Разбор построчного ответа модели (legacy); null — нет TITLE или AMOUNT (вызывающий оставляет plain-разбор). */
     fun parse(output: String?): Structured? {
         if (output.isNullOrBlank()) return null
         var title: String? = null
-        var amount: Double? = null
+        var amountKopecks: Long? = null
         var category: String? = null
         var dateIso: String? = null
         output.lineSequence().forEach { line ->
@@ -68,7 +70,7 @@ object VoiceExpenseParser {
                 t.startsWith("TITLE:", ignoreCase = true) -> title = t.substringAfter(':').trim()
                 t.startsWith("AMOUNT:", ignoreCase = true) -> {
                     val raw = t.substringAfter(':').trim().replace(',', '.')
-                    amount = raw.takeIf { it != "-" }?.toDoubleOrNull()?.takeIf { it > 0 }
+                    amountKopecks = raw.takeIf { it != "-" }?.let { app.duo.home.core.util.Money.parseRublesToKopecks(it) }?.takeIf { it > 0 }
                 }
                 t.startsWith("CATEGORY:", ignoreCase = true) ->
                     t.substringAfter(':').trim().takeIf { it.isNotBlank() && it != "-" }?.let { category = it }
@@ -81,7 +83,7 @@ object VoiceExpenseParser {
             }
         }
         val cleanTitle = title?.takeIf { it.isNotBlank() }?.take(140) ?: return null
-        val cleanAmount = amount ?: return null
+        val cleanAmount = amountKopecks ?: return null
         return Structured(cleanTitle, cleanAmount, category, dateIso)
     }
 
@@ -92,13 +94,13 @@ object VoiceExpenseParser {
     fun plain(dictation: String): Structured {
         val raw = dictation.trim()
         val amountMatch = Regex("""(\d+(?:[.,]\d+)?)""").find(raw)
-        val amount = amountMatch?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        val amountKopecks = amountMatch?.groupValues?.get(1)?.let { app.duo.home.core.util.Money.parseRublesToKopecks(it) } ?: 0L
         val title = raw.replace(Regex("""\d+(?:[.,]\d+)?"""), "")
             .trim(' ', ',', '.', '-', ':', '«', '»')
             .replace(Regex("""\s{2,}"""), " ")
         return Structured(
             title = title.ifBlank { raw },
-            amount = amount,
+            amountKopecks = amountKopecks,
         )
     }
 }

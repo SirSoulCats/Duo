@@ -70,19 +70,6 @@ object FinanceMath {
     /** Копейки → с копейками, если они есть («1 234,56 ₽»). */
     fun moneyExactK(kopecks: Long): String = app.duo.home.core.util.Money.formatKopecksExact(kopecks)
 
-    fun money(v: Double): String {
-        val r = abs(v).roundToInt()
-        val grouped = r.toString().reversed().chunked(3).joinToString(" ").reversed()
-        return (if (v < 0) "−" else "") + grouped + " ₽"
-    }
-
-    /** Деньги с копейками, если они есть: 1 234,50 ₽. */
-    fun moneyExact(v: Double): String {
-        val kop = (abs(v) * 100).roundToLong() % 100
-        if (kop == 0L) return money(v)
-        val whole = money(abs(v).toLong().toDouble()).removeSuffix(" ₽")
-        return (if (v < 0) "−" else "") + whole + "," + "%02d".format(kop) + " ₽"
-    }
 
     /** Траты месяца (устаревшие «переводы» не считаются). */
     fun inMonth(expenses: List<Expense>, month: YearMonth): List<Expense> = expenses.filter { !it.isSettle && it.date > 0 && monthOf(it.date) == month }
@@ -179,8 +166,6 @@ object FinanceMath {
 
     fun formatReading(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else String.format(Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
 
-    /** Разбор суммы из поля ввода: «1 234,50» → 1234.5. */
-    fun parseAmount(s: String): Double? = s.replace(" ", "").replace("\u00a0", "").replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
 
     /**
      * Арифметическое выражение для калькулятора: «150+30×2» → 210 (знаки ×, ÷, − принимаются).
@@ -246,7 +231,7 @@ object FinanceMath {
     /** У12 фаза 3: есть ли несохранённые правки траты (редактор собрал [edited] так же, как для сохранения). */
     fun expenseDirty(initial: Expense, edited: Expense): Boolean =
         edited.title != initial.title ||
-            abs(edited.amount - initial.amount) > 0.001 ||
+            edited.amountK != initial.amountK ||
             edited.category != initial.category ||
             edited.subcategory != initial.subcategory ||
             edited.paidByUid != initial.paidByUid ||
@@ -256,25 +241,22 @@ object FinanceMath {
     /** У12 фаза 3: есть ли несохранённые правки регулярного платежа. */
     fun recurringDirty(initial: RecurringPayment, edited: RecurringPayment): Boolean =
         edited.title != initial.title ||
-            abs(edited.amount - initial.amount) > 0.001 ||
+            edited.amountK != initial.amountK ||
             edited.dayOfMonth != initial.dayOfMonth ||
             edited.category != initial.category ||
             edited.active != initial.active ||
             edited.note != initial.note
 
     /**
-     * Ф1 «Разделить чек»: по итогу чека и введённым суммам частей — полный список сумм,
-     * где последняя часть получает остаток. Считаем в копейках, чтобы сумма сходилась точно.
+     * Ф1 «Разделить чек»: по итогу чека и введённым суммам частей (копейки) — полный список,
+     * где последняя часть получает остаток. Сумма сходится точно, без Double.
      * null — если частей нет, какая-то сумма ≤ 0 или введенные уже ≥ итога (остаток не положителен).
      */
-    fun splitAmounts(total: Double, entered: List<Double>): List<Double>? {
-        if (entered.isEmpty()) return null
-        val totalCents = (total * 100).roundToLong()
-        if (totalCents <= 0) return null
-        val enteredCents = entered.map { (it * 100).roundToLong() }
-        if (enteredCents.any { it <= 0 }) return null
-        val rest = totalCents - enteredCents.sum()
+    fun splitAmounts(totalKopecks: Long, enteredKopecks: List<Long>): List<Long>? {
+        if (enteredKopecks.isEmpty() || totalKopecks <= 0) return null
+        if (enteredKopecks.any { it <= 0 }) return null
+        val rest = totalKopecks - enteredKopecks.sum()
         if (rest <= 0) return null
-        return (enteredCents + rest).map { it / 100.0 }
+        return enteredKopecks + rest
     }
 }

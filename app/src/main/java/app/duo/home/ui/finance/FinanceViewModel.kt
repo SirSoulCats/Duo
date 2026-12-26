@@ -84,7 +84,8 @@ data class FinanceUiState(
     val undoAction: (() -> Unit)? = null,
 ) {
     val isCurrentMonth: Boolean get() = month == YearMonth.now()
-    fun tariff(t: MeterType): Double = settings.tariffs[t.id] ?: t.defaultTariff
+    /** Тариф в копейках за единицу: деньги-значение из настроек или дефолт типа. */
+    fun tariffK(t: MeterType): Long = settings.tariffKopecks(t.id) ?: t.defaultTariffKopecks
     fun member(uid: String): Member? = when (uid) {
         me?.uid -> me
         partner?.uid -> partner
@@ -230,12 +231,12 @@ class FinanceViewModel @Inject constructor(
 
     fun saveExpense(e: Expense) {
         val fid = familyId ?: return
-        if (e.amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
+        if (e.amountK <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
         val clean = cleanExpense(e)
         viewModelScope.launch {
             val result: Result<Unit> = if (clean.id.isBlank()) finance.addExpense(fid, clean).map { } else finance.updateExpense(fid, clean)
             result.fold(
-                onSuccess = { haptics.success(); ui.update { it.copy(editingExpense = null, message = "Записали ${FinanceMath.money(clean.amount)} · ${clean.title}") } },
+                onSuccess = { haptics.success(); ui.update { it.copy(editingExpense = null, message = "Записали ${FinanceMath.moneyExactK(clean.amountK)} · ${clean.title}") } },
                 onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
             )
         }
@@ -247,7 +248,7 @@ class FinanceViewModel @Inject constructor(
      */
     fun saveSplitExpenses(parts: List<Expense>, replaceExpenseId: String?) {
         val fid = familyId ?: return
-        if (parts.isEmpty() || parts.any { it.amount <= 0 }) { ui.update { it.copy(message = "Проверьте суммы частей") }; return }
+        if (parts.isEmpty() || parts.any { it.amountK <= 0 }) { ui.update { it.copy(message = "Проверьте суммы частей") }; return }
         val cleanParts = parts.map { cleanExpense(it) }
         viewModelScope.launch {
             finance.addExpenses(fid, cleanParts, replaceExpenseId).fold(
@@ -282,13 +283,14 @@ class FinanceViewModel @Inject constructor(
         haptics.success()
         val dup = state.value.expenses.firstOrNull { it.receiptFnQrRaw.isNotBlank() && sameReceipt(it.receiptFnQrRaw, r) }
         if (dup != null) {
-            ui.update { it.copy(scanning = false, message = "Этот чек уже записан: «${dup.title}» ${FinanceMath.money(dup.amount)}") }
+            ui.update { it.copy(scanning = false, message = "Этот чек уже записан: «${dup.title}» ${FinanceMath.moneyExactK(dup.amountK)}") }
             return
         }
         newExpense(
             Expense(
                 title = "Чек",
-                amount = r.sum,
+                amount = r.sumKopecks / 100.0,
+                amountKopecks = r.sumKopecks,
                 paidByUid = uid,
                 date = r.dateMillis ?: Dates.now(),
                 receiptFnQrRaw = r.raw,
@@ -330,21 +332,21 @@ class FinanceViewModel @Inject constructor(
     fun closePay() = ui.update { it.copy(paying = null) }
 
     /** «Оплачено»: записываем трату и отмечаем период. */
-    fun pay(status: RecurringStatus, amount: Double, paidByUid: String) {
+    fun pay(status: RecurringStatus, amountKopecks: Long, paidByUid: String) {
         val fid = familyId ?: return
-        if (amount <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
+        if (amountKopecks <= 0) { ui.update { it.copy(message = "Введите сумму") }; return }
         val r = status.payment
         viewModelScope.launch {
             finance.addExpense(
                 fid,
                 Expense(
-                    title = r.title, amount = amount, paidByUid = paidByUid.ifBlank { uid }, category = r.category,
+                    title = r.title, amount = amountKopecks / 100.0, amountKopecks = amountKopecks, paidByUid = paidByUid.ifBlank { uid }, category = r.category,
                     date = Dates.now(), recurringId = r.id, period = status.period, createdByUid = uid,
                 ),
             ).onSuccess {
-                finance.upsertRecurring(fid, r.copy(lastPaidPeriod = status.period, lastPaidAt = Dates.now(), lastPaidByUid = paidByUid.ifBlank { uid }, amount = if (r.amount <= 0) r.amount else amount))
+                finance.upsertRecurring(fid, r.copy(lastPaidPeriod = status.period, lastPaidAt = Dates.now(), lastPaidByUid = paidByUid.ifBlank { uid }, amountKopecks = if (r.amountK <= 0) r.amountKopecks else amountKopecks, amount = if (r.amountK <= 0) r.amount else amountKopecks / 100.0))
                 haptics.success()
-                ui.update { it.copy(paying = null, message = "«${r.title}» за ${status.period} оплачен: ${FinanceMath.money(amount)}") }
+                ui.update { it.copy(paying = null, message = "«${r.title}» за ${status.period} оплачен: ${FinanceMath.moneyExactK(amountKopecks)}") }
             }
         }
     }
@@ -381,10 +383,20 @@ class FinanceViewModel @Inject constructor(
     fun openTariffs() = ui.update { it.copy(tariffsOpen = true) }
     fun closeTariffs() = ui.update { it.copy(tariffsOpen = false) }
 
-    fun saveSettings(tariffs: Map<String, Double>, meters: List<String>, budget: Double) {
+    fun saveSettings(tariffsKopecks: Map<String, Long>, meters: List<String>, budgetKopecks: Long) {
         val fid = familyId ?: return
         viewModelScope.launch {
-            finance.saveSettings(fid, state.value.settings.copy(tariffs = tariffs, meters = meters, monthlyBudget = budget))
+            // Пишем оба представления: копейки — новые, рубли-Double — легаси для отката версии.
+            finance.saveSettings(
+                fid,
+                state.value.settings.copy(
+                    tariffsKopecks = tariffsKopecks,
+                    tariffs = tariffsKopecks.mapValues { it.value / 100.0 },
+                    meters = meters,
+                    monthlyBudgetKopecks = budgetKopecks,
+                    monthlyBudget = budgetKopecks / 100.0,
+                ),
+            )
                 .onSuccess { haptics.success(); ui.update { it.copy(tariffsOpen = false, message = "Настройки сохранены") } }
         }
     }
@@ -404,17 +416,17 @@ class FinanceViewModel @Inject constructor(
     fun openLimit(category: String) = ui.update { it.copy(limitCategory = category) }
     fun closeLimit() = ui.update { it.copy(limitCategory = null) }
 
-    fun saveCategoryLimit(category: String, limit: Double) {
+    fun saveCategoryLimit(category: String, limitKopecks: Long) {
         val fid = familyId ?: return
-        if (limit <= 0) {
+        if (limitKopecks <= 0) {
             ui.update { it.copy(message = "Лимит должен быть больше нуля") }
             return
         }
         viewModelScope.launch {
             val st = state.value.settings
-            finance.saveSettings(fid, st.copy(categoryLimits = st.categoryLimits + (category to limit), updatedAt = Dates.now()))
+            finance.saveSettings(fid, st.copy(categoryLimits = st.categoryLimits + (category to limitKopecks / 100.0), categoryLimitsKopecks = st.categoryLimitsKopecks + (category to limitKopecks), updatedAt = Dates.now()))
                 .fold(
-                    onSuccess = { haptics.success(); ui.update { it.copy(limitCategory = null, message = "Лимит «$category» — ${FinanceMath.money(limit)} в месяц") } },
+                    onSuccess = { haptics.success(); ui.update { it.copy(limitCategory = null, message = "Лимит «$category» — ${FinanceMath.moneyK(limitKopecks)} в месяц") } },
                     onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
                 )
         }
@@ -424,7 +436,7 @@ class FinanceViewModel @Inject constructor(
         val fid = familyId ?: return
         viewModelScope.launch {
             val st = state.value.settings
-            finance.saveSettings(fid, st.copy(categoryLimits = st.categoryLimits - category, updatedAt = Dates.now()))
+            finance.saveSettings(fid, st.copy(categoryLimits = st.categoryLimits - category, categoryLimitsKopecks = st.categoryLimitsKopecks - category, updatedAt = Dates.now()))
                 .onSuccess { ui.update { it.copy(limitCategory = null, message = "Лимит «$category» убран") } }
         }
     }
@@ -434,18 +446,18 @@ class FinanceViewModel @Inject constructor(
     fun openSubLimit(category: String, subcategory: String) = ui.update { it.copy(limitSub = category to subcategory) }
     fun closeSubLimit() = ui.update { it.copy(limitSub = null) }
 
-    fun saveSubcategoryLimit(category: String, subcategory: String, limit: Double) {
+    fun saveSubcategoryLimit(category: String, subcategory: String, limitKopecks: Long) {
         val fid = familyId ?: return
-        if (limit <= 0) {
+        if (limitKopecks <= 0) {
             ui.update { it.copy(message = "Лимит должен быть больше нуля") }
             return
         }
         val key = ExpenseCategories.subLimitKey(category, subcategory)
         viewModelScope.launch {
             val st = state.value.settings
-            finance.saveSettings(fid, st.copy(subcategoryLimits = st.subcategoryLimits + (key to limit), updatedAt = Dates.now()))
+            finance.saveSettings(fid, st.copy(subcategoryLimits = st.subcategoryLimits + (key to limitKopecks / 100.0), subcategoryLimitsKopecks = st.subcategoryLimitsKopecks + (key to limitKopecks), updatedAt = Dates.now()))
                 .fold(
-                    onSuccess = { haptics.success(); ui.update { it.copy(limitSub = null, message = "Лимит «$subcategory» — ${FinanceMath.money(limit)} в месяц") } },
+                    onSuccess = { haptics.success(); ui.update { it.copy(limitSub = null, message = "Лимит «$subcategory» — ${FinanceMath.moneyK(limitKopecks)} в месяц") } },
                     onFailure = { err -> ui.update { it.copy(message = "Не сохранилось: ${err.message}") } },
                 )
         }
@@ -456,7 +468,7 @@ class FinanceViewModel @Inject constructor(
         val key = ExpenseCategories.subLimitKey(category, subcategory)
         viewModelScope.launch {
             val st = state.value.settings
-            finance.saveSettings(fid, st.copy(subcategoryLimits = st.subcategoryLimits - key, updatedAt = Dates.now()))
+            finance.saveSettings(fid, st.copy(subcategoryLimits = st.subcategoryLimits - key, subcategoryLimitsKopecks = st.subcategoryLimitsKopecks - key, updatedAt = Dates.now()))
                 .onSuccess { ui.update { it.copy(limitSub = null, message = "Лимит «$subcategory» убран") } }
         }
     }
@@ -465,16 +477,16 @@ class FinanceViewModel @Inject constructor(
     fun pinExpense(e: Expense) {
         val fid = familyId ?: return
         val title = e.title.trim()
-        if (title.isBlank() || e.amount <= 0) {
+        if (title.isBlank() || e.amountK <= 0) {
             ui.update { it.copy(message = "Сначала заполните название и сумму") }
             return
         }
         val st = state.value.settings
-        if (st.pinned.any { it.title.equals(title, true) && it.amount == e.amount }) {
+        if (st.pinned.any { it.title.equals(title, true) && it.amountK == e.amountK }) {
             ui.update { it.copy(message = "«$title» уже закреплён") }
             return
         }
-        val pinned = PinnedExpense(title = title, amount = e.amount, category = e.category, subcategory = e.subcategory)
+        val pinned = PinnedExpense(title = title, amount = e.amountK / 100.0, amountKopecks = e.amountK, category = e.category, subcategory = e.subcategory)
         viewModelScope.launch {
             finance.saveSettings(fid, st.copy(pinned = st.pinned + pinned, updatedAt = Dates.now()))
                 .fold(
@@ -502,7 +514,8 @@ class FinanceViewModel @Inject constructor(
         val now = Dates.now()
         val e = Expense(
             title = p.title,
-            amount = p.amount,
+            amount = p.amountK / 100.0,
+            amountKopecks = p.amountK,
             category = p.category,
             subcategory = p.subcategory,
             date = now,
@@ -517,7 +530,7 @@ class FinanceViewModel @Inject constructor(
                     haptics.success()
                     ui.update {
                         it.copy(
-                            undoMessage = "Записано «${p.title}» ${FinanceMath.money(p.amount)}",
+                            undoMessage = "Записано «${p.title}» ${FinanceMath.moneyExactK(p.amountK)}",
                             undoAction = { deleteExpense(saved) },
                         )
                     }
