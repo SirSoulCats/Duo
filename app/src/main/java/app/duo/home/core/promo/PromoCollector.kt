@@ -55,8 +55,10 @@ class PromoCollector @Inject constructor(
     private suspend fun save(raw: String, source: String, fallbackShop: String) {
         val promo = buildPromo(raw, fallbackShop, source) ?: return
         val familyId = userRepository.observeMe().first()?.familyId?.takeIf { it.isNotBlank() } ?: return
-        val existing = dashboard.observePromocodes(familyId).first()
-        if (existing.any { it.code.equals(promo.code, ignoreCase = true) }) return
+        // B2: дедуп одним точечным запросом по коду (коды хранятся в верхнем регистре),
+        // а не чтением всей коллекции на каждый пуш. Страховка equals(ignoreCase) — на результате.
+        val existing = dashboard.findPromocodeByCode(familyId, promo.code)
+        if (existing != null && existing.code.equals(promo.code, ignoreCase = true)) return
         val saved = dashboard.savePromocode(familyId, promo)
         if (saved.isSuccess) {
             val details = listOf(promo.shop, promo.discount).filter { it.isNotBlank() }.joinToString(" · ")

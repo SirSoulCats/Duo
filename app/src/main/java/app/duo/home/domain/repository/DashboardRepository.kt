@@ -76,6 +76,16 @@ interface DashboardRepository {
     suspend fun fetchParcels(familyId: String): Result<List<Parcel>>
     /** Полная посылка по id одним чтением (лист, мутации поверх lean-ленты). null — нет/ошибка. */
     suspend fun fetchParcel(familyId: String, parcelId: String): Parcel?
+    /**
+     * Точечные выборки коллектора посылок (B2): вместо чтения всей коллекции на каждый пуш —
+     * документы по треку / коду получения / свежие за окно слияния. Полные записи (со скриншотами),
+     * безопасны для refresh-сохранения. Ошибка чтения = пустой список (как у observe на ошибке).
+     */
+    suspend fun findParcelsByTrack(familyId: String, track: String): List<Parcel>
+    suspend fun findParcelsByPickupCode(familyId: String, code: String): List<Parcel>
+    suspend fun fetchRecentParcels(familyId: String, sinceMillis: Long): List<Parcel>
+    /** Промокод по коду (код хранится в верхнем регистре — нормализует парсер). null — нет/ошибка. */
+    suspend fun findPromocodeByCode(familyId: String, code: String): Promocode?
     suspend fun saveLink(familyId: String, link: SavedLink): Result<SavedLink>
     /** Обновление ссылки по id (ИИ-пересортировка категории). */
     suspend fun updateLink(familyId: String, link: SavedLink): Result<Unit>

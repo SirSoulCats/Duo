@@ -65,22 +65,21 @@ class ParcelCollector @Inject constructor(
     private suspend fun ingest(raw: String, fallbackShop: String) {
         val parsed = ParcelParser.parse(raw, fallbackShop) ?: return
         val familyId = userRepository.observeMe().first()?.familyId?.takeIf { it.isNotBlank() } ?: return
-        // B1: коллектор осознанно читает ПОЛНУЮ коллекцию (refresh пишет обратно — lean затёр бы
-        // скриншоты). Пакет B шаг B2 заменит это точечными запросами по треку/коду.
-        val existing = dashboard.observeParcels(familyId).first()
-
-        val match = existing.firstOrNull { p ->
-            (parsed.track.isNotBlank() && p.barcodeValue.equals(parsed.track, ignoreCase = true)) ||
-                (parsed.pickupCode.isNotBlank() && p.pickupCodeDigits == parsed.pickupCode &&
-                    (parsed.address.isBlank() || p.pickupAddress.isBlank() || p.pickupAddress == parsed.address))
-        }
+        // B2: точечные запросы вместо чтения всей коллекции на каждый пуш. Полные записи
+        // (find* отдают документы целиком) — refresh() сохраняет их обратно без потерь.
+        val now = System.currentTimeMillis()
+        val byTrack = if (parsed.track.isNotBlank()) dashboard.findParcelsByTrack(familyId, parsed.track) else emptyList()
+        val byCode = if (parsed.pickupCode.isNotBlank()) dashboard.findParcelsByPickupCode(familyId, parsed.pickupCode) else emptyList()
+        val match = ParcelParser.findMatch(byTrack + byCode, parsed)
         if (match != null) {
             refresh(familyId, match, parsed)
             return
         }
 
         // QR записан раньше → свежую запись без адреса дополняем, а не плодим дубль.
-        ParcelParser.findForwardTarget(existing, parsed, System.currentTimeMillis())?.let { target ->
+        // Кандидаты окна слияния — только свежие посылки (72 ч), не вся коллекция.
+        val recent = dashboard.fetchRecentParcels(familyId, now - ParcelParser.MERGE_WINDOW_MS)
+        ParcelParser.findForwardTarget(recent, parsed, now)?.let { target ->
             refresh(familyId, target, parsed)
             return
         }

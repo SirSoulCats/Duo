@@ -97,6 +97,29 @@ class DashboardRepositoryImpl @Inject constructor(
         col(familyId, FirestorePaths.PARCELS).observe<Parcel>()
             .map { list -> list.map { it.copy(screenshotsBase64Webp = emptyList()) } }
 
+    // B2: точечные запросы вместо чтения коллекции целиком на каждый пуш коллектора.
+    override suspend fun findParcelsByTrack(familyId: String, track: String): List<Parcel> = runCatching {
+        col(familyId, FirestorePaths.PARCELS).whereEqualTo("barcodeValue", track).get().await()
+            .documents.mapNotNull { it.toObjectOrNull<Parcel>() }
+    }.getOrDefault(emptyList())
+
+    override suspend fun findParcelsByPickupCode(familyId: String, code: String): List<Parcel> = runCatching {
+        col(familyId, FirestorePaths.PARCELS).whereEqualTo("pickupCodeDigits", code).get().await()
+            .documents.mapNotNull { it.toObjectOrNull<Parcel>() }
+    }.getOrDefault(emptyList())
+
+    override suspend fun fetchRecentParcels(familyId: String, sinceMillis: Long): List<Parcel> = runCatching {
+        col(familyId, FirestorePaths.PARCELS)
+            .whereGreaterThanOrEqualTo("createdAt", sinceMillis).get().await()
+            .documents.mapNotNull { it.toObjectOrNull<Parcel>() }
+    }.getOrDefault(emptyList())
+
+    override suspend fun findPromocodeByCode(familyId: String, code: String): Promocode? = runCatching {
+        col(familyId, FirestorePaths.PROMOCODES)
+            .whereEqualTo("code", code.uppercase()).limit(1).get().await()
+            .documents.firstOrNull()?.toObjectOrNull<Promocode>()
+    }.getOrNull()
+
     override suspend fun fetchParcel(familyId: String, parcelId: String): Parcel? = runCatching {
         col(familyId, FirestorePaths.PARCELS).document(parcelId).get().await().toObjectOrNull<Parcel>()
     }.getOrNull()
