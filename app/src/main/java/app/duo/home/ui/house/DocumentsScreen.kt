@@ -119,7 +119,11 @@ fun DocumentsSection(
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
     LaunchedEffect(s.undoDocument) {
         if (s.undoDocument != null) {
-            val result = snackbar.showSnackbar("Документ удалён", actionLabel = "Отменить", duration = SnackbarDuration.Short)
+            val result = snackbar.showSnackbar(
+                "Документ удалён",
+                actionLabel = "Отменить",
+                duration = SnackbarDuration.Short,
+            )
             if (result == SnackbarResult.ActionPerformed) viewModel.restoreDocument() else viewModel.dismissUndoDocument()
         }
     }
@@ -346,7 +350,15 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
                         Text("скопировать", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (d.notes.isNotBlank()) Text(d.notes, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (d.notes.isNotBlank()) {
+                    Text(
+                        d.notes,
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     if (pages.size > 1) {
                         TextButton(onClick = { onPage(idx - 1) }, enabled = idx > 0) { Text("‹ Пред.", color = Color.White) }
