@@ -19,14 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -68,6 +60,7 @@ import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.util.EmojiOnly
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * «Управление» (Ещё → Настройки; П.3 «Категории и теги», переименовано в У8): словарь тегов
@@ -110,7 +103,7 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                 TopAppBar(
                     title = { DuoHeadline("Управление", style = MaterialTheme.typography.titleLarge, rows = 8) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                        IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
@@ -239,7 +232,7 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     onClick = viewModel::openAddCategory,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Filled.Sell, contentDescription = null)
+                    Icon(DuoIcons.FilledSell, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Своя категория")
                 }
@@ -276,11 +269,11 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { viewModel.openRenameDepartment(dept) }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "Изменить отдел")
+                                Icon(DuoIcons.FilledEdit, contentDescription = "Изменить отдел")
                             }
                             if (dept.builtinKind == null) {
                                 IconButton(onClick = { viewModel.openDeleteDepartment(dept) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Убрать отдел")
+                                    Icon(DuoIcons.FilledDelete, contentDescription = "Убрать отдел")
                                 }
                             }
                         }
@@ -290,7 +283,7 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                     onClick = viewModel::openAddDepartment,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Filled.Sell, contentDescription = null)
+                    Icon(DuoIcons.FilledSell, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Свой отдел")
                 }
@@ -495,16 +488,16 @@ private fun TagRow(
                 }
             }
             IconButton(onClick = { onMove(index, -1) }, enabled = !isFirst) {
-                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Выше")
+                Icon(DuoIcons.FilledKeyboardArrowUp, contentDescription = "Выше")
             }
             IconButton(onClick = { onMove(index, 1) }, enabled = !isLast) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Ниже")
+                Icon(DuoIcons.FilledKeyboardArrowDown, contentDescription = "Ниже")
             }
             IconButton(onClick = { onRename(tag) }) {
-                Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
+                Icon(DuoIcons.FilledEdit, contentDescription = "Переименовать")
             }
             IconButton(onClick = { onDelete(tag) }) {
-                Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                Icon(DuoIcons.FilledDelete, contentDescription = "Удалить")
             }
         }
     }
@@ -544,15 +537,15 @@ private fun CategoryRow(
                 }
                 IconButton(onClick = onToggleSubs) {
                     Icon(
-                        if (subsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        if (subsExpanded) DuoIcons.FilledKeyboardArrowUp else DuoIcons.FilledKeyboardArrowDown,
                         contentDescription = "Подкатегории",
                     )
                 }
                 IconButton(onClick = onEdit) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Переименовать")
+                    Icon(DuoIcons.FilledEdit, contentDescription = "Переименовать")
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Убрать")
+                    Icon(DuoIcons.FilledDelete, contentDescription = "Убрать")
                 }
             }
             if (subsExpanded) subsContent()
@@ -585,12 +578,12 @@ private fun SubcategoryList(parent: String, s: TagsCategoriesViewModel.TagsUiSta
                 IconButton(onClick = {
                     viewModel.openRenameSubcategory(TagsCategoriesViewModel.SubTarget(parent, sub.originName, sub.name, sub.builtin))
                 }) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Переименовать подкатегорию", modifier = Modifier.size(18.dp))
+                    Icon(DuoIcons.FilledEdit, contentDescription = "Переименовать подкатегорию", modifier = Modifier.size(18.dp))
                 }
                 IconButton(onClick = {
                     viewModel.openDeleteSubcategory(TagsCategoriesViewModel.SubTarget(parent, sub.originName, sub.name, sub.builtin))
                 }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Убрать подкатегорию", modifier = Modifier.size(18.dp))
+                    Icon(DuoIcons.FilledDelete, contentDescription = "Убрать подкатегорию", modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -599,7 +592,7 @@ private fun SubcategoryList(parent: String, s: TagsCategoriesViewModel.TagsUiSta
                 Text(sub.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 Text("скрыта", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(onClick = { viewModel.restoreSubcategory(parent, sub.originName) }) {
-                    Icon(Icons.Filled.RestartAlt, contentDescription = "Вернуть подкатегорию", modifier = Modifier.size(18.dp))
+                    Icon(DuoIcons.FilledRestartAlt, contentDescription = "Вернуть подкатегорию", modifier = Modifier.size(18.dp))
                 }
             }
         }

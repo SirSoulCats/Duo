@@ -3,8 +3,6 @@ package app.duo.home.ui.tasks
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -48,10 +46,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -91,6 +85,7 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Раздел «Задачи»: фильтры, теги, группы по срокам, редактор, повторы, «чья очередь», «подпихнуть». */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,7 +121,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                         Text(if (open == 0) "" else "$open открытых", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         IconButton(onClick = viewModel::openTemplates) {
                             BadgedBox(badge = { if (s.templates.isNotEmpty()) Badge { Text("${s.templates.size}") } }) {
-                                Icon(Icons.Filled.Bookmarks, contentDescription = "Шаблоны задач")
+                                Icon(DuoIcons.FilledBookmarks, contentDescription = "Шаблоны задач")
                             }
                         }
                     }
@@ -321,7 +316,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(Icons.Filled.Add, contentDescription = "Новая задача") }
+            ) { Icon(DuoIcons.FilledAdd, contentDescription = "Новая задача") }
 
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
@@ -399,7 +394,7 @@ private fun TasksMonthCalendar(s: TasksUiState, viewModel: TasksViewModel) {
     val accent = DuoTheme.style.accent
     DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { viewModel.shiftMonth(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий месяц") }
+            IconButton(onClick = { viewModel.shiftMonth(-1) }) { Icon(DuoIcons.FilledKeyboardArrowLeft, contentDescription = "Предыдущий месяц") }
             Text(
                 monthTitle(s.month),
                 style = MaterialTheme.typography.titleMedium,
@@ -409,7 +404,7 @@ private fun TasksMonthCalendar(s: TasksUiState, viewModel: TasksViewModel) {
             if (s.month != today.withDayOfMonth(1) || s.selectedDay != today) {
                 TextButton(onClick = viewModel::goToday, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Сегодня") }
             }
-            IconButton(onClick = { viewModel.shiftMonth(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующий месяц") }
+            IconButton(onClick = { viewModel.shiftMonth(1) }) { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = "Следующий месяц") }
         }
         Row(Modifier.fillMaxWidth()) {
             listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс").forEachIndexed { i, d ->
@@ -610,7 +605,7 @@ fun TaskRow(
                 }
                 if (task.isRepeating) {
                     Spacer(Modifier.height(4.dp))
-                    Icon(Icons.Filled.Repeat, contentDescription = "Повторяется", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(DuoIcons.FilledRepeat, contentDescription = "Повторяется", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

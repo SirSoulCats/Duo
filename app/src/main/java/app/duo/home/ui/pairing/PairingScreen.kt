@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +41,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.util.InviteCodes
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Шаг 3: сопряжение пары.
@@ -102,7 +100,7 @@ fun PairingScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = viewModel::signOut) { Icon(Icons.Filled.Logout, contentDescription = "Выйти из аккаунта") }
+                IconButton(onClick = viewModel::signOut) { Icon(DuoIcons.FilledLogout, contentDescription = "Выйти из аккаунта") }
             }
             Spacer(Modifier.height(20.dp))
 
@@ -116,7 +114,7 @@ fun PairingScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = onScanQr, modifier = Modifier.fillMaxWidth(), enabled = !state.busy) {
-                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(DuoIcons.FilledQrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Сканировать QR-код с экрана партнёра")
                 }

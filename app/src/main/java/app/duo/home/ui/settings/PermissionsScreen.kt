@@ -20,10 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,6 +59,7 @@ import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.designsystem.DuoSwitch
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Разрешения, нужные Duo для работы в фоне, и инструкция по обходу Restricted Settings
@@ -126,7 +123,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Разрешения и фон", style = MaterialTheme.typography.titleLarge, rows = 8) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },
@@ -358,7 +355,7 @@ fun PermissionsScreen(onBack: () -> Unit, viewModel: PermissionsViewModel = hilt
                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
                             trailingIcon = {
-                                if (geminiKey.isNotBlank()) Icon(Icons.Filled.CheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
+                                if (geminiKey.isNotBlank()) Icon(DuoIcons.FilledCheckCircle, contentDescription = "Ключ задан", tint = DuoTheme.style.accent)
                             },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -404,7 +401,7 @@ private fun PermissionCard(title: String, granted: Boolean, description: String,
     DuoCard(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = if (granted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                imageVector = if (granted) DuoIcons.FilledCheckCircle else DuoIcons.FilledRadioButtonUnchecked,
                 contentDescription = null,
                 tint = if (granted) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
             )

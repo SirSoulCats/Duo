@@ -26,15 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -89,6 +80,7 @@ import app.duo.home.data.model.StockKind
 import app.duo.home.core.voice.VoiceMicIcon
 import app.duo.home.ui.house.HouseSection
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Стабильные contentType для ленивых списков кухни (меньше перекомпозиций при скролле). */
 internal object KitchenContent {
@@ -175,25 +167,25 @@ fun KitchenSection(
                             KitchenTab.SHOPPING -> {
                                 val hasItems = s.openCount > 0 || s.bought.isNotEmpty()
                                 if (hasItems) {
-                                    IconButton(onClick = { viewModel.enterDeleteMode() }) { Icon(Icons.Filled.Checklist, contentDescription = "Выбрать позиции") }
-                                    IconButton(onClick = viewModel::askClearAll) { Icon(Icons.Filled.DeleteSweep, contentDescription = "Очистить весь список") }
+                                    IconButton(onClick = { viewModel.enterDeleteMode() }) { Icon(DuoIcons.FilledChecklist, contentDescription = "Выбрать позиции") }
+                                    IconButton(onClick = viewModel::askClearAll) { Icon(DuoIcons.FilledDeleteSweep, contentDescription = "Очистить весь список") }
                                 }
                                 if (s.openCount > 0) {
                                     OutlinedButton(onClick = { viewModel.setStoreMode(true) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                        Icon(Icons.Filled.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(DuoIcons.FilledShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("В магазине", maxLines = 1)
                                     }
                                 }
                             }
                             KitchenTab.PANTRY -> if (s.stockItems.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.enterDeleteMode() }) { Icon(Icons.Filled.Checklist, contentDescription = "Выбрать позиции") }
+                                IconButton(onClick = { viewModel.enterDeleteMode() }) { Icon(DuoIcons.FilledChecklist, contentDescription = "Выбрать позиции") }
                             }
                             KitchenTab.RECIPES -> if (rs.recipes.isNotEmpty()) {
                                 TextButton(onClick = recipesViewModel::surprise) { Text("🎲 Удиви меня", maxLines = 1) }
                             }
                             KitchenTab.MENU -> if (rs.week.any { it.entries.isNotEmpty() }) {
-                                IconButton(onClick = recipesViewModel::askClearMenu) { Icon(Icons.Filled.DeleteSweep, contentDescription = "Очистить меню") }
+                                IconButton(onClick = recipesViewModel::askClearMenu) { Icon(DuoIcons.FilledDeleteSweep, contentDescription = "Очистить меню") }
                             }
                         }
                     }
@@ -227,7 +219,7 @@ fun KitchenSection(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                     containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                     contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-                ) { Icon(Icons.Filled.Add, contentDescription = if (tab == KitchenTab.PANTRY) "В запасы" else "Новый рецепт") }
+                ) { Icon(DuoIcons.FilledAdd, contentDescription = if (tab == KitchenTab.PANTRY) "В запасы" else "Новый рецепт") }
             }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
@@ -344,18 +336,18 @@ private fun BoughtDialog(s: KitchenUiState, onConfirm: (toStock: Boolean) -> Uni
 private fun DeleteModeBar(s: KitchenUiState, viewModel: KitchenViewModel) {
     var confirm by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
-        IconButton(onClick = viewModel::exitDeleteMode) { Icon(Icons.Filled.Close, contentDescription = "Выйти из режима выбора") }
+        IconButton(onClick = viewModel::exitDeleteMode) { Icon(DuoIcons.FilledClose, contentDescription = "Выйти из режима выбора") }
         Text(
             if (s.selectedIds.isEmpty()) "Выберите позиции" else "Выбрано ${s.selectedIds.size}",
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = viewModel::selectAll) { Icon(Icons.Filled.SelectAll, contentDescription = "Выбрать всё") }
+        IconButton(onClick = viewModel::selectAll) { Icon(DuoIcons.FilledSelectAll, contentDescription = "Выбрать всё") }
         if (s.tab == KitchenTab.SHOPPING) {
-            IconButton(onClick = viewModel::askClearAll) { Icon(Icons.Filled.DeleteSweep, contentDescription = "Очистить весь список") }
+            IconButton(onClick = viewModel::askClearAll) { Icon(DuoIcons.FilledDeleteSweep, contentDescription = "Очистить весь список") }
         }
         TextButton(onClick = { confirm = true }, enabled = s.selectedIds.isNotEmpty()) {
-            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+            Icon(DuoIcons.FilledDelete, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(4.dp))
             Text(if (s.selectedIds.isEmpty()) "Удалить" else "Удалить выбранные (${s.selectedIds.size})", color = MaterialTheme.colorScheme.error, maxLines = 1)
         }
@@ -400,9 +392,9 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
                             onError = { viewModel.voiceError(it) },
                         )
                         if (s.input.isNotBlank()) {
-                            IconButton(onClick = { viewModel.addFromInput() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+                            IconButton(onClick = { viewModel.addFromInput() }) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить") }
                         } else {
-                            IconButton(onClick = { viewModel.setCatalogOpen(true) }) { Icon(Icons.Filled.MenuBook, contentDescription = "Каталог") }
+                            IconButton(onClick = { viewModel.setCatalogOpen(true) }) { Icon(DuoIcons.FilledMenuBook, contentDescription = "Каталог") }
                         }
                     }
                 },
@@ -410,7 +402,7 @@ private fun ShoppingList(s: KitchenUiState, viewModel: KitchenViewModel) {
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                 TextButton(onClick = { viewModel.setCatalogOpen(true) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(DuoIcons.FilledMenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Каталог · ${ShoppingCatalog.allProducts.size} товаров", style = MaterialTheme.typography.labelLarge)
                 }
@@ -602,7 +594,7 @@ private fun StoreModeScreen(s: KitchenUiState, viewModel: KitchenViewModel, cont
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { viewModel.setStoreMode(false) }) { Icon(Icons.Filled.Close, contentDescription = "Выйти из режима") }
+                IconButton(onClick = { viewModel.setStoreMode(false) }) { Icon(DuoIcons.FilledClose, contentDescription = "Выйти из режима") }
             }
             LinearProgressIndicator(
                 progress = { if (total == 0) 0f else s.bought.size.toFloat() / total },

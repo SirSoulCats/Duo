@@ -38,13 +38,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -108,6 +101,7 @@ import app.duo.home.sync.NotificationSync
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.io.File
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 /** 📄 Документы: сканы и номера семейных документов. Камера → FileProvider, галерея → PickMultipleVisualMedia, WebP ≤ 1024 px. */
 @Composable
@@ -149,7 +143,7 @@ fun DocumentsSection(
                             else viewModel.setLockEnabled(true)
                         }) {
                             Icon(
-                                if (s.lockEnabled) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                if (s.lockEnabled) DuoIcons.FilledLock else DuoIcons.FilledLockOpen,
                                 contentDescription = if (s.lockEnabled) "Вход по отпечатку включён" else "Вход по отпечатку выключен",
                                 tint = if (s.lockEnabled) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -175,7 +169,7 @@ fun DocumentsSection(
                     onValueChange = viewModel::setQuery,
                     placeholder = { Text("Поиск: название, номер, заметка") },
                     singleLine = true,
-                    trailingIcon = { if (s.query.isNotBlank()) IconButton(onClick = { viewModel.setQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } },
+                    trailingIcon = { if (s.query.isNotBlank()) IconButton(onClick = { viewModel.setQuery("") }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") } },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 )
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -216,7 +210,7 @@ fun DocumentsSection(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(Icons.Filled.Add, contentDescription = "Добавить документ") }
+            ) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить документ") }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
     }
@@ -273,7 +267,7 @@ private fun DocumentCard(d: FamilyDocument, me: Member?, partner: Member?, today
                     ) {
                         Text(DocumentsViewModel.prettyNumber(d.documentNumber), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Скопировать номер", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(DuoIcons.FilledContentCopy, contentDescription = "Скопировать номер", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -309,7 +303,7 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
             }
             // Шапка
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(DuoIcons.FilledClose, contentDescription = "Закрыть", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(d.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (pages.size > 1) Text("стр. ${idx + 1} из ${pages.size}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
@@ -323,7 +317,7 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { clipboard.setText(AnnotatedString(d.documentNumber)); onCopied() }.padding(vertical = 6.dp),
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(DuoIcons.FilledContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(DocumentsViewModel.prettyNumber(d.documentNumber), color = Color.White, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.weight(1f))
@@ -339,7 +333,7 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
                     Spacer(Modifier.weight(1f))
                     if (pages.isNotEmpty()) {
                         TextButton(onClick = { sharePage(context, d, idx) }) {
-                            Icon(Icons.Filled.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(DuoIcons.FilledShare, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Поделиться изображением", color = Color.White)
                         }
@@ -467,7 +461,7 @@ private fun DocumentEditorSheet(doc: FamilyDocument, s: DocumentsUiState, viewMo
                         Box(Modifier.size(width = 84.dp, height = 112.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                             DuoBase64Image(base64 = p, contentDescription = "Страница ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             IconButton(onClick = { viewModel.removePage(i) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
-                                Icon(Icons.Filled.Close, contentDescription = "Убрать страницу", tint = Color.White, modifier = Modifier.size(16.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)))
+                                Icon(DuoIcons.FilledClose, contentDescription = "Убрать страницу", tint = Color.White, modifier = Modifier.size(16.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)))
                             }
                             Text("${i + 1}", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
                         }

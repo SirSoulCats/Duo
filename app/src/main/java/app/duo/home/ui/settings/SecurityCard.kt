@@ -4,9 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import app.duo.home.core.designsystem.DuoIcons
 
 @HiltViewModel
 class SecurityViewModel @Inject constructor(
@@ -65,7 +63,7 @@ fun SecuritySection(viewModel: SecurityViewModel = hiltViewModel()) {
                 viewModel.biometric -> "Перед открытием раздела «Документы» Duo попросит отпечаток или лицо; сам экран скрыт в «недавних» и защищён от скриншотов"
                 else -> "Биометрия не настроена — подойдёт PIN / графический ключ телефона; экран скрыт в «недавних» и защищён от скриншотов"
             },
-            leading = { Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = accent) },
+            leading = { Icon(DuoIcons.FilledFingerprint, contentDescription = null, tint = accent) },
             trailing = {
                 DuoSwitch(
                     checked = lock && viewModel.available,
@@ -81,7 +79,7 @@ fun SecuritySection(viewModel: SecurityViewModel = hiltViewModel()) {
         SettingRow(
             title = "Сквозное шифрование",
             subtitle = "Номера документов, заметки, сканы и 🔒 секретные статьи вики лежат в облаке зашифрованными (AES-256-GCM); ключ выводится из секрета пары и не покидает ваши два телефона",
-            leading = { Icon(Icons.Filled.Lock, contentDescription = null, tint = accent) },
+            leading = { Icon(DuoIcons.FilledLock, contentDescription = null, tint = accent) },
         )
     }
 }

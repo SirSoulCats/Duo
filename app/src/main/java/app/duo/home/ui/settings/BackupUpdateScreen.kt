@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -44,6 +42,7 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * «Бэкап и обновления» (v0.8.3): экспорт/импорт JSON-бэкапа семьи + проверка
@@ -69,7 +68,7 @@ fun BackupUpdateScreen(onBack: () -> Unit, viewModel: BackupUpdateViewModel = hi
                 TopAppBar(
                     title = { DuoHeadline("Бэкап и обновления", style = MaterialTheme.typography.titleLarge, rows = 8) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                        IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )

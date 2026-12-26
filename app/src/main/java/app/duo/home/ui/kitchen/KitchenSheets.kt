@@ -34,14 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -80,6 +72,7 @@ import app.duo.home.data.model.StockDepartment
 import app.duo.home.data.model.StockKind
 import app.duo.home.ui.home.DuoDatePickerDialog
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 // ---------------------------------------------------------------------------------------------
 // У12 фаза 1: карточки просмотра запасов и закупок. Тап по строке открывает просмотр (только чтение),
@@ -109,7 +102,7 @@ fun ShoppingViewSheet(item: ShoppingItem, onDismiss: () -> Unit, onEdit: () -> U
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.name.ifBlank { "Позиция" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             ViewField("Количество", item.quantityLabel)
@@ -138,7 +131,7 @@ fun PantryViewSheet(item: PantryItem, department: StockDepartment, onDismiss: ()
                     )
                     Text("${department.emoji} ${department.title}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             ViewField("Количество", app.duo.home.data.model.formatQuantity(item.quantity, item.unit))
@@ -181,7 +174,7 @@ fun ShoppingItemSheet(item: ShoppingItem, onDismiss: () -> Unit, onSave: (Shoppi
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Позиция", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onDelete(item) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
+                IconButton(onClick = { onDelete(item) }) { Icon(DuoIcons.FilledDelete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(value = name, onValueChange = { name = it.take(60) }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -544,8 +537,8 @@ fun CatalogSheet(
                 value = query,
                 onValueChange = { query = it.take(40) },
                 placeholder = { Text("Что ищем? Начните печатать…") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } },
+                leadingIcon = { Icon(DuoIcons.FilledSearch, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth(),
@@ -651,7 +644,7 @@ private fun CatalogRow(
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         if (inList == null) {
-            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconButton(onClick = onAdd) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -659,7 +652,7 @@ private fun CatalogRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(accent.copy(alpha = 0.12f)),
             ) {
-                IconButton(onClick = { onDec(inList) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Remove, contentDescription = "Меньше", tint = accent, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = { onDec(inList) }, modifier = Modifier.size(36.dp)) { Icon(DuoIcons.FilledRemove, contentDescription = "Меньше", tint = accent, modifier = Modifier.size(18.dp)) }
                 Text(
                     inList.quantityLabel,
                     style = MaterialTheme.typography.labelLarge,
@@ -667,7 +660,7 @@ private fun CatalogRow(
                     maxLines = 1,
                     modifier = Modifier.clickable { onQty(inList) }.padding(horizontal = 4.dp),
                 )
-                IconButton(onClick = { onInc(inList) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Add, contentDescription = "Больше", tint = accent, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = { onInc(inList) }, modifier = Modifier.size(36.dp)) { Icon(DuoIcons.FilledAdd, contentDescription = "Больше", tint = accent, modifier = Modifier.size(18.dp)) }
             }
         }
     }

@@ -20,10 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -62,6 +58,7 @@ import app.duo.home.ui.home.DuoDatePickerDialog
 import kotlinx.coroutines.launch
 import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 // ---------------------------------------------------------------- Вики
 
@@ -85,8 +82,8 @@ fun WikiArticleSheet(article: WikiArticle, me: Member?, partner: Member?, onDism
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { clipboard.setText(AnnotatedString(article.content)) }, enabled = article.content.isNotBlank()) { Icon(Icons.Filled.ContentCopy, contentDescription = "Скопировать") }
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = { clipboard.setText(AnnotatedString(article.content)) }, enabled = article.content.isNotBlank()) { Icon(DuoIcons.FilledContentCopy, contentDescription = "Скопировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             SelectionContainer {
@@ -139,7 +136,7 @@ fun WikiEditorSheet(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (initial.id.isBlank()) "Новая статья" else "Статья", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (initial.id.isNotBlank()) IconButton(onClick = { onDelete(initial) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
+                if (initial.id.isNotBlank()) IconButton(onClick = { onDelete(initial) }) { Icon(DuoIcons.FilledDelete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -235,7 +232,7 @@ fun MaintenanceViewSheet(item: MaintenanceItem, onDismiss: () -> Unit, onEdit: (
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.title.ifBlank { "Дело по дому" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             HouseViewField("Как часто", HouseViewModel.intervalLabel(item.intervalDays))
@@ -263,7 +260,7 @@ fun DateViewSheet(d: ImportantDate, onDismiss: () -> Unit, onEdit: () -> Unit) {
                     Text("${kind.emoji} ${d.title.ifBlank { "Дата" }}", style = MaterialTheme.typography.titleLarge)
                     Text(kind.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             if (d.date.isNotBlank()) HouseViewField("Дата", Dates.human(d.date))
@@ -327,7 +324,7 @@ fun MaintenanceEditorSheet(initial: MaintenanceItem, onDismiss: () -> Unit, onSa
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isNew) "Новое дело по дому" else "Дело по дому", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (!isNew) IconButton(onClick = { onDelete(initial) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
+                if (!isNew) IconButton(onClick = { onDelete(initial) }) { Icon(DuoIcons.FilledDelete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -440,7 +437,7 @@ fun DateEditorSheet(initial: ImportantDate, onDismiss: () -> Unit, onSave: (Impo
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding().navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isNew) "Новая дата" else "Дата", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (!isNew) IconButton(onClick = { onDelete(initial) }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
+                if (!isNew) IconButton(onClick = { onDelete(initial) }) { Icon(DuoIcons.FilledDelete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(

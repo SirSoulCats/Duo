@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +46,7 @@ import app.duo.home.core.designsystem.EmptyState
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Сканер QR-кода приглашения (CameraX + ML Kit, полностью офлайн). */
 @Composable
@@ -109,7 +108,7 @@ fun QrScannerScreen(onResult: (String) -> Unit, onBack: () -> Unit) {
                 .systemBarsPadding()
                 .padding(8.dp),
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = if (granted) Color.White else MaterialTheme.colorScheme.onSurface)
+            Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад", tint = if (granted) Color.White else MaterialTheme.colorScheme.onSurface)
         }
     }
 }

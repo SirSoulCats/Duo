@@ -21,9 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -72,6 +69,7 @@ import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.theme.IconMode
 import app.duo.home.core.theme.SchemeGenerator
 import app.duo.home.core.theme.ThemeMode
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Настройки внешнего вида: два мира, палитры, иконка, фоновые иллюстрации. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,7 +86,7 @@ fun AppearanceScreen(onBack: () -> Unit, viewModel: AppearanceViewModel = hiltVi
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Внешний вид", style = MaterialTheme.typography.titleLarge, rows = 8) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },
@@ -271,7 +269,7 @@ private fun PaletteGrid(settings: AppearanceSettings, onSelect: (CozyPalette) ->
             seedOverride = Color(settings.customSeedArgb),
             onClick = onCustom,
             modifier = Modifier.fillMaxWidth(),
-            trailing = { Icon(Icons.Filled.Palette, contentDescription = "Открыть палитру", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            trailing = { Icon(DuoIcons.FilledPalette, contentDescription = "Открыть палитру", tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
     }
 }

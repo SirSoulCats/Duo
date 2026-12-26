@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -47,6 +45,7 @@ import app.duo.home.data.preferences.NotificationSettings
 import app.duo.home.quick.DuoHardwareKeyService
 import app.duo.home.quick.QuickAction
 import app.duo.home.core.designsystem.DuoSwitch
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * «Уведомления и забота»: тихие часы, заряд батареи для партнёра, уведомления о статусах,
@@ -64,7 +63,7 @@ fun CareSettingsScreen(onBack: () -> Unit, viewModel: CareSettingsViewModel = hi
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Уведомления и забота", style = MaterialTheme.typography.titleLarge, rows = 8) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },

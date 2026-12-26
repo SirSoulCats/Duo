@@ -27,8 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +63,7 @@ import app.duo.home.core.theme.DuoStyle
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.CoupleDoodle
 import kotlin.math.roundToInt
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Один мазок: точки в координатах холста (px), цвет, толщина (px), ластик и точечная кисть Nothing. */
 internal data class DoodleStroke(
@@ -125,7 +124,7 @@ fun DoodleCanvasDialog(
                     DuoLabel(if (replyTo != null) "Ответить рисунком" else "Живая записка", color = style.accent)
                     Text("Рисунок на экран ${partnerName.ifBlank { "партнёра" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
+                IconButton(onClick = onDismiss) { Icon(DuoIcons.FilledClose, contentDescription = "Закрыть") }
             }
 
             // Холст 16:10 — те же пропорции, что у итоговых 400×250.

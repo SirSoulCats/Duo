@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.mutableStateOf
@@ -46,10 +45,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -111,6 +106,7 @@ import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.WikiArticle
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Вкладка «Дом» (0.8.1): Bento-сетка 2×5 из 10 плиток с живыми бейджами (П.1: «Запасы» объединяет
@@ -161,7 +157,7 @@ fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (House
             title = { Text("${section.emoji} ${section.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад к «Дому»")
+                    Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад к «Дому»")
                     Spacer(Modifier.width(4.dp))
                     Text("Дом")
                 }
@@ -317,7 +313,7 @@ private fun HouseTabSection(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+            ) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить") }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
     }
@@ -433,7 +429,7 @@ private fun PetsSection(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(Icons.Filled.Add, contentDescription = "Запись о питомце") }
+            ) { Icon(DuoIcons.FilledAdd, contentDescription = "Запись о питомце") }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
     }
@@ -621,7 +617,7 @@ private fun ParcelsSection(
                                         Text(l.title.ifBlank { l.url }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text("${l.category} · тап — открыть", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    IconButton(onClick = { hub.deleteLink(l.id) }) { Icon(Icons.Filled.Close, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                    IconButton(onClick = { hub.deleteLink(l.id) }) { Icon(DuoIcons.FilledClose, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 }
                             }
                         }
@@ -718,7 +714,7 @@ private fun ParcelSheet(parcel: Parcel, hub: HouseHubViewModel, onClose: () -> U
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
+                    IconButton(onClick = onClose) { Icon(DuoIcons.FilledClose, contentDescription = "Закрыть") }
                 }
                 Text(
                     parcel.status,
@@ -759,7 +755,7 @@ private fun ParcelSheet(parcel: Parcel, hub: HouseHubViewModel, onClose: () -> U
                                     onClick = { hub.removeParcelScreenshot(parcel, index) },
                                     modifier = Modifier.align(Alignment.TopEnd).size(26.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(13.dp)),
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Удалить скриншот", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Icon(DuoIcons.FilledClose, contentDescription = "Удалить скриншот", tint = Color.White, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
@@ -945,8 +941,8 @@ private fun WikiList(s: HouseUiState, viewModel: HouseViewModel) {
                 value = s.wikiQuery,
                 onValueChange = viewModel::setWikiQuery,
                 placeholder = { Text("Размер обуви, пароль Wi-Fi, номер полиса…") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = { if (s.wikiQuery.isNotEmpty()) IconButton(onClick = { viewModel.setWikiQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } },
+                leadingIcon = { Icon(DuoIcons.FilledSearch, contentDescription = null) },
+                trailingIcon = { if (s.wikiQuery.isNotEmpty()) IconButton(onClick = { viewModel.setWikiQuery("") }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),

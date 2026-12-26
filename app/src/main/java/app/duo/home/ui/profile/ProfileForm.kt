@@ -17,12 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Cake
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +48,7 @@ import app.duo.home.core.designsystem.DuoAvatar
 import app.duo.home.core.designsystem.parseHexColor
 import app.duo.home.core.util.Dates
 import java.time.LocalDate
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Палитра персональных акцентов (подсветка моих задач/расходов). */
 val AccentPresets = listOf(
@@ -104,13 +99,13 @@ fun ProfileForm(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalIconButton(onClick = {
                         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Выбрать из галереи") }
+                    }) { Icon(DuoIcons.FilledAddPhotoAlternate, contentDescription = "Выбрать из галереи") }
                     FilledTonalIconButton(onClick = {
                         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                         if (granted) takePhoto.launch(null) else cameraPermission.launch(Manifest.permission.CAMERA)
-                    }) { Icon(Icons.Filled.PhotoCamera, contentDescription = "Сделать фото") }
+                    }) { Icon(DuoIcons.FilledPhotoCamera, contentDescription = "Сделать фото") }
                     if (state.avatarBase64.isNotBlank()) {
-                        FilledTonalIconButton(onClick = onRemoveAvatar) { Icon(Icons.Filled.Delete, contentDescription = "Убрать фото") }
+                        FilledTonalIconButton(onClick = onRemoveAvatar) { Icon(DuoIcons.FilledDelete, contentDescription = "Убрать фото") }
                     }
                 }
                 Text(
@@ -147,7 +142,7 @@ fun ProfileForm(
                 onSelect = { onColor(it.toHex()) },
                 trailing = {
                     FilledTonalIconButton(onClick = { showColorPicker = true }) {
-                        Icon(Icons.Filled.Palette, contentDescription = "Свой цвет")
+                        Icon(DuoIcons.FilledPalette, contentDescription = "Свой цвет")
                     }
                 },
             )
@@ -155,7 +150,7 @@ fun ProfileForm(
 
         Spacer(Modifier.height(16.dp))
         OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Cake, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(DuoIcons.FilledCake, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
             Text(state.birthDate?.let { "День рождения: ${Dates.human(Dates.toIso(it))}" } ?: "Указать день рождения")
         }

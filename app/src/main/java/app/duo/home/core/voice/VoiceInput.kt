@@ -10,9 +10,6 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicNone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -26,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Голосовой ввод: системный SpeechRecognizer, русский, on-device.
@@ -133,7 +131,7 @@ fun VoiceMicIcon(
         modifier = modifier.size(40.dp),
     ) {
         Icon(
-            imageVector = if (listening) Icons.Filled.Mic else Icons.Filled.MicNone,
+            imageVector = if (listening) DuoIcons.FilledMic else DuoIcons.FilledMicNone,
             contentDescription = if (listening) "Остановить запись" else "Голосовой ввод",
             tint = if (listening) androidx.compose.material3.MaterialTheme.colorScheme.primary else tint,
         )

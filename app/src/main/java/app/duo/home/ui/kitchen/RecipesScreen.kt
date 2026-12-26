@@ -25,13 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -73,6 +66,7 @@ import coil3.compose.AsyncImage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.duo.home.core.designsystem.DuoIcons
 
 // ---------------------------------------------------------------- Рецепты (вкладка)
 
@@ -90,12 +84,12 @@ fun RecipesList(s: RecipesUiState, viewModel: RecipesViewModel) {
                 onValueChange = viewModel::setQuery,
                 placeholder = { Text("Поиск по ${s.recipes.size.coerceAtLeast(1)} рецептам: название, тег, ингредиент") },
                 textStyle = MaterialTheme.typography.titleMedium,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(DuoIcons.FilledSearch, contentDescription = null) },
                 trailingIcon = {
                     if (s.query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setQuery("") }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") }
+                        IconButton(onClick = { viewModel.setQuery("") }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") }
                     } else {
-                        IconButton(onClick = viewModel::askImport) { Icon(Icons.Filled.Link, contentDescription = "Импорт по ссылке") }
+                        IconButton(onClick = viewModel::askImport) { Icon(DuoIcons.FilledLink, contentDescription = "Импорт по ссылке") }
                     }
                 },
                 singleLine = true,
@@ -240,14 +234,14 @@ private fun RecipeRow(card: RecipeCard, onClick: () -> Unit, onFavorite: () -> U
             // П.5: «📅 В меню» на всех карточках рецептов.
             IconButton(onClick = onAddToMenu) {
                 Icon(
-                    Icons.Filled.CalendarMonth,
+                    DuoIcons.FilledCalendarMonth,
                     contentDescription = "Добавить в меню",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             IconButton(onClick = onFavorite) {
                 Icon(
-                    if (r.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    if (r.favorite) DuoIcons.FilledFavorite else DuoIcons.FilledFavoriteBorder,
                     contentDescription = if (r.favorite) "Убрать из любимых" else "В любимые",
                     tint = if (r.favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -425,7 +419,7 @@ fun CookScreen(s: RecipesUiState, viewModel: RecipesViewModel, contentPadding: P
                     DuoLabel("👨‍🍳 Режим готовки · без рук", color = DuoTheme.style.accent)
                     Text(recipe.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = viewModel::cancelCooking) { Icon(Icons.Filled.Close, contentDescription = "Выйти") }
+                IconButton(onClick = viewModel::cancelCooking) { Icon(DuoIcons.FilledClose, contentDescription = "Выйти") }
             }
 
             if (s.cookFinished) {
