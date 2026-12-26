@@ -247,7 +247,11 @@ class KitchenViewModel @Inject constructor(
         val savedPantry = if (isPantry) u.stockItems.filter { it.id in ids } else emptyList()
         val savedShopping = if (isPantry) emptyList() else (u.sections.flatMap { it.items } + u.bought).filter { it.id in ids }
         viewModelScope.launch {
-            val r = if (isPantry) shopping.deletePantryMany(m.familyId, ids, collection) else shopping.deleteMany(m.familyId, ids)
+            val r = if (isPantry) {
+                shopping.deletePantryMany(m.familyId, ids, collection)
+            } else {
+                shopping.deleteMany(m.familyId, ids)
+            }
             r.fold(
                 onSuccess = { n ->
                     haptics.success()
@@ -257,7 +261,11 @@ class KitchenViewModel @Inject constructor(
                             selectedIds = emptySet(),
                             undoMessage = "Удалили $n ${plural(n, "позицию", "позиции", "позиций")}",
                             undoAction = {
-                                if (isPantry) savedPantry.forEach { item -> restorePantry(item, collection) } else savedShopping.forEach { item -> restoreItem(item) }
+                                if (isPantry) {
+                                    savedPantry.forEach { item -> restorePantry(item, collection) }
+                                } else {
+                                    savedShopping.forEach { item -> restoreItem(item) }
+                                }
                             },
                         )
                     }

@@ -652,7 +652,9 @@ private fun CatalogRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(accent.copy(alpha = 0.12f)),
             ) {
-                IconButton(onClick = { onDec(inList) }) { Icon(DuoIcons.FilledRemove, contentDescription = "Меньше", tint = accent, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = { onDec(inList) }) {
+                    Icon(DuoIcons.FilledRemove, contentDescription = "Меньше", tint = accent, modifier = Modifier.size(18.dp))
+                }
                 Text(
                     inList.quantityLabel,
                     style = MaterialTheme.typography.labelLarge,
@@ -660,7 +662,9 @@ private fun CatalogRow(
                     maxLines = 1,
                     modifier = Modifier.clickable { onQty(inList) }.padding(horizontal = 4.dp),
                 )
-                IconButton(onClick = { onInc(inList) }) { Icon(DuoIcons.FilledAdd, contentDescription = "Больше", tint = accent, modifier = Modifier.size(18.dp)) }
+                IconButton(onClick = { onInc(inList) }) {
+                    Icon(DuoIcons.FilledAdd, contentDescription = "Больше", tint = accent, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
