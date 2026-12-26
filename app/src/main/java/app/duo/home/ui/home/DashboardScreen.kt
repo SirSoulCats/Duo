@@ -242,8 +242,9 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
+                    val doodle by viewModel.doodleState.collectAsStateWithLifecycle()
                     DoodleCard(
-                        doodle = s.doodle,
+                        doodle = doodle,
                         me = me,
                         partner = s.partner,
                         onDraw = { dialog = DashboardDialog.Doodle },
@@ -252,10 +253,11 @@ fun DashboardScreen(
                 Spacer(Modifier.height(16.dp))
 
                 Appear(index++) {
+                    val slice by viewModel.tasksSlice.collectAsStateWithLifecycle()
                     TasksCard(
-                        tasks = s.todayTasks,
-                        overdue = s.overdueCount,
-                        total = s.openTasksTotal,
+                        tasks = slice.todayTasks,
+                        overdue = slice.overdueCount,
+                        total = slice.openTasksTotal,
                         me = me,
                         partner = s.partner,
                         onToggle = viewModel::toggleTask,
@@ -277,21 +279,25 @@ fun DashboardScreen(
 
                 if (firstFrameDone) {
                     Appear(index++) {
-                        ShoppingCard(open = s.shoppingOpen, soon = s.pantrySoon, onClick = { onOpenHouse("shopping") })
+                        val slice by viewModel.shoppingSlice.collectAsStateWithLifecycle()
+                        ShoppingCard(open = slice.open, soon = slice.pantrySoon, onClick = { onOpenHouse("shopping") })
                     }
                     Spacer(Modifier.height(16.dp))
 
                     Appear(index++) {
+                        val dinner by viewModel.dinnerTitle.collectAsStateWithLifecycle()
+                        val parcels by viewModel.activeParcels.collectAsStateWithLifecycle()
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DinnerCard(title = s.dinnerTitle, modifier = Modifier.weight(1f), onClick = { onOpenHouse("menu") })
-                            ParcelsCard(count = s.activeParcels.size, nearest = s.activeParcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
+                            DinnerCard(title = dinner, modifier = Modifier.weight(1f), onClick = { onOpenHouse("menu") })
+                            ParcelsCard(count = parcels.size, nearest = parcels.firstOrNull()?.shop, modifier = Modifier.weight(1f))
                         }
                     }
                     Spacer(Modifier.height(16.dp))
 
                     Appear(index++) {
+                        val promocodes by viewModel.activePromocodes.collectAsStateWithLifecycle()
                         PromocodesCard(
-                            promocodes = s.activePromocodes,
+                            promocodes = promocodes,
                             onAdd = { dialog = DashboardDialog.SavePromo("") },
                             onUsed = viewModel::markPromocodeUsed,
                         )
@@ -299,12 +305,14 @@ fun DashboardScreen(
                     Spacer(Modifier.height(16.dp))
 
                     Appear(index++) {
-                        DatesCard(events = s.upcoming, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenHouse("dates") })
+                        val events by viewModel.upcoming.collectAsStateWithLifecycle()
+                        DatesCard(events = events, onAdd = { dialog = DashboardDialog.AddDate }, onOpen = { onOpenHouse("dates") })
                     }
                     Spacer(Modifier.height(16.dp))
 
                     Appear(index++) {
-                        FinanceCard(monthTotal = s.monthTotal, paidByMe = s.monthPaidByMe, paidByPartner = s.monthPaidByPartner, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
+                        val slice by viewModel.financeSlice.collectAsStateWithLifecycle()
+                        FinanceCard(monthTotal = slice.monthTotal, paidByMe = slice.paidByMe, paidByPartner = slice.paidByPartner, partner = s.partner, onClick = { onOpenTab(HomeTab.FINANCE) })
                     }
                     Spacer(Modifier.height(32.dp))
                 }
@@ -321,9 +329,10 @@ fun DashboardScreen(
     }
 
     if (dialog == DashboardDialog.Doodle) {
+        val doodle by viewModel.doodleState.collectAsStateWithLifecycle()
         DoodleCanvasDialog(
             partnerName = s.partner?.let { it.customNicknameByPartner.ifBlank { it.displayName } }.orEmpty(),
-            replyTo = s.doodle?.takeIf { it.authorUid != s.me?.uid },
+            replyTo = doodle?.takeIf { it.authorUid != s.me?.uid },
             sending = s.sendingDoodle,
             onDismiss = { dialog = null },
             onSend = { bmp, caption, nothing -> viewModel.sendDoodle(bmp, caption, nothing); dialog = null },
