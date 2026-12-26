@@ -594,11 +594,11 @@ private fun PinnedRow(s: FinanceUiState, viewModel: FinanceViewModel) {
 @Composable
 private fun LimitDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
     val category = s.limitCategory ?: return
-    val current = s.settings.categoryLimits[category] ?: 0.0
+    val current = s.settings.categoryLimitKopecks(category) ?: 0L
     var text by rememberSaveable(category) {
-        mutableStateOf(if (current > 0) String.format(java.util.Locale.US, "%.0f", current) else "")
+        mutableStateOf(if (current > 0) (current / 100).toString() else "")
     }
-    val parsed = FinanceMath.parseAmount(text)
+    val parsed: Long? = app.duo.home.core.util.Money.parseRublesToKopecks(text)?.takeIf { it > 0 }
     AlertDialog(
         onDismissRequest = viewModel::closeLimit,
         title = { Text("Лимит на «${s.categoryEmoji(category)} $category»") },
@@ -640,11 +640,11 @@ private fun LimitDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
 @Composable
 private fun SubLimitDialog(s: FinanceUiState, viewModel: FinanceViewModel) {
     val (category, subcategory) = s.limitSub ?: return
-    val current = s.settings.subcategoryLimits[ExpenseCategories.subLimitKey(category, subcategory)] ?: 0.0
+    val current = s.settings.subcategoryLimitKopecks(ExpenseCategories.subLimitKey(category, subcategory)) ?: 0L
     var text by rememberSaveable(category, subcategory) {
-        mutableStateOf(if (current > 0) String.format(java.util.Locale.US, "%.0f", current) else "")
+        mutableStateOf(if (current > 0) (current / 100).toString() else "")
     }
-    val parsed = FinanceMath.parseAmount(text)
+    val parsed: Long? = app.duo.home.core.util.Money.parseRublesToKopecks(text)?.takeIf { it > 0 }
     AlertDialog(
         onDismissRequest = viewModel::closeSubLimit,
         title = { Text("Лимит на «$subcategory»") },
@@ -805,7 +805,7 @@ private fun MeterCard(t: MeterType, s: FinanceUiState, viewModel: FinanceViewMod
                         (last.delta?.let { d -> " · расход ${FinanceMath.formatReading(d)} ${t.unit}" + (last.cost?.let { c -> " ≈ ${FinanceMath.moneyK(c)}" } ?: "") } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text("тариф ${FinanceMath.formatReading(s.tariff(t))} ₽/${t.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("тариф ${FinanceMath.formatReading(s.tariffK(t) / 100.0)} ₽/${t.unit}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = { viewModel.askReading(t) }) { Text("Внести") }
         }

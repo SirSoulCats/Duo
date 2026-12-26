@@ -189,13 +189,12 @@ class FinanceLogicTest {
         assertEquals("ЖКХ", ExpenseCategories.guess("Квартплата декабрь"))
         assertEquals("Другое", ExpenseCategories.guess("что-то"))
         assertEquals("Другое", ExpenseCategories.guess(""))
-        assertEquals("1 234 ₽", FinanceMath.money(1234.4))
-        assertEquals("−500 ₽", FinanceMath.money(-500.0))
-        assertEquals("1 234,50 ₽", FinanceMath.moneyExact(1234.5))
-        assertEquals("1 234 ₽", FinanceMath.moneyExact(1234.0))
-        assertEquals(1234.5, FinanceMath.parseAmount("1 234,50")!!, 0.001)
-        assertNull(FinanceMath.parseAmount("abc"))
-        assertNull(FinanceMath.parseAmount("0"))
+        assertEquals("1 234 ₽", FinanceMath.moneyK(123440))
+        assertEquals("−500 ₽", FinanceMath.moneyK(-50000))
+        assertEquals("1 234,50 ₽", FinanceMath.moneyExactK(123450))
+        assertEquals("1 234 ₽", FinanceMath.moneyExactK(123400))
+        assertEquals(123450L, app.duo.home.core.util.Money.parseRublesToKopecks("1 234,50"))
+        assertNull(app.duo.home.core.util.Money.parseRublesToKopecks("abc"))
         assertEquals("104.5", FinanceMath.formatReading(104.5))
         assertEquals("110", FinanceMath.formatReading(110.0))
     }
@@ -287,22 +286,22 @@ class FinanceLogicTest {
 
     @Test
     fun `split amounts give the remainder to the last part`() {
-        assertEquals(listOf(300.0, 200.0, 500.0), FinanceMath.splitAmounts(1000.0, listOf(300.0, 200.0)))
-        assertEquals(listOf(100.0, 900.0), FinanceMath.splitAmounts(1000.0, listOf(100.0)))
+        assertEquals(listOf(30000L, 20000L, 50000L), FinanceMath.splitAmounts(100000, listOf(30000, 20000)))
+        assertEquals(listOf(10000L, 90000L), FinanceMath.splitAmounts(100000, listOf(10000)))
         // Копейки сходятся точно: 33,33 + остаток 66,77 = 100,10.
-        assertEquals(listOf(33.33, 66.77), FinanceMath.splitAmounts(100.10, listOf(33.33)))
+        assertEquals(listOf(3333L, 6677L), FinanceMath.splitAmounts(10010, listOf(3333)))
     }
 
     @Test
     fun `split amounts reject invalid distributions`() {
-        assertNull(FinanceMath.splitAmounts(1000.0, emptyList()))
-        assertNull(FinanceMath.splitAmounts(0.0, listOf(100.0)))
-        assertNull(FinanceMath.splitAmounts(1000.0, listOf(0.0)))
-        assertNull(FinanceMath.splitAmounts(1000.0, listOf(-50.0)))
+        assertNull(FinanceMath.splitAmounts(100000, emptyList()))
+        assertNull(FinanceMath.splitAmounts(0, listOf(10000)))
+        assertNull(FinanceMath.splitAmounts(100000, listOf(0)))
+        assertNull(FinanceMath.splitAmounts(100000, listOf(-5000)))
         // Ровно в итог или больше — остаток для последней части не положителен.
-        assertNull(FinanceMath.splitAmounts(1000.0, listOf(1000.0)))
-        assertNull(FinanceMath.splitAmounts(1000.0, listOf(600.0, 400.0)))
-        assertNull(FinanceMath.splitAmounts(1000.0, listOf(1200.0)))
+        assertNull(FinanceMath.splitAmounts(100000, listOf(100000)))
+        assertNull(FinanceMath.splitAmounts(100000, listOf(60000, 40000)))
+        assertNull(FinanceMath.splitAmounts(100000, listOf(120000)))
     }
 
     // ---------- Ф2 «Подкатегории» ----------
