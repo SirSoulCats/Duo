@@ -140,6 +140,7 @@ fun LoadingState(modifier: Modifier = Modifier, message: String = "Секунд�
 }
 
 /** Пустое состояние с эмодзи-иллюстрацией и подсказкой. */
+@Suppress("LongParameterList")
 @Composable
 fun EmptyState(
     emoji: String,
