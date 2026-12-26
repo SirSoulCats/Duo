@@ -156,11 +156,12 @@ class HouseHubViewModel @Inject constructor(
     private val extras = combine(parcels, promocodes, links) { p, pr, l -> Triple(p, pr, l) }
 
     /** Счётчики/бейджи плиток главного экрана «Дом» (HouseHubGrid). */
-    val tilesState: StateFlow<HouseHubState> = combine(kitchen, cooking, houseFlows, extras) { k, cookingPair, h, e ->
+    val tilesState: StateFlow<HouseHubState> = combine(me, kitchen, cooking, houseFlows, extras) { m, k, cookingPair, h, e ->
         val (recipeAll, menu) = cookingPair
         val (p, pr, ls) = e
         val today = LocalDate.now()
         HouseHubState(
+            loading = m == null,
             shoppingOpen = k.items.count { !it.checked },
             foodCount = k.food.size,
             foodSoon = k.food.count { soon(it, today, 3) },
