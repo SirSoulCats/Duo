@@ -37,6 +37,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -136,6 +137,12 @@ fun KitchenSection(
         }
     }
     LaunchedEffect(rs.message) { rs.message?.let { snackbar.showSnackbar(it); recipesViewModel.consumeMessage() } }
+    LaunchedEffect(rs.undoMessage) {
+        rs.undoMessage?.let {
+            val result = snackbar.showSnackbar(it, actionLabel = "Отменить", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) recipesViewModel.runUndo() else recipesViewModel.consumeUndo()
+        }
+    }
     // ViewModel помнит, какой раздел открыт: от этого зависят удаление выбранного и раздел запасов.
     LaunchedEffect(section) {
         viewModel.setTab(section.kitchenTab())
@@ -528,12 +535,22 @@ private fun ShoppingRow(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         onClick = if (selecting) onSelect else onClick,
         onLongClick = if (selecting) null else onLongClick,
-        containerColor = if (selected) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = if (big) 6.dp else 2.dp, bottom = if (big) 6.dp else 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
             if (selecting) {
-                Checkbox(checked = selected, onCheckedChange = { onSelect() }, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error))
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onSelect() },
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                )
             } else {
                 Checkbox(checked = item.checked, onCheckedChange = { onToggle() }, modifier = if (big) Modifier.size(56.dp) else Modifier)
             }
@@ -741,12 +758,22 @@ private fun PantryRow(
         modifier = Modifier.fillMaxWidth(),
         onClick = if (selecting) onSelect else onClick,
         onLongClick = if (selecting) null else onLongClick,
-        containerColor = if (selected) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         contentPadding = PaddingValues(start = if (selecting) 4.dp else 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selecting) {
-                Checkbox(checked = selected, onCheckedChange = { onSelect() }, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.error))
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onSelect() },
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                )
             } else {
                 Text(ShoppingCatalog.emojiFor(item.name, item.category), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.width(10.dp))

@@ -202,10 +202,16 @@ class TasksViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
-    fun setFilter(f: TaskFilter) = ui.update { it.copy(filter = f) }
+    fun setFilter(f: TaskFilter) {
+        haptics.tap()
+        ui.update { it.copy(filter = f) }
+    }
     fun toggleShowDone() = ui.update { it.copy(showDone = !it.showDone) }
     fun setTag(tag: String?) = ui.update { it.copy(tag = if (it.tag == tag) null else tag) }
-    fun setMode(mode: TasksMode) = ui.update { it.copy(mode = mode) }
+    fun setMode(mode: TasksMode) {
+        haptics.tap()
+        ui.update { it.copy(mode = mode) }
+    }
     fun shiftMonth(delta: Long) = ui.update { it.copy(month = it.month.plusMonths(delta).withDayOfMonth(1)) }
     fun selectDay(day: LocalDate) {
         haptics.tap()

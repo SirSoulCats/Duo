@@ -49,8 +49,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -115,6 +117,20 @@ fun DocumentsSection(
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     LaunchedEffect(s.message) { s.message?.let { snackbar.showSnackbar(it); viewModel.consumeMessage() } }
+    LaunchedEffect(s.undoDocument) {
+        if (s.undoDocument != null) {
+            val result = snackbar.showSnackbar(
+                "Документ удалён",
+                actionLabel = "Отменить",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restoreDocument()
+            } else {
+                viewModel.dismissUndoDocument()
+            }
+        }
+    }
     val today = remember { LocalDate.now() }
 
     // 🔒 Сейф: пока мы внутри раздела — окно FLAG_SECURE (нет превью в «недавних», скриншотов и записи экрана);
@@ -195,7 +211,13 @@ fun DocumentsSection(
                         onAction = { viewModel.edit(null) },
                     )
                 } else if (s.groups.isEmpty()) {
-                    EmptyState(emoji = "🔍", title = "Ничего не нашлось", hint = "Попробуйте другое слово или снимите фильтр категории.")
+                    EmptyState(
+                        emoji = "🔍",
+                        title = "Ничего не нашлось",
+                        hint = "Попробуйте другое слово или снимите фильтр категории.",
+                        secondaryActionText = "Сбросить поиск",
+                        onSecondaryAction = { viewModel.setQuery(""); viewModel.setCategory(null) },
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -292,6 +314,18 @@ private fun ownerLabel(uid: String, me: Member?, partner: Member?): String? = wh
 
 // ---------------------------------------------------------------- Просмотрщик
 
+/** Заметка документа в просмотрщике (D5: читаемый кегль bodyLarge). */
+@Composable
+private fun DocumentNotes(notes: String) {
+    Text(
+        notes,
+        color = Color.White.copy(alpha = 0.85f),
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /** Полноэкранный просмотр с pinch-zoom (масштаб 1–5×, панорамирование), переключение страниц, копирование номера и «Поделиться». */
 @Composable
 private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, onDismiss: () -> Unit, onEdit: () -> Unit, onCopied: () -> Unit) {
@@ -332,7 +366,7 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
                         Text("скопировать", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (d.notes.isNotBlank()) Text(d.notes, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (d.notes.isNotBlank()) DocumentNotes(d.notes)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     if (pages.size > 1) {
                         TextButton(onClick = { onPage(idx - 1) }, enabled = idx > 0) { Text("‹ Пред.", color = Color.White) }
@@ -468,7 +502,10 @@ private fun DocumentEditorSheet(doc: FamilyDocument, s: DocumentsUiState, viewMo
                     itemsIndexed(doc.pagesBase64Webp, key = { i, p -> "$i:${p.hashCode()}" }, contentType = { _, _ -> "page" }) { i, p ->
                         Box(Modifier.size(width = 84.dp, height = 112.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                             DuoBase64Image(base64 = p, contentDescription = "Страница ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            IconButton(onClick = { viewModel.removePage(i) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
+                            IconButton(
+                                onClick = { viewModel.removePage(i) },
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            ) {
                                 Icon(DuoIcons.FilledClose, contentDescription = "Убрать страницу", tint = Color.White, modifier = Modifier.size(16.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)))
                             }
                             Text("${i + 1}", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))

@@ -590,7 +590,7 @@ private fun PinnedRow(s: FinanceUiState, viewModel: FinanceViewModel) {
                         Text("${s.categoryEmoji(p.category)} ${p.title} · ${FinanceMath.moneyK(p.amountK)}", maxLines = 1)
                     },
                     trailingIcon = {
-                        IconButton(onClick = { viewModel.unpin(index) }, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = { viewModel.unpin(index) }) {
                             Icon(DuoIcons.FilledClose, contentDescription = "Открепить", modifier = Modifier.size(14.dp))
                         }
                     },

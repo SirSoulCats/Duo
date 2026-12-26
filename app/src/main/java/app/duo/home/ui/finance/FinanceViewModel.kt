@@ -157,7 +157,10 @@ class FinanceViewModel @Inject constructor(
     private val uid: String get() = me.value?.uid.orEmpty()
 
     fun consumeMessage() = ui.update { it.copy(message = null) }
-    fun setTab(t: FinanceTab) = ui.update { it.copy(tab = t) }
+    fun setTab(t: FinanceTab) {
+        haptics.tap()
+        ui.update { it.copy(tab = t) }
+    }
     fun shiftMonth(delta: Int) = ui.update { it.copy(month = it.month.plusMonths(delta.toLong())) }
     fun toToday() = ui.update { it.copy(month = YearMonth.now()) }
 
@@ -263,9 +266,32 @@ class FinanceViewModel @Inject constructor(
         }
     }
 
-    fun deleteExpense(e: Expense) {
+    fun deleteExpense(e: Expense, offerUndo: Boolean = true) {
         val fid = familyId ?: return
-        viewModelScope.launch { finance.deleteExpense(fid, e.id).onSuccess { ui.update { it.copy(editingExpense = null, message = "Удалили «${e.title}»") } } }
+        viewModelScope.launch {
+            finance.deleteExpense(fid, e.id).fold(
+                onSuccess = {
+                    haptics.success()
+                    if (offerUndo) {
+                        ui.update {
+                            it.copy(
+                                editingExpense = null,
+                                undoMessage = "Удалили «${e.title}»",
+                                undoAction = { restoreExpense(e) },
+                            )
+                        }
+                    } else {
+                        ui.update { it.copy(editingExpense = null, message = "Удалили «${e.title}»") }
+                    }
+                },
+                onFailure = { err -> ui.update { it.copy(message = "Не удалось удалить: ${err.message}") } },
+            )
+        }
+    }
+
+    private fun restoreExpense(e: Expense) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.addExpense(fid, e) }
     }
 
     // ---------------------------------------------------------------- чек ФНС
@@ -325,7 +351,26 @@ class FinanceViewModel @Inject constructor(
 
     fun deleteRecurring(r: RecurringPayment) {
         val fid = familyId ?: return
-        viewModelScope.launch { finance.deleteRecurring(fid, r.id).onSuccess { ui.update { it.copy(editingRecurring = null, message = "Удалили «${r.title}»") } } }
+        viewModelScope.launch {
+            finance.deleteRecurring(fid, r.id).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update {
+                        it.copy(
+                            editingRecurring = null,
+                            undoMessage = "Удалили «${r.title}»",
+                            undoAction = { restoreRecurring(r) },
+                        )
+                    }
+                },
+                onFailure = { err -> ui.update { it.copy(message = "Не удалось удалить: ${err.message}") } },
+            )
+        }
+    }
+
+    private fun restoreRecurring(r: RecurringPayment) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.upsertRecurring(fid, r) }
     }
 
     fun askPay(status: RecurringStatus) = ui.update { it.copy(paying = status) }
@@ -377,7 +422,25 @@ class FinanceViewModel @Inject constructor(
 
     fun deleteReading(r: MeterReading) {
         val fid = familyId ?: return
-        viewModelScope.launch { finance.deleteReading(fid, r.id) }
+        viewModelScope.launch {
+            finance.deleteReading(fid, r.id).fold(
+                onSuccess = {
+                    haptics.success()
+                    ui.update {
+                        it.copy(
+                            undoMessage = "Показание удалено",
+                            undoAction = { restoreReading(r) },
+                        )
+                    }
+                },
+                onFailure = { err -> ui.update { it.copy(message = "Не удалось удалить: ${err.message}") } },
+            )
+        }
+    }
+
+    private fun restoreReading(r: MeterReading) {
+        val fid = familyId ?: return
+        viewModelScope.launch { finance.addReading(fid, r) }
     }
 
     fun openTariffs() = ui.update { it.copy(tariffsOpen = true) }
@@ -531,7 +594,7 @@ class FinanceViewModel @Inject constructor(
                     ui.update {
                         it.copy(
                             undoMessage = "Записано «${p.title}» ${FinanceMath.moneyExactK(p.amountK)}",
-                            undoAction = { deleteExpense(saved) },
+                            undoAction = { deleteExpense(saved, offerUndo = false) },
                         )
                     }
                 },

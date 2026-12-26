@@ -87,7 +87,7 @@ class DuoNotifier @Inject constructor(
             // капс + разрядка в заголовке, красная точка, красный акцент, короткое вибро.
             builder
                 .setContentTitle(nothingTitle(title))
-                .setSubText("DUO")
+                .setSubText("DUO · ${nothingLine(channelId)}")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text).setBigContentTitle(nothingTitle(title)))
                 .setColor(0xFFD71921.toInt())
             if (effectiveChannel != DuoNotificationChannels.QUIET) {
@@ -197,6 +197,21 @@ class DuoNotifier @Inject constructor(
             }
         }
         return runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }.isSuccess
+    }
+
+    /** Кикер Nothing-уведомления по каналу: «DUO · ПОСЫЛКА ЖДЁТ» и т.п. */
+    private fun nothingLine(channelId: String): String = when (channelId) {
+        DuoNotificationChannels.ETA_HOME -> "ЕДУ ДОМОЙ"
+        DuoNotificationChannels.NUDGE_URGENT -> "СРОЧНО"
+        DuoNotificationChannels.PARCEL_READY -> "ПОСЫЛКА ЖДЁТ"
+        DuoNotificationChannels.TIMERS -> "ТАЙМЕР"
+        DuoNotificationChannels.POKE -> "ТЫК"
+        DuoNotificationChannels.POKE_LOVE -> "ТЫК · НЕЖНОСТИ"
+        DuoNotificationChannels.PAYMENTS -> "ПЛАТЁЖ"
+        DuoNotificationChannels.HOUSE -> "ДОМ"
+        DuoNotificationChannels.SHOPPING_LIVE -> "В МАГАЗИНЕ"
+        DuoNotificationChannels.QUIET -> "ТИХИЕ ЧАСЫ"
+        else -> "НОВОСТИ ДОМА"
     }
 
     /** «● ЗАГОЛОВОК» — моно-капс в духе Nothing OS. */

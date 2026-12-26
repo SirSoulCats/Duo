@@ -524,6 +524,24 @@ private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** D2: аватар пары в hero-карточке Главной — крупнее обычной строки. */
+private const val PARTNER_AVATAR_HERO_DP = 56
+
+/** Статус партнёра крупно + подпись «когда · батарея · ETA» (hero-карточка Главной). */
+@Composable
+private fun PartnerStatusLine(st: PartnerStatus) {
+    Column {
+        Text("${st.emoji} ${st.statusText}".trim(), style = MaterialTheme.typography.bodyLarge)
+        Hint(
+            buildString {
+                append(agoLabel(st.updatedAt))
+                st.batteryLevel?.let { append(if (st.charging == true) " · 🔌 $it%" else " · 🔋 $it%") }
+                st.etaLeftMinutes?.let { left -> append(if (left > 0) " · дома через $left мин" else " · уже должен(на) быть дома") }
+            },
+        )
+    }
+}
+
 @Composable
 private fun PartnerStatusCard(
     partner: Member?,
@@ -533,10 +551,15 @@ private fun PartnerStatusCard(
     onCustom: () -> Unit,
     onPoke: () -> Unit,
 ) {
-    DuoCard(modifier = Modifier.fillMaxWidth()) {
+    DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.primaryContainer) {
         if (partner != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DuoAvatar(name = partner.displayName, avatarBase64 = partner.avatarBase64Webp, colorHex = partner.avatarColorHex, size = 48.dp)
+                DuoAvatar(
+                    name = partner.displayName,
+                    avatarBase64 = partner.avatarBase64Webp,
+                    colorHex = partner.avatarColorHex,
+                    size = PARTNER_AVATAR_HERO_DP.dp,
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -546,16 +569,7 @@ private fun PartnerStatusCard(
                     }
                     AnimatedContent(targetState = partnerStatus, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { st ->
                         if (st != null) {
-                            Column {
-                                Text("${st.emoji} ${st.statusText}".trim(), style = MaterialTheme.typography.bodyLarge)
-                                Hint(
-                                    buildString {
-                                        append(agoLabel(st.updatedAt))
-                                        st.batteryLevel?.let { append(if (st.charging == true) " · 🔌 $it%" else " · 🔋 $it%") }
-                                        st.etaLeftMinutes?.let { left -> append(if (left > 0) " · дома через $left мин" else " · уже должен(на) быть дома") }
-                                    },
-                                )
-                            }
+                            PartnerStatusLine(st)
                         } else {
                             Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
                         }
@@ -563,7 +577,11 @@ private fun PartnerStatusCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            FilledTonalButton(onClick = onPoke, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+            FilledTonalButton(
+                onClick = onPoke,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            ) {
                 Text("👋 Тыкнуть ${partner.customNicknameByPartner.ifBlank { partner.displayName }}", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
@@ -764,7 +782,7 @@ private fun ParcelsCard(count: Int, nearest: String?, modifier: Modifier = Modif
 private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUsed: (Promocode) -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth()) {
         CardTitle("🎟️", "Промокоды") {
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить промокод") }
+            IconButton(onClick = onAdd) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить промокод") }
         }
         if (promocodes.isEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -789,7 +807,7 @@ private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUse
 private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit, onOpen: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         CardTitle("📅", "Ближайшие даты") {
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить дату") }
+            IconButton(onClick = onAdd) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить дату") }
         }
         if (events.isEmpty()) {
             Spacer(Modifier.height(4.dp))

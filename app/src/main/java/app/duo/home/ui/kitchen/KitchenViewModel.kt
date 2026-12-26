@@ -242,10 +242,38 @@ class KitchenViewModel @Inject constructor(
         val u = state.value
         val ids = u.selectedIds
         if (ids.isEmpty()) return
+        val isPantry = u.tab == KitchenTab.PANTRY
+        val collection = currentDepartment().collection
+        val savedPantry = if (isPantry) u.stockItems.filter { it.id in ids } else emptyList()
+        val savedShopping = if (isPantry) {
+            emptyList()
+        } else {
+            (u.sections.flatMap { it.items } + u.bought).filter { it.id in ids }
+        }
         viewModelScope.launch {
-            val r = if (u.tab == KitchenTab.PANTRY) shopping.deletePantryMany(m.familyId, ids, currentDepartment().collection) else shopping.deleteMany(m.familyId, ids)
+            val r = if (isPantry) {
+                shopping.deletePantryMany(m.familyId, ids, collection)
+            } else {
+                shopping.deleteMany(m.familyId, ids)
+            }
             r.fold(
-                onSuccess = { n -> haptics.success(); ui.update { it.copy(deleteMode = false, selectedIds = emptySet(), message = "Удалили $n ${plural(n, "позицию", "позиции", "позиций")}") } },
+                onSuccess = { n ->
+                    haptics.success()
+                    ui.update {
+                        it.copy(
+                            deleteMode = false,
+                            selectedIds = emptySet(),
+                            undoMessage = "Удалили $n ${plural(n, "позицию", "позиции", "позиций")}",
+                            undoAction = {
+                                if (isPantry) {
+                                    savedPantry.forEach { item -> restorePantry(item, collection) }
+                                } else {
+                                    savedShopping.forEach { item -> restoreItem(item) }
+                                }
+                            },
+                        )
+                    }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
             )
         }
@@ -256,12 +284,21 @@ class KitchenViewModel @Inject constructor(
     fun dismissClearAll() = ui.update { it.copy(confirmClearAll = false) }
     fun clearAll() {
         val m = me.value ?: return
+        val snapshot = state.value.sections.flatMap { it.items } + state.value.bought
         val ids = state.value.allShoppingIds
         ui.update { it.copy(confirmClearAll = false, deleteMode = false, selectedIds = emptySet()) }
         if (ids.isEmpty()) return
         viewModelScope.launch {
             shopping.deleteMany(m.familyId, ids.toSet()).fold(
-                onSuccess = { n -> haptics.success(); ui.update { it.copy(message = "Список очищен · $n ${plural(n, "позиция", "позиции", "позиций")}") } },
+                onSuccess = { n ->
+                    haptics.success()
+                    ui.update {
+                        it.copy(
+                            undoMessage = "Список очищен · $n ${plural(n, "позиция", "позиции", "позиций")}",
+                            undoAction = { snapshot.forEach { item -> restoreItem(item) } },
+                        )
+                    }
+                },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось очистить: ${e.message}") } },
             )
         }
@@ -454,6 +491,11 @@ class KitchenViewModel @Inject constructor(
         viewModelScope.launch { shopping.add(m.familyId, item) }
     }
 
+    private fun restorePantry(item: PantryItem, collection: String) {
+        val m = me.value ?: return
+        viewModelScope.launch { shopping.addPantry(m.familyId, item, collection) }
+    }
+
     fun askClear() = ui.update { it.copy(confirmClear = true) }
     fun dismissClear() = ui.update { it.copy(confirmClear = false) }
 
@@ -465,7 +507,17 @@ class KitchenViewModel @Inject constructor(
                 onSuccess = { n ->
                     haptics.success()
                     val pantryNote = if (toStock) " · разложили по запасам" else ""
-                    ui.update { it.copy(confirmClear = false, message = "Купили $n ${plural(n, "позицию", "позиции", "позиций")}$pantryNote") }
+                    if (toStock) {
+                        ui.update { it.copy(confirmClear = false, message = "Купили $n ${plural(n, "позицию", "позиции", "позиций")}$pantryNote") }
+                    } else {
+                        ui.update {
+                            it.copy(
+                                confirmClear = false,
+                                undoMessage = "Купили $n ${plural(n, "позицию", "позиции", "позиций")}",
+                                undoAction = { bought.forEach { item -> restoreItem(item) } },
+                            )
+                        }
+                    }
                 },
                 onFailure = { e -> ui.update { it.copy(confirmClear = false, message = "Не вышло: ${e.message}") } },
             )
@@ -554,7 +606,22 @@ class KitchenViewModel @Inject constructor(
     fun removePantry(item: PantryItem) {
         val m = me.value ?: return
         val collection = currentDepartment().collection
-        viewModelScope.launch { shopping.deletePantry(m.familyId, item.id, collection).onSuccess { haptics.tap(); ui.update { it.copy(editingPantry = null, removingPantry = null) } } }
+        viewModelScope.launch {
+            shopping.deletePantry(m.familyId, item.id, collection).fold(
+                onSuccess = {
+                    haptics.tap()
+                    ui.update {
+                        it.copy(
+                            editingPantry = null,
+                            removingPantry = null,
+                            undoMessage = "«${item.name}» удалён из запасов",
+                            undoAction = { restorePantry(item, collection) },
+                        )
+                    }
+                },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
+            )
+        }
     }
 
     /** Закончилось → одной транзакцией в список покупок (и, если нужно, убрать из запасов). */

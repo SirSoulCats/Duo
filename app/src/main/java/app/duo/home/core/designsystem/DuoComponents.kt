@@ -140,6 +140,7 @@ fun LoadingState(modifier: Modifier = Modifier, message: String = "Секунд�
 }
 
 /** Пустое состояние с эмодзи-иллюстрацией и подсказкой. */
+@Suppress("LongParameterList")
 @Composable
 fun EmptyState(
     emoji: String,
@@ -148,6 +149,8 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
+    secondaryActionText: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -169,6 +172,10 @@ fun EmptyState(
         if (actionText != null && onAction != null) {
             Spacer(Modifier.height(20.dp))
             DuoPrimaryButton(text = actionText, onClick = onAction)
+        }
+        if (secondaryActionText != null && onSecondaryAction != null) {
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.material3.OutlinedButton(onClick = onSecondaryAction) { Text(secondaryActionText) }
         }
     }
 }
@@ -228,6 +235,9 @@ fun DuoSwitch(
     }
 }
 
+/** D5: радиус кликабельной строки настроек (Nothing — r13); высота строки ≥44dp — за счёт паддингов. */
+private const val SETTING_ROW_CORNER_DP = 13
+
 /** Строка настройки: заголовок + подпись + произвольный trailing-элемент. */
 @Composable
 fun SettingRow(
@@ -238,10 +248,17 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val clickableModifier = if (onClick != null) {
+        Modifier
+            .clip(RoundedCornerShape(SETTING_ROW_CORNER_DP.dp))
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(clickableModifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

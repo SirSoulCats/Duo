@@ -51,6 +51,8 @@ data class DocumentsUiState(
     val viewing: FamilyDocument? = null,
     val viewingPage: Int = 0,
     val message: String? = null,
+    /** Документ, ждущий undo-снекбара после удаления (null — откат не предложен). */
+    val undoDocument: FamilyDocument? = null,
     /** 🔒 Сейф: включён ли вход по биометрии (тумблер в шапке и в «Ещё → Безопасность»). */
     val lockEnabled: Boolean = false,
     /** Можно ли вообще защищать (на устройстве есть биометрия или блокировка экрана). */
@@ -207,12 +209,29 @@ class DocumentsViewModel @Inject constructor(
     fun delete(doc: FamilyDocument) {
         val m = me.value ?: return
         viewModelScope.launch {
+            // Полная копия для отката: лёгкие объекты ленты не содержат страниц.
+            val full = documents.fetchDocument(m.familyId, doc.id) ?: doc
             documents.delete(m.familyId, doc.id).fold(
-                onSuccess = { ui.update { it.copy(editing = null, viewing = null, message = "Документ удалён") } },
+                onSuccess = { ui.update { it.copy(editing = null, viewing = null, undoDocument = full) } },
                 onFailure = { e -> ui.update { it.copy(message = "Не удалось удалить: ${e.message}") } },
             )
         }
     }
+
+    /** Восстановить документ после удаления (undo-снекбар на экране документов). */
+    fun restoreDocument() {
+        val doc = state.value.undoDocument ?: return
+        val m = me.value ?: return
+        ui.update { it.copy(undoDocument = null) }
+        viewModelScope.launch {
+            documents.save(m.familyId, doc, m.uid).fold(
+                onSuccess = { ui.update { it.copy(message = "Документ восстановлен") } },
+                onFailure = { e -> ui.update { it.copy(message = "Не удалось восстановить: ${e.message}") } },
+            )
+        }
+    }
+
+    fun dismissUndoDocument() = ui.update { it.copy(undoDocument = null) }
 
     /** Номер скопирован — короткая вибрация и подсказка. */
     fun copied(what: String) {
