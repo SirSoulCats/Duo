@@ -1,6 +1,7 @@
 package app.duo.home.core.parcel
 
 import android.content.Context
+import android.util.Log
 import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Poke
@@ -39,6 +40,10 @@ class ParcelCollector @Inject constructor(
     private val sync: NotificationSync,
     private val localState: LocalStatePreferences,
 ) {
+    private companion object {
+        const val TAG = "ParcelCollector"
+    }
+
     /** Пуш от другого приложения (обычно приложение магазина/ПВЗ). */
     suspend fun ingestNotification(packageName: String, title: String?, body: String?) {
         if (packageName == context.packageName) return
@@ -48,7 +53,7 @@ class ParcelCollector @Inject constructor(
         val appName = runCatching {
             context.packageManager.getApplicationInfo(packageName, 0)
                 .loadLabel(context.packageManager).toString()
-        }.getOrDefault(packageName)
+        }.getOrElse { Log.w(TAG, "Не вышло имя приложения $packageName: ${it.message}"); packageName }
         // Только известные сервисы доставки/маркетплейсов: RuStore, игры и мессенджеры
         // в посылки не разбираются, что бы ни было в тексте пуша.
         if (!ParcelApps.isDeliveryApp(packageName, appName)) return
@@ -160,7 +165,8 @@ class ParcelCollector @Inject constructor(
      * true — уведомление поставлено.
      */
     suspend fun pingPartner(familyId: String, from: Member, title: String, detail: String): Boolean {
-        val members = runCatching { familyRepository.observeMembers(familyId).first() }.getOrDefault(emptyList())
+        val members = runCatching { familyRepository.observeMembers(familyId).first() }
+            .getOrElse { Log.w(TAG, "Не вышло прочитать участников для пинга партнёра: ${it.message}"); emptyList() }
         val partner = members.firstOrNull { it.uid.isNotBlank() && it.uid != from.uid } ?: return false
         val text = listOf(title, detail).filter { it.isNotBlank() }.joinToString(" — ")
         return pokes.send(

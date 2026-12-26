@@ -21,6 +21,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import android.util.Log
 
 /**
  * Единая точка принятия решения «показать ли уведомление»: её вызывают и foreground-слушатели
@@ -91,6 +92,7 @@ class NotificationSync @Inject constructor(
                             )
                         }
                     }
+                        .onFailure { Log.w(TAG, "Glyph progress пропущен: ${it.message}") }
                 }
             } else if (statusChangeAlerts && st.statusText.isNotBlank() && now - st.updatedAt < STATUS_TTL_MS) {
                 showOnce(
@@ -307,6 +309,7 @@ class NotificationSync @Inject constructor(
     private fun etaPillId(uid: String): Int = "etalive:$uid".notificationId()
 
     companion object {
+        private const val TAG = "NotificationSync"
         const val POKE_TTL_MS = 6 * 60 * 60_000L
         const val NUDGE_TTL_MS = 12 * 60 * 60_000L
         const val STATUS_TTL_MS = 3 * 60 * 60_000L
