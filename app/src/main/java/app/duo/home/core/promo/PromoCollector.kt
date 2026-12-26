@@ -36,7 +36,7 @@ class PromoCollector @Inject constructor(
         // Тумблер «Промокоды из уведомлений» (решение владельца 25.12.2026): без него
         // слушатель игнорируется, даже если доступ в системных настройках выдан.
         if (!localState.promoFromNotifications.first()) return
-        val raw = listOfNotNull(title?.trim(), body?.trim()).filter { it.isNotEmpty() }.joinToString(" — ")
+        val raw = app.duo.home.core.util.NotificationText.joinTitleBody(title, body)
         if (raw.isEmpty()) return
         val appName = runCatching {
             context.packageManager.getApplicationInfo(packageName, 0)
