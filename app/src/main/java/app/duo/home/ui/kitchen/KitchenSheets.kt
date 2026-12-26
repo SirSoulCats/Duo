@@ -653,7 +653,12 @@ private fun CatalogRow(
                     .background(accent.copy(alpha = 0.12f)),
             ) {
                 IconButton(onClick = { onDec(inList) }) {
-                    Icon(DuoIcons.FilledRemove, contentDescription = "Меньше", tint = accent, modifier = Modifier.size(18.dp))
+                    Icon(
+                        DuoIcons.FilledRemove,
+                        contentDescription = "Меньше",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
                 Text(
                     inList.quantityLabel,
@@ -663,7 +668,12 @@ private fun CatalogRow(
                     modifier = Modifier.clickable { onQty(inList) }.padding(horizontal = 4.dp),
                 )
                 IconButton(onClick = { onInc(inList) }) {
-                    Icon(DuoIcons.FilledAdd, contentDescription = "Больше", tint = accent, modifier = Modifier.size(18.dp))
+                    Icon(
+                        DuoIcons.FilledAdd,
+                        contentDescription = "Больше",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

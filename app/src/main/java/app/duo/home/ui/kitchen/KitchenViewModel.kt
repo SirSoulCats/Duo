@@ -245,7 +245,11 @@ class KitchenViewModel @Inject constructor(
         val isPantry = u.tab == KitchenTab.PANTRY
         val collection = currentDepartment().collection
         val savedPantry = if (isPantry) u.stockItems.filter { it.id in ids } else emptyList()
-        val savedShopping = if (isPantry) emptyList() else (u.sections.flatMap { it.items } + u.bought).filter { it.id in ids }
+        val savedShopping = if (isPantry) {
+            emptyList()
+        } else {
+            (u.sections.flatMap { it.items } + u.bought).filter { it.id in ids }
+        }
         viewModelScope.launch {
             val r = if (isPantry) {
                 shopping.deletePantryMany(m.familyId, ids, collection)

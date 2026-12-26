@@ -535,7 +535,11 @@ private fun ShoppingRow(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         onClick = if (selecting) onSelect else onClick,
         onLongClick = if (selecting) null else onLongClick,
-        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         contentPadding = PaddingValues(start = 4.dp, end = 12.dp, top = if (big) 6.dp else 2.dp, bottom = if (big) 6.dp else 2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
@@ -754,7 +758,11 @@ private fun PantryRow(
         modifier = Modifier.fillMaxWidth(),
         onClick = if (selecting) onSelect else onClick,
         onLongClick = if (selecting) null else onLongClick,
-        containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         contentPadding = PaddingValues(start = if (selecting) 4.dp else 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

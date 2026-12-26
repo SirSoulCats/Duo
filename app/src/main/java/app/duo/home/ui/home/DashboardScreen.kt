@@ -568,7 +568,11 @@ private fun PartnerStatusCard(
                         Text(partnerHeaderName(partner.displayName, partner.customNicknameByPartner), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     AnimatedContent(targetState = partnerStatus, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { st ->
-                        if (st != null) PartnerStatusLine(st) else Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
+                        if (st != null) {
+                            PartnerStatusLine(st)
+                        } else {
+                            Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
+                        }
                     }
                 }
             }

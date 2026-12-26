@@ -266,7 +266,11 @@ class RecipesViewModel @Inject constructor(
             recipes.clearMenuMany(fid, ids).fold(
                 onSuccess = { n ->
                     haptics.success()
-                    val text = if (date == null) "Меню недели очищено · $n" else "Меню на ${Dates.human(Dates.toIso(date))} очищено"
+                    val text = if (date == null) {
+                        "Меню недели очищено · $n"
+                    } else {
+                        "Меню на ${Dates.human(Dates.toIso(date))} очищено"
+                    }
                     ui.update { it.copy(undoMessage = text, undoAction = { restoreMenuEntries(cleared) }) }
                 },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
