@@ -394,7 +394,7 @@ class FinanceViewModel @Inject constructor(
         val s = state.value
         val cost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0L }
         if (cost <= 0) { ui.update { it.copy(message = "Нужно хотя бы два показания по счётчику, чтобы посчитать расход") }; return }
-        newExpense(Expense(title = "Коммуналка по счётчикам", amount = kotlin.math.round(cost * 100) / 100, paidByUid = uid, category = "ЖКХ", date = Dates.now()))
+        newExpense(Expense(title = "Коммуналка по счётчикам", amount = cost / 100.0, amountKopecks = cost, paidByUid = uid, category = "ЖКХ", date = Dates.now()))
     }
 
     fun readingsText(): String = FinanceMath.readingsText(state.value.readings, state.value.meterTypes, state.value.month)

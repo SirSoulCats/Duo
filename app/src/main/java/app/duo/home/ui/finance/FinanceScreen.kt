@@ -516,7 +516,7 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                         val subSelected = s.filterCategory == c.category && s.filterSubcategory == sub.subcategory
                         val subLimit = if (sub.subcategory.isNotBlank()) {
                             s.settings.subcategoryLimitKopecks(ExpenseCategories.subLimitKey(c.category, sub.subcategory)) ?: 0L
-                        } else 0.0
+                        } else 0L
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
