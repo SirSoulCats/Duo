@@ -101,7 +101,21 @@ object ParcelParser {
     }
 
     /** Свежее окно слияния QR ↔ СМС: активна, создана не раньше 72 ч назад. */
-    private const val MERGE_WINDOW_MS = 72L * 60 * 60 * 1000
+    const val MERGE_WINDOW_MS = 72L * 60 * 60 * 1000
+
+    /**
+     * Существующая запись под это сообщение: совпадение по трек-номеру (без регистра)
+     * или по коду получения при совместимом адресе. Чистый предикат коллектора (B2).
+     */
+    fun findMatch(
+        existing: List<app.duo.home.data.model.Parcel>,
+        parsed: ParsedParcel,
+    ): app.duo.home.data.model.Parcel? =
+        existing.firstOrNull { p ->
+            (parsed.track.isNotBlank() && p.barcodeValue.equals(parsed.track, ignoreCase = true)) ||
+                (parsed.pickupCode.isNotBlank() && p.pickupCodeDigits == parsed.pickupCode &&
+                    (parsed.address.isBlank() || p.pickupAddress.isBlank() || p.pickupAddress == parsed.address))
+        }
 
     /**
      * СМС/уведомление пришло ПОСЛЕ QR (запись уже есть с QR-кодом, но без адреса):

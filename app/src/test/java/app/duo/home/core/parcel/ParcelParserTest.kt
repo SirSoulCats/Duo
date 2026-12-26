@@ -112,6 +112,42 @@ class ParcelParserTest {
         assertEquals("Магнит", p.shop)
     }
 
+    // ---- B2: чистый предикат совпадения коллектора (findMatch) ----
+
+    @Test
+    fun `findMatch by track is case-insensitive`() {
+        val existing = listOf(Parcel(id = "1", barcodeValue = "AB123456789RU"))
+        val parsed = ParsedParcel(track = "ab123456789ru")
+        assertEquals("1", ParcelParser.findMatch(existing, parsed)?.id)
+    }
+
+    @Test
+    fun `findMatch by pickup code requires compatible address`() {
+        val existing = listOf(
+            Parcel(id = "1", pickupCodeDigits = "4821", pickupAddress = "ул. Ленина, 10"),
+        )
+        assertEquals(
+            "1",
+            ParcelParser.findMatch(existing, ParsedParcel(pickupCode = "4821", address = "ул. Ленина, 10"))?.id,
+        )
+        // Другой адрес при том же коде — не та посылка.
+        assertNull(
+            ParcelParser.findMatch(existing, ParsedParcel(pickupCode = "4821", address = "пр. Мира, 5")),
+        )
+        // Пустой адрес в сообщении — совместим с любым.
+        assertEquals(
+            "1",
+            ParcelParser.findMatch(existing, ParsedParcel(pickupCode = "4821"))?.id,
+        )
+    }
+
+    @Test
+    fun `findMatch ignores blank track and code`() {
+        val existing = listOf(Parcel(id = "1", barcodeValue = "", pickupCodeDigits = ""))
+        assertNull(ParcelParser.findMatch(existing, ParsedParcel()))
+        assertNull(ParcelParser.findMatch(emptyList(), ParsedParcel(track = "1234567890123")))
+    }
+
     @Test
     fun `deadline alone does not create a parcel`() {
         assertNull(ParcelParser.parse("Напоминаем: хранение до 12.07", today = today))
