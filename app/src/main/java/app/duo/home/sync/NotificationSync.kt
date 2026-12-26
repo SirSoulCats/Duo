@@ -194,7 +194,7 @@ class NotificationSync @Inject constructor(
             }
             val details = listOfNotNull(
                 rem.dueDate.format(dueFormatter),
-                if (r.amount > 0) FinanceMath.money(r.amount) else null,
+                if (r.amountK > 0) FinanceMath.moneyExactK(r.amountK) else null,
                 members.displayNameOf(r.lastPaidByUid)?.let { "в прошлый раз платил(а) $it" },
             )
             showOnce(

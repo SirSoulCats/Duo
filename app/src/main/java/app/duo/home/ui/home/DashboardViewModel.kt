@@ -84,9 +84,10 @@ data class DashboardShoppingSlice(
 
 /** Секция финансов месяца (B3). */
 data class DashboardFinanceSlice(
-    val monthTotal: Double = 0.0,
-    val paidByMe: Double = 0.0,
-    val paidByPartner: Double = 0.0,
+    /** Суммы месяца в копейках (пакет «Деньги в копейках»). */
+    val monthTotal: Long = 0L,
+    val paidByMe: Long = 0L,
+    val paidByPartner: Long = 0L,
 )
 
 data class DashboardUiState(
@@ -218,9 +219,9 @@ class DashboardViewModel @Inject constructor(
         val partner = list.firstOrNull { it.uid != m?.uid }
         val month = java.time.YearMonth.now()
         DashboardFinanceSlice(
-            monthTotal = FinanceMath.inMonth(expenseList, month).sumOf { it.amount },
-            paidByMe = FinanceMath.inMonth(expenseList, month).filter { it.paidByUid == m?.uid }.sumOf { it.amount },
-            paidByPartner = FinanceMath.inMonth(expenseList, month).filter { partner != null && it.paidByUid == partner.uid }.sumOf { it.amount },
+            monthTotal = FinanceMath.inMonth(expenseList, month).sumOf { it.amountK },
+            paidByMe = FinanceMath.inMonth(expenseList, month).filter { it.paidByUid == m?.uid }.sumOf { it.amountK },
+            paidByPartner = FinanceMath.inMonth(expenseList, month).filter { partner != null && it.paidByUid == partner.uid }.sumOf { it.amountK },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardFinanceSlice())
 

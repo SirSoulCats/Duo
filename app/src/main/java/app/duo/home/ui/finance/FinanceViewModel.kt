@@ -40,7 +40,7 @@ import javax.inject.Inject
 enum class FinanceTab(val title: String) { EXPENSES("Расходы"), PAYMENTS("Платежи"), METERS("Счётчики") }
 
 /** Группа трат за один день. */
-data class ExpenseDay(val date: LocalDate, val items: List<Expense>, val total: Double)
+data class ExpenseDay(val date: LocalDate, val items: List<Expense>, val total: Long)
 
 data class FinanceUiState(
     val loading: Boolean = true,
@@ -135,7 +135,7 @@ class FinanceViewModel @Inject constructor(
         val monthList = FinanceMath.inMonth(exp, u.month).sortedByDescending { it.date }
         val visible = FinanceMath.applyFilters(monthList, u.filterCategory, u.filterPayer, u.filterSubcategory)
         val days = visible.groupBy { Dates.epochMillisToLocalDate(it.date) }.entries.sortedByDescending { it.key }
-            .map { (d, l) -> ExpenseDay(d, l, l.sumOf { it.amount }) }
+            .map { (d, l) -> ExpenseDay(d, l, l.sumOf { it.amountK }) }
         val types = st.meters.mapNotNull { MeterType.of(it) }.ifEmpty { MeterType.DEFAULT }
         u.copy(
             loading = m == null,
@@ -148,7 +148,7 @@ class FinanceViewModel @Inject constructor(
             readings = rd,
             settings = st,
             meterTypes = types,
-            meterRows = types.associateWith { t -> FinanceMath.meterRows(rd, t, st.tariffs[t.id] ?: t.defaultTariff) },
+            meterRows = types.associateWith { t -> FinanceMath.meterRows(rd, t, st.tariffKopecks(t.id) ?: t.defaultTariffKopecks) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState())
 
@@ -253,7 +253,7 @@ class FinanceViewModel @Inject constructor(
             finance.addExpenses(fid, cleanParts, replaceExpenseId).fold(
                 onSuccess = { saved ->
                     haptics.success()
-                    val total = FinanceMath.money(saved.sumOf { it.amount })
+                    val total = FinanceMath.moneyK(saved.sumOf { it.amountK })
                     val msg = if (replaceExpenseId != null) "Разделили на ${saved.size} траты · $total" else "Записали ${saved.size} траты · $total"
                     ui.update { it.copy(editingExpense = null, message = msg) }
                 },
@@ -392,9 +392,9 @@ class FinanceViewModel @Inject constructor(
     /** Стоимость последнего периода по всем счётчикам — одной тратой «ЖКХ». */
     fun metersToExpense() {
         val s = state.value
-        val cost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0.0 }
+        val cost = s.meterTypes.sumOf { t -> s.meterRows[t]?.firstOrNull()?.cost ?: 0L }
         if (cost <= 0) { ui.update { it.copy(message = "Нужно хотя бы два показания по счётчику, чтобы посчитать расход") }; return }
-        newExpense(Expense(title = "Коммуналка по счётчикам", amount = kotlin.math.round(cost * 100) / 100, paidByUid = uid, category = "ЖКХ", date = Dates.now()))
+        newExpense(Expense(title = "Коммуналка по счётчикам", amount = cost / 100.0, amountKopecks = cost, paidByUid = uid, category = "ЖКХ", date = Dates.now()))
     }
 
     fun readingsText(): String = FinanceMath.readingsText(state.value.readings, state.value.meterTypes, state.value.month)

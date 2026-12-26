@@ -19,26 +19,26 @@ class FinanceExtrasTest {
 
     @Test
     fun `pace is null without budget`() {
-        assertNull(PaceMath.pace(spent = 1000.0, budget = 0.0, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 12)))
+        assertNull(PaceMath.pace(spentKopecks = 100_000, budgetKopecks = 0, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 12)))
     }
 
     @Test
     fun `pace is null outside current month`() {
-        assertNull(PaceMath.pace(spent = 1000.0, budget = 30000.0, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 11)))
+        assertNull(PaceMath.pace(spentKopecks = 100_000, budgetKopecks = 3_000_000, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 11)))
     }
 
     @Test
     fun `pace mid month computes expected forecast and over-pace flag`() {
-        // 15 декабря из 31 → доля 15/31; бюджет 31000 → expected = 15000 ровно.
-        val p = PaceMath.pace(spent = 16000.0, budget = 31000.0, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 12))!!
-        assertEquals(15000.0, p.expectedByNow, 0.01)
-        assertEquals(16000.0 / (15.0 / 31.0), p.forecast, 0.01)
+        // 15 декабря из 31 → доля 15/31; бюджет 31000 ₽ (3 100 000 коп.) → expected = 1 500 000 коп. ровно.
+        val p = PaceMath.pace(spentKopecks = 1_600_000, budgetKopecks = 3_100_000, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 12))!!
+        assertEquals(1_500_000L, p.expectedByNow)
+        assertEquals(3_306_667L, p.forecast)
         assertTrue(p.overPace)
     }
 
     @Test
     fun `pace under expected is not over pace`() {
-        val p = PaceMath.pace(spent = 10000.0, budget = 31000.0, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 12))!!
+        val p = PaceMath.pace(spentKopecks = 1_000_000, budgetKopecks = 3_100_000, today = LocalDate.of(2026, 12, 15), month = YearMonth.of(2026, 12))!!
         assertFalse(p.overPace)
     }
 

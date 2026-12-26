@@ -14,24 +14,24 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Сумма по подкатегории внутри родителя за месяц (Ф2); [share] — доля от итога родителя. */
-data class CategorySubTotal(val subcategory: String, val total: Double, val share: Double)
+/** Сумма по подкатегории внутри родителя за месяц (Ф2), в копейках; [share] — доля от итога родителя. */
+data class CategorySubTotal(val subcategory: String, val total: Long, val share: Double)
 
-/** Сумма по категории за месяц. [subs] (Ф2) — разбивка по подкатегориям; сумма subs = [total]. */
+/** Сумма по категории за месяц (копейки). [subs] (Ф2) — разбивка по подкатегориям; сумма subs = [total]. */
 data class CategoryTotal(
     val category: String,
-    val total: Double,
+    val total: Long,
     val share: Double,
     val subs: List<CategorySubTotal> = emptyList(),
 )
 
-/** Сводка по месяцу. */
+/** Сводка по месяцу; суммы — в копейках. */
 data class MonthSummary(
     val month: YearMonth,
-    val total: Double,
+    val total: Long,
     /** Кто сколько заплатил — просто статистика, без долгов. */
-    val paidByMe: Double,
-    val paidByPartner: Double,
+    val paidByMe: Long,
+    val paidByPartner: Long,
     val byCategory: List<CategoryTotal>,
     val count: Int,
 )
@@ -49,8 +49,8 @@ data class RecurringStatus(
     val soon: Boolean get() = !paid && daysLeft in 0..3
 }
 
-/** Строка истории показаний с расходом относительно предыдущего. */
-data class MeterRow(val reading: MeterReading, val delta: Double?, val cost: Double?)
+/** Строка истории показаний с расходом относительно предыдущего; [cost] — в копейках. */
+data class MeterRow(val reading: MeterReading, val delta: Double?, val cost: Long?)
 
 object FinanceMath {
     private val periodFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
@@ -63,6 +63,12 @@ object FinanceMath {
 
     /** У2: переход к произвольному периоду из шапки — не дальше текущего месяца (будущее не смотрим). */
     fun boundMonth(target: YearMonth, current: YearMonth): YearMonth = minOf(target, current)
+
+    /** Копейки → целые рубли с группировкой («1 234 ₽»). */
+    fun moneyK(kopecks: Long): String = app.duo.home.core.util.Money.formatKopecks(kopecks)
+
+    /** Копейки → с копейками, если они есть («1 234,56 ₽»). */
+    fun moneyExactK(kopecks: Long): String = app.duo.home.core.util.Money.formatKopecksExact(kopecks)
 
     fun money(v: Double): String {
         val r = abs(v).roundToInt()
@@ -92,21 +98,21 @@ object FinanceMath {
 
     fun summary(expenses: List<Expense>, month: YearMonth, myUid: String?, partnerUid: String?): MonthSummary {
         val list = inMonth(expenses, month)
-        val total = list.sumOf { it.amount }
+        val total = list.sumOf { it.amountK }
         val byCat = list.groupBy { it.category.ifBlank { "Другое" } }.map { (c, l) ->
-            val catTotal = l.sumOf { it.amount }
+            val catTotal = l.sumOf { it.amountK }
             // Ф2: разбивка по подкатегориям (пустая — «без подкатегории»); сумма subs = итог родителя.
             val subs = l.groupBy { it.subcategory }.map { (sub, sl) ->
-                val subTotal = sl.sumOf { it.amount }
-                CategorySubTotal(sub, subTotal, if (catTotal > 0) subTotal / catTotal else 0.0)
+                val subTotal = sl.sumOf { it.amountK }
+                CategorySubTotal(sub, subTotal, if (catTotal > 0) subTotal.toDouble() / catTotal else 0.0)
             }.sortedByDescending { it.total }
-            CategoryTotal(c, catTotal, if (total > 0) catTotal / total else 0.0, subs)
+            CategoryTotal(c, catTotal, if (total > 0) catTotal.toDouble() / total else 0.0, subs)
         }.sortedByDescending { it.total }
         return MonthSummary(
             month = month,
             total = total,
-            paidByMe = list.filter { it.paidByUid == myUid }.sumOf { it.amount },
-            paidByPartner = list.filter { partnerUid != null && it.paidByUid == partnerUid }.sumOf { it.amount },
+            paidByMe = list.filter { it.paidByUid == myUid }.sumOf { it.amountK },
+            paidByPartner = list.filter { partnerUid != null && it.paidByUid == partnerUid }.sumOf { it.amountK },
             byCategory = byCat,
             count = list.size,
         )
@@ -145,16 +151,16 @@ object FinanceMath {
         }
     }
 
-    /** Сумма неоплаченных регулярных платежей за месяц (с известной суммой). */
-    fun unpaidTotal(statuses: List<RecurringStatus>): Double = statuses.filter { !it.paid }.sumOf { it.payment.amount }
+    /** Сумма неоплаченных регулярных платежей за месяц (с известной суммой), в копейках. */
+    fun unpaidTotal(statuses: List<RecurringStatus>): Long = statuses.filter { !it.paid }.sumOf { it.payment.amountK }
 
     /** История показаний одного счётчика (новые сверху) с расходом и стоимостью по тарифу. */
-    fun meterRows(readings: List<MeterReading>, type: MeterType, tariff: Double): List<MeterRow> {
+    fun meterRows(readings: List<MeterReading>, type: MeterType, tariffKopecks: Long): List<MeterRow> {
         val sorted = readings.filter { it.type == type.id }.sortedBy { it.date }
         val rows = sorted.mapIndexed { i, r ->
             val prev = sorted.getOrNull(i - 1)
             val delta = prev?.let { (r.value - it.value).takeIf { d -> d >= 0 } }
-            MeterRow(r, delta, delta?.let { d -> if (tariff > 0) d * tariff else null })
+            MeterRow(r, delta, delta?.let { d -> if (tariffKopecks > 0) (d * tariffKopecks).roundToLong() else null })
         }
         return rows.reversed()
     }

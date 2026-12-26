@@ -58,6 +58,7 @@ class FinanceLogicTest {
         val r = FnsReceipt.parse("t=20261209T1230&s=1234.56&fn=9960440300123456&i=12345&fp=1234567890&n=1")
         assertNotNull(r)
         assertEquals(1234.56, r!!.sum, 0.001)
+        assertEquals(123456L, r.sumKopecks)
         assertEquals(LocalDateTime.of(2026, 12, 9, 12, 30), r.dateTime)
         assertEquals("9960440300123456", r.fn)
         assertEquals("12345", r.fd)
@@ -70,6 +71,7 @@ class FinanceLogicTest {
         val r = FnsReceipt.parse("https://check.example/?t=20260101T090000&s=99,90&fn=1&i=2&fp=3&n=2")
         assertNotNull(r)
         assertEquals(99.9, r!!.sum, 0.001)
+        assertEquals(9990L, r.sumKopecks)
         assertEquals(LocalDateTime.of(2026, 1, 1, 9, 0), r.dateTime)
         assertEquals(2, r.n)
     }
@@ -93,11 +95,11 @@ class FinanceLogicTest {
             Expense(amount = 300.0, paidByUid = "partner", kind = Expense.KIND_SETTLE, date = millis(LocalDate.of(2026, 12, 8))), // устаревший перевод — не трата
         )
         val s = FinanceMath.summary(expenses, month, "me", "partner")
-        assertEquals(1750.0, s.total, 0.001)
+        assertEquals(175000L, s.total)
         assertEquals(3, s.count)
-        assertEquals(1250.0, s.paidByMe, 0.001)
-        assertEquals(500.0, s.paidByPartner, 0.001)
-        assertEquals(0.0, FinanceMath.summary(expenses, month, "me", null).paidByPartner, 0.001)
+        assertEquals(125000L, s.paidByMe)
+        assertEquals(50000L, s.paidByPartner)
+        assertEquals(0L, FinanceMath.summary(expenses, month, "me", null).paidByPartner)
         assertEquals(listOf("Продукты", "Кафе"), s.byCategory.map { it.category })
         assertEquals(1500.0 / 1750.0, s.byCategory.first().share, 0.001)
     }
@@ -167,10 +169,10 @@ class FinanceLogicTest {
             MeterReading(id = "c", type = "cold", value = 110.0, date = millis(LocalDate.of(2026, 12, 1))),
             MeterReading(id = "x", type = "hot", value = 50.0, date = millis(LocalDate.of(2026, 12, 1))),
         )
-        val rows = FinanceMath.meterRows(readings, MeterType.COLD, tariff = 50.0)
+        val rows = FinanceMath.meterRows(readings, MeterType.COLD, tariffKopecks = 5_000)
         assertEquals(listOf("c", "b", "a"), rows.map { it.reading.id })
         assertEquals(5.5, rows[0].delta!!, 0.001)
-        assertEquals(275.0, rows[0].cost!!, 0.001)
+        assertEquals(27500L, rows[0].cost)
         assertEquals(4.5, rows[1].delta!!, 0.001)
         assertNull(rows[2].delta)
         assertEquals("c", FinanceMath.lastReading(readings, MeterType.COLD)?.id)
@@ -317,12 +319,12 @@ class FinanceLogicTest {
         )
         val s = FinanceMath.summary(expenses, month, "me", null)
         val products = s.byCategory.first { it.category == "Продукты" }
-        assertEquals(1750.0, products.total, 0.001)
-        assertEquals(products.total, products.subs.sumOf { it.total }, 0.001)
+        assertEquals(175000L, products.total)
+        assertEquals(products.total, products.subs.sumOf { it.total })
         val market = products.subs.first { it.subcategory == "Супермаркет" }
-        assertEquals(1000.0, market.total, 0.001)
+        assertEquals(100000L, market.total)
         assertEquals(1000.0 / 1750.0, market.share, 0.001)
-        assertEquals(250.0, products.subs.first { it.subcategory.isBlank() }.total, 0.001)
+        assertEquals(25000L, products.subs.first { it.subcategory.isBlank() }.total)
     }
 
     @Test
