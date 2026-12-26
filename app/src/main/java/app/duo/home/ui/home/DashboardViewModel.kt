@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,6 +67,26 @@ val StatusPresets = listOf(
     StatusPreset("😴", "Отдыхаю"),
     StatusPreset("🏃", "На тренировке"),
     StatusPreset("❤️", "Скучаю"),
+)
+
+/** Секция задач «Главной» (B3): отдельный поток, подписка только при видимой карточке. */
+data class DashboardTasksSlice(
+    val todayTasks: List<Task> = emptyList(),
+    val overdueCount: Int = 0,
+    val openTasksTotal: Int = 0,
+)
+
+/** Секция «Дом рядом» (B3): покупки + скоро истекающие продукты. */
+data class DashboardShoppingSlice(
+    val open: List<ShoppingItem> = emptyList(),
+    val pantrySoon: List<PantryItem> = emptyList(),
+)
+
+/** Секция финансов месяца (B3). */
+data class DashboardFinanceSlice(
+    val monthTotal: Double = 0.0,
+    val paidByMe: Double = 0.0,
+    val paidByPartner: Double = 0.0,
 )
 
 data class DashboardUiState(
@@ -126,52 +147,91 @@ class DashboardViewModel @Inject constructor(
     private fun <T> perFamily(empty: T, block: (String) -> Flow<T>): Flow<T> =
         familyId.flatMapLatest { id -> if (id == null) flowOf(empty) else block(id) }
 
+    // База шапки (B3): семья/участники/статусы нужны сразу при открытии экрана.
     private val family = perFamily<Family?>(null) { familyRepository.observeFamily(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val statuses = perFamily(emptyList<PartnerStatus>()) { dashboard.observeStatuses(it) }
-    private val tasks = perFamily(emptyList<Task>()) { dashboard.observeOpenTasks(it) }
-    private val menu = perFamily(emptyList<MenuPlanEntry>()) { dashboard.observeMenuPlan(it, Dates.toIso(LocalDate.now())) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // B3: секции — отдельные StateFlow с WhileSubscribed. Upstream-слушатель Firestore
+    // активен только пока карточка секции в композиции (LazyColumn-элемент виден на экране);
+    // открытие «Главной» больше не стартует все слушатели разом.
+    private val openTasksRaw = perFamily(emptyList<Task>()) { dashboard.observeOpenTasks(it) }
+    private val menuRaw = perFamily(emptyList<MenuPlanEntry>()) { dashboard.observeMenuPlan(it, Dates.toIso(LocalDate.now())) }
     // B1: сводке нужны только заголовки/статусы — тяжёлые поля (фото, скриншоты) не тащим.
-    private val recipes = perFamily(emptyList<Recipe>()) { dashboard.observeRecipesLight(it) }
-    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcelsLight(it) }
-    private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
-    private val dates = perFamily(emptyList<ImportantDate>()) { dashboard.observeImportantDates(it) }
-    private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, 0L) }
-    private val shoppingItems = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
-    private val pantryItems = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it) }
-    private val doodle = perFamily<CoupleDoodle?>(null) { dashboard.observeDoodle(it) }
+    private val recipesRaw = perFamily(emptyList<Recipe>()) { dashboard.observeRecipesLight(it) }
+    private val parcelsRaw = perFamily(emptyList<Parcel>()) { dashboard.observeParcelsLight(it) }
+    private val promocodesRaw = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
+    private val datesRaw = perFamily(emptyList<ImportantDate>()) { dashboard.observeImportantDates(it) }
+    private val expensesRaw = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, 0L) }
+    private val shoppingRaw = perFamily(emptyList<ShoppingItem>()) { shopping.observeItems(it) }
+    private val pantryRaw = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it) }
+    private val doodleRaw = perFamily<CoupleDoodle?>(null) { dashboard.observeDoodle(it) }
 
-    private val transient = MutableStateFlow(DashboardUiState())
-
-    val state: StateFlow<DashboardUiState> = combine(
-        listOf(me, family, members, statuses, tasks, menu, recipes, parcels, promocodes, dates, expenses, transient, shoppingItems, pantryItems, doodle),
-    ) { v ->
-        @Suppress("UNCHECKED_CAST")
-        val m = v[0] as Member?
-        val f = v[1] as Family?
-        val list = v[2] as List<Member>
-        val st = v[3] as List<PartnerStatus>
-        val openTasks = v[4] as List<Task>
-        val menuToday = v[5] as List<MenuPlanEntry>
-        val recipeList = v[6] as List<Recipe>
-        val parcelList = v[7] as List<Parcel>
-        val promoList = v[8] as List<Promocode>
-        val dateList = v[9] as List<ImportantDate>
-        val expenseList = v[10] as List<Expense>
-        val t = v[11] as DashboardUiState
-        val shopList = v[12] as List<ShoppingItem>
-        val pantryList = v[13] as List<PantryItem>
-        val doodleNow = v[14] as CoupleDoodle?
-
-        val partner = list.firstOrNull { it.uid != m?.uid }
+    val tasksSlice: StateFlow<DashboardTasksSlice> = combine(openTasksRaw, me) { openTasks, _ ->
         val today = LocalDate.now()
         val todayTasks = openTasks
             .filter { it.dueDate != null && Dates.epochMillisToLocalDate(it.dueDate) <= today }
             .sortedWith(compareBy<Task> { it.dueDate }.thenByDescending { it.priority })
-        val overdue = todayTasks.count { Dates.epochMillisToLocalDate(it.dueDate!!) < today }
-        val dinner = menuToday.firstOrNull { it.mealType == "dinner" }?.let { entry -> entry.title.ifBlank { recipeList.firstOrNull { it.id == entry.recipeId }?.title } }
-        val now = Dates.now()
+        DashboardTasksSlice(
+            todayTasks = todayTasks,
+            overdueCount = todayTasks.count { Dates.epochMillisToLocalDate(it.dueDate!!) < today },
+            openTasksTotal = openTasks.size,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardTasksSlice())
 
+    val dinnerTitle: StateFlow<String?> = combine(menuRaw, recipesRaw) { menuToday, recipeList ->
+        menuToday.firstOrNull { it.mealType == "dinner" }?.let { entry ->
+            entry.title.ifBlank { recipeList.firstOrNull { it.id == entry.recipeId }?.title }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val activeParcels: StateFlow<List<Parcel>> = parcelsRaw
+        .map { list -> list.filter { it.status != "забрано" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val activePromocodes: StateFlow<List<Promocode>> = promocodesRaw
+        .map { list ->
+            val now = Dates.now()
+            list.filter { !it.used && (it.expiresAt == null || it.expiresAt > now) }
+                .sortedBy { it.expiresAt ?: Long.MAX_VALUE }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val upcoming: StateFlow<List<UpcomingEvent>> = combine(datesRaw, me, members, family) { dateList, m, list, f ->
+        upcomingEvents(LocalDate.now(), m, list.firstOrNull { it.uid != m?.uid }, f, dateList)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val shoppingSlice: StateFlow<DashboardShoppingSlice> = combine(shoppingRaw, pantryRaw) { shopList, pantryList ->
+        val today = LocalDate.now()
+        DashboardShoppingSlice(
+            open = shopList.filter { !it.checked }.sortedBy { it.createdAt },
+            pantrySoon = pantryList
+                .filter { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(3)) } == true }
+                .sortedBy { it.expiresAt },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardShoppingSlice())
+
+    val financeSlice: StateFlow<DashboardFinanceSlice> = combine(expensesRaw, me, members) { expenseList, m, list ->
+        val partner = list.firstOrNull { it.uid != m?.uid }
+        val month = java.time.YearMonth.now()
+        DashboardFinanceSlice(
+            monthTotal = FinanceMath.inMonth(expenseList, month).sumOf { it.amount },
+            paidByMe = FinanceMath.inMonth(expenseList, month).filter { it.paidByUid == m?.uid }.sumOf { it.amount },
+            paidByPartner = FinanceMath.inMonth(expenseList, month).filter { partner != null && it.paidByUid == partner.uid }.sumOf { it.amount },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardFinanceSlice())
+
+    val doodleState: StateFlow<CoupleDoodle?> = doodleRaw
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val transient = MutableStateFlow(DashboardUiState())
+
+    /** Только база шапки + транзиентные поля; секции — отдельными потоками выше (B3). */
+    val state: StateFlow<DashboardUiState> = combine(me, family, members, statuses, transient) { m, f, list, st, t ->
+        val partner = list.firstOrNull { it.uid != m?.uid }
         t.copy(
             loading = m == null,
             me = m,
@@ -180,19 +240,6 @@ class DashboardViewModel @Inject constructor(
             myNickname = list.firstOrNull { it.uid == m?.uid }?.customNicknameByPartner.orEmpty(),
             partnerStatus = st.firstOrNull { it.uid == partner?.uid },
             myStatus = st.firstOrNull { it.uid == m?.uid },
-            todayTasks = todayTasks,
-            overdueCount = overdue,
-            openTasksTotal = openTasks.size,
-            dinnerTitle = dinner,
-            activeParcels = parcelList.filter { it.status != "забрано" },
-            activePromocodes = promoList.filter { !it.used && (it.expiresAt == null || it.expiresAt > now) }.sortedBy { it.expiresAt ?: Long.MAX_VALUE },
-            upcoming = upcomingEvents(today, m, partner, f, dateList),
-            shoppingOpen = shopList.filter { !it.checked }.sortedBy { it.createdAt },
-            pantrySoon = pantryList.filter { p -> p.expiresOn?.let { !it.isAfter(today.plusDays(3)) } == true }.sortedBy { it.expiresAt },
-            monthTotal = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).sumOf { it.amount },
-            monthPaidByMe = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { it.paidByUid == m?.uid }.sumOf { it.amount },
-            monthPaidByPartner = FinanceMath.inMonth(expenseList, java.time.YearMonth.now()).filter { partner != null && it.paidByUid == partner.uid }.sumOf { it.amount },
-            doodle = doodleNow,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
 
