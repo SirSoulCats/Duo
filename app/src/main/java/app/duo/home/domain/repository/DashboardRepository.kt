@@ -34,7 +34,8 @@ interface DashboardRepository {
     fun observeRecipesLight(familyId: String): Flow<List<Recipe>>
     fun observeParcels(familyId: String): Flow<List<Parcel>>
     /**
-     * Лёгкая версия ленты посылок (Пакет B/B1): без `screenshotsBase64Webp` (самое тяжёлое),
+     * Лёгкая версия ленты посылок (Пакет B/B1; select()-проекций в Android SDK Firestore нет —
+     * поле срезается при маппинге снимка): без `screenshotsBase64Webp` (самое тяжёлое),
      * но с `qrImageBase64Webp` — превью QR в списке оставляем (решение владельца Q1).
      * ⚠️ Объекты НЕЛЬЗЯ отдавать в [saveParcel]: скриншоты молча сотрутся. Для мутаций —
      * сначала [fetchParcel], потом сохранение полной копии.

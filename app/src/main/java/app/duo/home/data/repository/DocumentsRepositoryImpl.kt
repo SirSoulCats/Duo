@@ -28,24 +28,22 @@ class DocumentsRepositoryImpl @Inject constructor(
     private fun col(familyId: String): CollectionReference =
         db.collection(FirestorePaths.FAMILIES).document(familyId).collection(FirestorePaths.DOCUMENTS)
 
-    // Проекция без pagesBase64Webp (B1): метаданные расшифровываются как обычно (поля из select старше),
-    // страницы догружаются fetchDocument в просмотрщике/редакторе. Сохранять lean-объекты нельзя!
+    // B1: без pagesBase64Webp. select() у Android SDK нет — страницы срезаем ДО расшифровки
+    // (не тратим крипту на выбрасываемые данные); страницы догружает fetchDocument.
+    // Сохранять lean-объекты НЕЛЬЗЯ — сотрут страницы в Firestore.
     override fun observeDocumentsLight(familyId: String): Flow<List<FamilyDocument>> = callbackFlow {
-        val reg = col(familyId)
-            .select(
-                "title", "category", "ownerUid", "documentNumber", "issueDate",
-                "expiryDate", "notes", "createdByUid", "createdAt", "updatedAt",
-            )
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    trySend(emptyList())
-                    return@addSnapshotListener
-                }
-                trySend(snapshot?.documents?.mapNotNull { it.toObjectOrNull<FamilyDocument>() }.orEmpty())
+        val reg = col(familyId).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
             }
+            trySend(
+                snapshot?.documents?.mapNotNull { it.toObjectOrNull<FamilyDocument>() }
+                    ?.map { it.copy(pagesBase64Webp = emptyList()) }.orEmpty(),
+            )
+        }
         awaitClose { reg.remove() }
     }
-        // Номер/заметки расшифровываем вне main-потока (страниц в проекции нет — дешевле).
         .map { list -> list.map { decrypt(familyId, it) } }
         .flowOn(Dispatchers.Default)
 
