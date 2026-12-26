@@ -58,7 +58,8 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
-import app.duo.home.core.designsystem.LoadingState
+import app.duo.home.core.designsystem.DuoSkeleton
+import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.util.EmojiOnly
 import app.duo.home.core.designsystem.DuoIcons
 
@@ -110,7 +111,15 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
             },
         ) { padding ->
             if (s.loading) {
-                LoadingState(modifier = Modifier.padding(padding))
+                // Скелетон первого рендера (D1): переключатель разделов + строки.
+                Column(
+                    Modifier.fillMaxWidth().padding(padding).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DuoSkeleton(Modifier.fillMaxWidth().height(48.dp))
+                    DuoSkeleton(Modifier.height(24.dp).width(160.dp))
+                    DuoSkeletonRows(4)
+                }
                 return@Scaffold
             }
             Column(

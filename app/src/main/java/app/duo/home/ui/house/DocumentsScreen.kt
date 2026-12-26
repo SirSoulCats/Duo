@@ -86,8 +86,9 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoSkeleton
+import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.designsystem.DuoBase64Image
 import app.duo.home.core.designsystem.rememberBase64Bitmap
 import app.duo.home.core.security.DuoBiometrics
@@ -151,7 +152,14 @@ fun DocumentsSection(
                     }
                 }
                 if (s.loading) {
-                    LoadingState()
+                    // Скелетон первого рендера (D1): строка поиска + строки документов.
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DuoSkeleton(Modifier.fillMaxWidth().height(52.dp))
+                        DuoSkeletonRows(5)
+                    }
                     return@Column
                 }
                 if (!s.accessGranted) {

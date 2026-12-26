@@ -78,6 +78,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -99,6 +100,7 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoSkeleton
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.HouseSkeleton
 import app.duo.home.core.theme.DuoTheme
@@ -107,6 +109,7 @@ import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.WikiArticle
 import java.time.LocalDate
 import app.duo.home.core.designsystem.DuoIcons
+import app.duo.home.core.designsystem.rememberBase64Bitmap
 
 /**
  * Вкладка «Дом» (0.8.1): Bento-сетка 2×5 из 10 плиток с живыми бейджами (П.1: «Запасы» объединяет
@@ -483,13 +486,19 @@ private fun ParcelsSection(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent) }
-                    if (parcels.isEmpty()) {
+                    // Скелетон первого рендера (D1): пока грузится база (me), строки вместо пустоты.
+                    if (h.loading) {
+                        items(count = 6, key = { "skel_parcel_$it" }, contentType = { "skeleton" }) {
+                            DuoSkeleton(Modifier.fillMaxWidth().height(64.dp))
+                        }
+                    }
+                    if (!h.loading) item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent) }
+                    if (parcels.isEmpty() && !h.loading) {
                         item(key = "parcels_empty", contentType = "empty") {
                             Text("Посылки приходят сами из СМС и уведомлений ПВЗ, добавляются QR-кодом плитки «QR посылки» или кнопкой «+ Посылка».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(parcels, key = { it.id }, contentType = { "parcel" }) { p ->
+                    if (!h.loading) items(parcels, key = { it.id }, contentType = { "parcel" }) { p ->
                         // Свайп влево — удалить (undo-снекбар покажет ParcelsSection).
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
@@ -522,23 +531,23 @@ private fun ParcelsSection(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Превью QR-скриншота (кроп области кода) — тап открывает с зумом.
-                                val qrBitmap = remember(p.qrImageBase64Webp) {
-                                    if (p.qrImageBase64Webp.isBlank()) null else runCatching {
-                                        val bytes = android.util.Base64.decode(p.qrImageBase64Webp, android.util.Base64.DEFAULT)
-                                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                    }.getOrNull()
-                                }
+                                // D1: декод через общий кэш на IO; пока декодируется — скелетон-квадрат.
+                                val qrBitmap = rememberBase64Bitmap(p.qrImageBase64Webp)
                                 var qrZoom by remember { mutableStateOf(false) }
-                                if (qrBitmap != null) {
-                                    Image(
-                                        bitmap = qrBitmap.asImageBitmap(),
-                                        contentDescription = "QR посылки",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { qrZoom = true },
-                                    )
+                                if (p.qrImageBase64Webp.isNotBlank()) {
+                                    if (qrBitmap != null) {
+                                        Image(
+                                            bitmap = qrBitmap,
+                                            contentDescription = "QR посылки",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { qrZoom = true },
+                                        )
+                                    } else {
+                                        DuoSkeleton(Modifier.size(46.dp), shape = RoundedCornerShape(8.dp))
+                                    }
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 Column(Modifier.weight(1f)) {
@@ -561,19 +570,19 @@ private fun ParcelsSection(
                                     Text(parcelStatusLabel(p.status))
                                 }
                                 if (qrZoom && qrBitmap != null) {
-                                    ParcelQrZoomDialog(qrBitmap) { qrZoom = false }
+                                    ParcelQrZoomDialog(qrBitmap.asAndroidBitmap()) { qrZoom = false }
                                 }
                             }
                         }
                         }
                     }
-                    item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
-                    if (promocodes.isEmpty()) {
+                    if (!h.loading) item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    if (promocodes.isEmpty() && !h.loading) {
                         item(key = "promo_empty", contentType = "empty") {
                             Text("Сохраняйте промокоды из рассылок — скопированный код Duo подхватит сам на «Главной». Или добавьте вручную кнопкой «+ Промокод».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
+                    if (!h.loading) items(promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
                         val clipboard = LocalClipboardManager.current
                         DuoCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -591,14 +600,14 @@ private fun ParcelsSection(
                             }
                         }
                     }
-                    item(key = "links_h", contentType = "header") {
+                    if (!h.loading) item(key = "links_h", contentType = "header") {
                         // Ф11 (§3.3): ручное добавление — «+» прямо в шапке «Ссылки».
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DuoLabel("🔗 Ссылки · ${links.size}", modifier = Modifier.weight(1f).padding(top = 8.dp), color = DuoTheme.style.accent)
                             TextButton(onClick = { addLink = true }) { Text("+ Ссылка") }
                         }
                     }
-                    if (links.isEmpty()) {
+                    if (links.isEmpty() && !h.loading) {
                         item(key = "links_empty", contentType = "empty") {
                             Text("Ссылки приходят из «Поделиться → Duo» или добавляются кнопкой «+ Ссылка» — тап открывает их в браузере. Удалить можно крестиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

@@ -71,9 +71,10 @@ import app.duo.home.core.designsystem.DuoCard
 import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoSkeleton
+import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.designsystem.parseHexColor
-import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Expense
 import app.duo.home.data.model.ExpenseCategories
@@ -122,7 +123,16 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
 
     DuoScreenContainer(kind = BackgroundKind.FINANCE) {
         if (s.loading) {
-            LoadingState()
+            // Скелетон первого рендера (D1): шапка + вкладки + карточка месяца + строки.
+            Column(
+                Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DuoSkeleton(Modifier.height(30.dp).width(170.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(44.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(128.dp))
+                DuoSkeletonRows(4)
+            }
             return@DuoScreenContainer
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {

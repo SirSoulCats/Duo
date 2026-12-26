@@ -67,8 +67,9 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
+import app.duo.home.core.designsystem.DuoSkeleton
+import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.PantryItem
@@ -153,7 +154,15 @@ fun KitchenSection(
 
     DuoScreenContainer(kind = BackgroundKind.KITCHEN) {
         if (s.loading) {
-            LoadingState()
+            // Скелетон первого рендера (D1): шапка + строка подразделов + строки списка.
+            Column(
+                Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DuoSkeleton(Modifier.height(30.dp).width(190.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(40.dp))
+                DuoSkeletonRows(5)
+            }
             return@DuoScreenContainer
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {

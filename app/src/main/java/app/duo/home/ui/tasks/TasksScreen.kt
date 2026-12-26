@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
+import app.duo.home.core.designsystem.DuoSkeleton
+import app.duo.home.core.designsystem.DuoSkeletonRows
 import app.duo.home.core.designsystem.parseHexColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,7 +81,6 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoLabel
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.designsystem.EmptyState
-import app.duo.home.core.designsystem.LoadingState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
@@ -105,7 +106,16 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
 
     DuoScreenContainer(kind = BackgroundKind.TASKS) {
         if (s.loading) {
-            LoadingState()
+            // Скелетон первого рендера (D1): шапка + сегмент + строки задач вместо спиннера.
+            Column(
+                Modifier.fillMaxSize().padding(contentPadding).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DuoSkeleton(Modifier.height(30.dp).width(150.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(48.dp))
+                DuoSkeleton(Modifier.fillMaxWidth().height(32.dp))
+                DuoSkeletonRows(4)
+            }
             return@DuoScreenContainer
         }
         Box(Modifier.fillMaxSize().padding(contentPadding)) {
