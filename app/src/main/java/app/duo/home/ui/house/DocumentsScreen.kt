@@ -310,6 +310,18 @@ private fun ownerLabel(uid: String, me: Member?, partner: Member?): String? = wh
 
 // ---------------------------------------------------------------- Просмотрщик
 
+/** Заметка документа в просмотрщике (D5: читаемый кегль bodyLarge). */
+@Composable
+private fun DocumentNotes(notes: String) {
+    Text(
+        notes,
+        color = Color.White.copy(alpha = 0.85f),
+        style = MaterialTheme.typography.bodyLarge,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /** Полноэкранный просмотр с pinch-zoom (масштаб 1–5×, панорамирование), переключение страниц, копирование номера и «Поделиться». */
 @Composable
 private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, onDismiss: () -> Unit, onEdit: () -> Unit, onCopied: () -> Unit) {
@@ -350,15 +362,7 @@ private fun DocumentViewer(d: FamilyDocument, page: Int, onPage: (Int) -> Unit, 
                         Text("скопировать", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (d.notes.isNotBlank()) {
-                    Text(
-                        d.notes,
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                if (d.notes.isNotBlank()) DocumentNotes(d.notes)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     if (pages.size > 1) {
                         TextButton(onClick = { onPage(idx - 1) }, enabled = idx > 0) { Text("‹ Пред.", color = Color.White) }

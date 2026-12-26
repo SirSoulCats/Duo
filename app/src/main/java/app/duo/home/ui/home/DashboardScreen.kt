@@ -539,7 +539,12 @@ private fun PartnerStatusCard(
     DuoCard(modifier = Modifier.fillMaxWidth(), containerColor = MaterialTheme.colorScheme.primaryContainer) {
         if (partner != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DuoAvatar(name = partner.displayName, avatarBase64 = partner.avatarBase64Webp, colorHex = partner.avatarColorHex, size = PARTNER_AVATAR_HERO_DP.dp)
+                DuoAvatar(
+                    name = partner.displayName,
+                    avatarBase64 = partner.avatarBase64Webp,
+                    colorHex = partner.avatarColorHex,
+                    size = PARTNER_AVATAR_HERO_DP.dp,
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -566,7 +571,11 @@ private fun PartnerStatusCard(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            FilledTonalButton(onClick = onPoke, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)) {
+            FilledTonalButton(
+                onClick = onPoke,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            ) {
                 Text("👋 Тыкнуть ${partner.customNicknameByPartner.ifBlank { partner.displayName }}", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(14.dp))
