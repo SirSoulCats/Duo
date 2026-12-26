@@ -8,5 +8,8 @@
     <string name="tile_quick_add">Быстро добавить</string>
     <string name="tile_capture">Захват буфера</string>
     <string name="tile_parcel_qr">QR посылки</string>
+    <!-- Пакет B/глоссарий: touched-экран (посылки) — строки сразу в ресурсы -->
+    <string name="parcel_delete">🗑 Удалить посылку</string>
+    <string name="parcel_delete_short">Удалить</string>
     <string name="widget_description">Универсальный виджет 2.0: Сегодня, Дом (покупки и рецепты), Задачи и Сводка с партнёром — четыре вкладки, четыре скина.</string>
 </resources>

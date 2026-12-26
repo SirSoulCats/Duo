@@ -68,6 +68,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import app.duo.home.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Image
@@ -505,7 +507,7 @@ private fun ParcelsSection(
                                         .padding(horizontal = 16.dp),
                                     contentAlignment = Alignment.CenterEnd,
                                 ) {
-                                    Text("Удалить", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Text(stringResource(R.string.parcel_delete_short), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onErrorContainer)
                                 }
                             },
                         ) {
@@ -634,7 +636,13 @@ private fun ParcelsSection(
         )
     }
     // Ф11: лист посылки (скриншоты ≤3, статус одной кнопкой, прежние поля).
-    val sheetParcel = sheetParcelId?.let { id -> h.parcels.firstOrNull { it.id == id } }
+    // B1: список — lean без скриншотов; открытому листу догружаем полную запись по id.
+    var sheetParcelFull by remember { mutableStateOf<Parcel?>(null) }
+    LaunchedEffect(sheetParcelId) {
+        sheetParcelFull = sheetParcelId?.let { hub.fetchParcelFull(it) }
+    }
+    val sheetParcel = sheetParcelFull?.takeIf { it.id == sheetParcelId }
+        ?: sheetParcelId?.let { id -> h.parcels.firstOrNull { it.id == id } }
     if (sheetParcel != null) {
         ParcelSheet(
             parcel = sheetParcel,
@@ -805,7 +813,7 @@ private fun ParcelSheet(parcel: Parcel, hub: HouseHubViewModel, onClose: () -> U
                     onClick = { hub.deleteParcel(parcel); onClose() },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("🗑 Удалить посылку", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.parcel_delete), color = MaterialTheme.colorScheme.error)
                 }
                 Text(
                     "Скриншоты хранятся в Firestore семьи, WebP ≤1024 px, шифрование не нужно.",

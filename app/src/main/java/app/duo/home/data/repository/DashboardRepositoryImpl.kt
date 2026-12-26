@@ -80,9 +80,26 @@ class DashboardRepositoryImpl @Inject constructor(
 
     override fun observeRecipes(familyId: String): Flow<List<Recipe>> = col(familyId, FirestorePaths.RECIPES).observe()
 
+    // B1: select()-проекций у Firestore Android SDK НЕТ — срезаем photoBase64Webp при маппинге
+    // снимка: экономим память/UI, трафик не уменьшаем (его режут шаги B2/B3). Фото — полным потоком.
+    override fun observeRecipesLight(familyId: String): Flow<List<Recipe>> =
+        col(familyId, FirestorePaths.RECIPES).observe<Recipe>()
+            .map { list -> list.map { it.copy(photoBase64Webp = "") } }
+
     // Аудит §4-F2 (проекция payload): мобильные SDK Firestore не имеют Query.select (только серверные) —
     // qrImageBase64Webp грузится с документом. Вынос тяжёлого поля в отдельный документ — баклог после 1.0.0.
     override fun observeParcels(familyId: String): Flow<List<Parcel>> = col(familyId, FirestorePaths.PARCELS).observe()
+
+    // B1 (Q1): без screenshotsBase64Webp (срезаем при маппинге — select() в SDK нет),
+    // qrImage оставляем ради превью в списке; скриншоты догружает fetchParcel в листе.
+    // Сохранять lean-объекты НЕЛЬЗЯ — сотрут скриншоты в Firestore.
+    override fun observeParcelsLight(familyId: String): Flow<List<Parcel>> =
+        col(familyId, FirestorePaths.PARCELS).observe<Parcel>()
+            .map { list -> list.map { it.copy(screenshotsBase64Webp = emptyList()) } }
+
+    override suspend fun fetchParcel(familyId: String, parcelId: String): Parcel? = runCatching {
+        col(familyId, FirestorePaths.PARCELS).document(parcelId).get().await().toObjectOrNull<Parcel>()
+    }.getOrNull()
 
     override fun observePromocodes(familyId: String): Flow<List<Promocode>> = col(familyId, FirestorePaths.PROMOCODES).observe()
 

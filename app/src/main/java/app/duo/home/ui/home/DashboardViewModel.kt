@@ -131,8 +131,9 @@ class DashboardViewModel @Inject constructor(
     private val statuses = perFamily(emptyList<PartnerStatus>()) { dashboard.observeStatuses(it) }
     private val tasks = perFamily(emptyList<Task>()) { dashboard.observeOpenTasks(it) }
     private val menu = perFamily(emptyList<MenuPlanEntry>()) { dashboard.observeMenuPlan(it, Dates.toIso(LocalDate.now())) }
-    private val recipes = perFamily(emptyList<Recipe>()) { dashboard.observeRecipes(it) }
-    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
+    // B1: сводке нужны только заголовки/статусы — тяжёлые поля (фото, скриншоты) не тащим.
+    private val recipes = perFamily(emptyList<Recipe>()) { dashboard.observeRecipesLight(it) }
+    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcelsLight(it) }
     private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
     private val dates = perFamily(emptyList<ImportantDate>()) { dashboard.observeImportantDates(it) }
     private val expenses = perFamily(emptyList<Expense>()) { dashboard.observeExpensesSince(it, 0L) }

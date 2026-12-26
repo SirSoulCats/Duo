@@ -111,7 +111,8 @@ object DuoWidgetData {
         val shopping = read(emptyList()) { ep.shoppingRepository().observeItems(fid).first() }
         val dates = read(emptyList()) { ep.dashboardRepository().observeImportantDates(fid).first() }
         val doodle = read(null) { ep.dashboardRepository().observeDoodle(fid).first() }
-        val parcels = read(emptyList()) { ep.dashboardRepository().observeParcels(fid).first() }
+        // B1: виджету нужны статус/дата — lean без скриншотов.
+        val parcels = read(emptyList()) { ep.dashboardRepository().observeParcelsLight(fid).first() }
             .filter { it.status != "забрано" }
             .sortedByDescending { it.createdAt }
         // Меню на сегодня + названия рецептов — для вкладки «Дом» (клик открывает рецепт).
@@ -121,7 +122,7 @@ object DuoWidgetData {
         val dishTitle = when {
             dishEntry == null -> null
             dishEntry.title.isNotBlank() -> dishEntry.title
-            else -> read<String?>(null) { ep.dashboardRepository().observeRecipes(fid).first().firstOrNull { it.id == dishEntry.recipeId }?.title }
+            else -> read<String?>(null) { ep.dashboardRepository().observeRecipesLight(fid).first().firstOrNull { it.id == dishEntry.recipeId }?.title }
         }
         return WidgetSnapshot(
             signedIn = true,

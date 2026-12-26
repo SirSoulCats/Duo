@@ -122,13 +122,15 @@ class HouseHubViewModel @Inject constructor(
     private val food = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.FOOD.collection) }
     private val chemistry = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.CHEMISTRY.collection) }
     private val meds = perFamily(emptyList<PantryItem>()) { shopping.observePantry(it, StockKind.MEDICINE.collection) }
-    private val recipeList = perFamily(emptyList<Recipe>()) { recipes.observeRecipes(it) }
+    // B1: хабу нужны меню/счётчики — фото рецептов не тащим (экран рецептов читает полный поток сам).
+    private val recipeList = perFamily(emptyList<Recipe>()) { dashboard.observeRecipesLight(it) }
     private val todayMenu = perFamily(emptyList<MenuPlanEntry>()) { val t = Dates.toIso(LocalDate.now()); recipes.observeMenu(it, t, t) }
     private val wiki = perFamily(emptyList<WikiArticle>()) { house.observeWiki(it) }
     private val maintenance = perFamily(emptyList<MaintenanceItem>()) { house.observeMaintenance(it) }
     private val dates = perFamily(emptyList<ImportantDate>()) { house.observeDates(it) }
-    private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
-    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcels(it) }
+    private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocumentsLight(it) }
+    // B1: с превью QR, но без скриншотов; лист посылки догружает полную запись (fetchParcelFull).
+    private val parcels = perFamily(emptyList<Parcel>()) { dashboard.observeParcelsLight(it) }
     private val promocodes = perFamily(emptyList<Promocode>()) { dashboard.observePromocodes(it) }
     private val links = perFamily(emptyList<app.duo.home.data.model.SavedLink>()) { dashboard.observeSavedLinks(it) }
     private val ui = MutableStateFlow(HouseHubState())
@@ -230,7 +232,9 @@ class HouseHubViewModel @Inject constructor(
             val now = Dates.now()
 
             // СМС пришла раньше QR → дописываем QR и снимок в свежую запись без трека.
-            val target = app.duo.home.core.parcel.ParcelParser.findReverseTarget(parcels.first(), now)
+            val targetLean = app.duo.home.core.parcel.ParcelParser.findReverseTarget(parcels.first(), now)
+            // B1: список lean — перед записью полная копия, иначе сотрём скриншоты.
+            val target = targetLean?.let { dashboard.fetchParcel(m.familyId, it.id) ?: it }
             if (target != null) {
                 val updated = target.copy(
                     barcodeValue = barcode.ifBlank { target.barcodeValue },
@@ -279,11 +283,23 @@ class HouseHubViewModel @Inject constructor(
     }
 
     /** 📦 Статус посылки: цикл «ожидается → забрано → получено → ожидается» (Ф11: «получено» = дошло домой). */
+    /**
+     * Полная посылка по id из Firestore (B1): список — lean без скриншотов, а лист и все
+     * мутации обязаны работать с полной копией, иначе сохранение сотрёт картинки.
+     */
+    suspend fun fetchParcelFull(parcelId: String): Parcel? {
+        val m = me.value ?: return null
+        if (m.familyId.isBlank() || parcelId.isBlank()) return null
+        return dashboard.fetchParcel(m.familyId, parcelId)
+    }
+
     fun setParcelStatus(parcel: Parcel, status: String) {
         val m = me.value ?: return
         if (m.familyId.isBlank() || parcel.id.isBlank()) return
         viewModelScope.launch {
-            dashboard.saveParcel(m.familyId, parcel.copy(status = status)).fold(
+            // B1: сохраняем полную копию (lean из списка нельзя писать обратно — снесёт скриншоты).
+            val full = dashboard.fetchParcel(m.familyId, parcel.id) ?: parcel
+            dashboard.saveParcel(m.familyId, full.copy(status = status)).fold(
                 onSuccess = {
                     haptics.success()
                     ui.update {
@@ -306,7 +322,13 @@ class HouseHubViewModel @Inject constructor(
         val m = me.value ?: return
         if (m.familyId.isBlank() || parcel.id.isBlank()) return
         viewModelScope.launch {
-            dashboard.saveParcel(m.familyId, parcel).fold(
+            // B1: правки полей применяются к полной копии; пустой список скриншотов lean не пишем.
+            val full = dashboard.fetchParcel(m.familyId, parcel.id) ?: parcel
+            val merged = parcel.copy(
+                screenshotsBase64Webp = if (parcel.screenshotsBase64Webp.isEmpty()) full.screenshotsBase64Webp
+                else parcel.screenshotsBase64Webp,
+            )
+            dashboard.saveParcel(m.familyId, merged).fold(
                 onSuccess = { haptics.tap(); ui.update { it.copy(message = "Посылка обновлена 📦") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
@@ -322,13 +344,19 @@ class HouseHubViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
+            // B1: считаем и дописываем в полную копию (lean-список пуст — не источник правды).
+            val full = dashboard.fetchParcel(m.familyId, parcel.id) ?: parcel
+            if (full.screenshotsBase64Webp.size >= 3) {
+                ui.update { it.copy(message = "Не больше 3 скриншотов на посылку") }
+                return@launch
+            }
             val bmp = app.duo.home.core.util.ImageCompressor.loadBitmap(context, uri, maxSide = 1024)
             if (bmp == null) {
                 ui.update { it.copy(message = "Не вышло прочитать картинку") }
                 return@launch
             }
             val b64 = app.duo.home.core.util.ImageCompressor.toWebpBase64(bmp, maxSide = 1024, quality = 80)
-            dashboard.saveParcel(m.familyId, parcel.copy(screenshotsBase64Webp = parcel.screenshotsBase64Webp + b64)).fold(
+            dashboard.saveParcel(m.familyId, full.copy(screenshotsBase64Webp = full.screenshotsBase64Webp + b64)).fold(
                 onSuccess = { haptics.success(); ui.update { it.copy(message = "Скриншот добавлен 📷") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
@@ -340,8 +368,11 @@ class HouseHubViewModel @Inject constructor(
         val m = me.value ?: return
         if (m.familyId.isBlank() || parcel.id.isBlank() || index !in parcel.screenshotsBase64Webp.indices) return
         viewModelScope.launch {
-            val next = parcel.screenshotsBase64Webp.filterIndexed { i, _ -> i != index }
-            dashboard.saveParcel(m.familyId, parcel.copy(screenshotsBase64Webp = next)).fold(
+            // B1: индекс относится к полной копии из листа; режем по ней же.
+            val full = dashboard.fetchParcel(m.familyId, parcel.id) ?: parcel
+            if (index !in full.screenshotsBase64Webp.indices) return@launch
+            val next = full.screenshotsBase64Webp.filterIndexed { i, _ -> i != index }
+            dashboard.saveParcel(m.familyId, full.copy(screenshotsBase64Webp = next)).fold(
                 onSuccess = { haptics.tap(); ui.update { it.copy(message = "Скриншот удалён") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не вышло: ${e.message}") } },
             )
@@ -442,12 +473,14 @@ class HouseHubViewModel @Inject constructor(
         val m = me.value ?: return
         if (m.familyId.isBlank() || parcel.id.isBlank()) return
         viewModelScope.launch {
+            // B1: для undo захватываем полную копию — lean-восстановление потеряло бы скриншоты.
+            val full = dashboard.fetchParcel(m.familyId, parcel.id) ?: parcel
             dashboard.deleteParcel(m.familyId, parcel.id).fold(
                 onSuccess = {
                     ui.update {
                         it.copy(
                             undoMessage = "Посылка удалена",
-                            undoAction = { restoreParcel(parcel) },
+                            undoAction = { restoreParcel(full) },
                         )
                     }
                 },
