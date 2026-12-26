@@ -124,7 +124,11 @@ fun DocumentsSection(
                 actionLabel = "Отменить",
                 duration = SnackbarDuration.Short,
             )
-            if (result == SnackbarResult.ActionPerformed) viewModel.restoreDocument() else viewModel.dismissUndoDocument()
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.restoreDocument()
+            } else {
+                viewModel.dismissUndoDocument()
+            }
         }
     }
     val today = remember { LocalDate.now() }
