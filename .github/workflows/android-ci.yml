@@ -93,25 +93,6 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      # ВРЕМЕННО при подключении detekt (Пакет C, C3): генерация baseline в CI.
-      # Убирается после коммита baseline.xml в репозиторий.
-      - name: Generate detekt baseline (temporary)
-        run: ./gradlew :app:detektBaseline --console=plain
-
-      # ВРЕМЕННО: generated baseline коммитится обратно в ветку,
-      # чтобы забрать его из CI в репозиторий (шаг убирается после фиксации baseline).
-      - name: Commit generated baseline (temporary)
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "418982982+github-actions[bot]@users.noreply.github.com"
-          git add config/detekt/baseline.xml
-          if git diff --cached --quiet; then
-            echo "Detekt baseline unchanged."
-          else
-            git commit -m "chore(pkg-c): detekt baseline (сгенерирован в CI)"
-            git push origin "HEAD:${{ github.ref_name }}"
-          fi
-
       - name: Detekt (новые нарушения; существующие закрыты baseline)
         run: ./gradlew :app:detekt --console=plain
 
