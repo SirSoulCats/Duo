@@ -317,11 +317,11 @@ private fun AddDateDialog(onDismiss: () -> Unit, onSave: (String, LocalDate, Boo
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DuoDatePickerDialog(initial: LocalDate?, onDismiss: () -> Unit, onPicked: (LocalDate?) -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial?.let(Dates::localDateToUtcMillis))
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial?.let(Dates::pickerMillis))
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { onPicked(state.selectedDateMillis?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate() }) }) { Text("Готово") }
+            TextButton(onClick = { onPicked(state.selectedDateMillis?.let { Dates.dateFromPickerMillis(it) }) }) { Text("Готово") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     ) { DatePicker(state = state) }

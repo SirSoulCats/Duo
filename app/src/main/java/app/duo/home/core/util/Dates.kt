@@ -25,8 +25,17 @@ object Dates {
     fun epochMillisToLocalDate(millis: Long): LocalDate =
         Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
 
-    fun localDateToUtcMillis(date: LocalDate): Long =
+    /**
+     * Миллисекунды для Material DatePicker: Material ТРЕБУЕТ UTC (полночь UTC).
+     * Обычный [epochMillisToLocalDate] (systemDefault) здесь использовать нельзя —
+     * в поясах UTC− дата уедет на день назад. Парная обратная — [dateFromPickerMillis].
+     */
+    fun pickerMillis(date: LocalDate): Long =
         date.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+
+    /** Дата из миллисекунд DatePicker (UTC) — обратная к [pickerMillis], без сдвига в любом поясе. */
+    fun dateFromPickerMillis(millis: Long): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.of("UTC")).toLocalDate()
 
     /** «Вместе уже N дней» */
     fun daysTogether(startIso: String?): Long? = fromIso(startIso)?.let { ChronoUnit.DAYS.between(it, LocalDate.now()) }?.takeIf { it >= 0 }
