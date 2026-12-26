@@ -39,8 +39,10 @@ fun DuoSkeleton(
     shape: RoundedCornerShape = RoundedCornerShape(10.dp),
 ) {
     val transition = rememberInfiniteTransition(label = "skeleton")
+    // D6: при Reduce motion пульс статичен — альфа не меняется.
+    val reducedMotion = app.duo.home.core.effects.rememberReducedMotion()
     val alpha by transition.animateFloat(
-        initialValue = 0.35f,
+        initialValue = if (reducedMotion) 0.85f else 0.35f,
         targetValue = 0.85f,
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "skeletonAlpha",

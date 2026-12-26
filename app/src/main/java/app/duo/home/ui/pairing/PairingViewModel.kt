@@ -55,7 +55,7 @@ class PairingViewModel @Inject constructor(
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             familyRepository.createFamily(me, _state.value.familyName).fold(
-                onSuccess = { haptics.success(); _state.update { it.copy(busy = false) } },
+                onSuccess = { haptics.heartbeat(); _state.update { it.copy(busy = false) } },
                 onFailure = { e -> _state.update { it.copy(busy = false, error = e.message ?: "Не удалось создать дом") } },
             )
         }
