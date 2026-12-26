@@ -96,16 +96,6 @@ jobs:
       - name: Detekt (новые нарушения; существующие закрыты baseline)
         run: ./gradlew :app:detekt --console=plain
 
-      # ВРЕМЕННО (диагностика D1): находки detekt — в аннотации PR; убрать после фикса.
-      - name: Report detekt findings (temporary)
-        if: failure()
-        run: |
-          f=app/build/reports/detekt/detekt.txt
-          if [ -f "$f" ]; then
-            head -n 40 "$f" | while IFS= read -r line; do echo "::error::$line"; done
-          else
-            echo "::error::detekt.txt not found"
-          fi
 
   firestore-rules:
     name: Firestore rules tests
