@@ -170,15 +170,15 @@ fun ProfileForm(
 
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = state.birthDate?.let(Dates::localDateToUtcMillis)
-                ?: Dates.localDateToUtcMillis(LocalDate.now().minusYears(25)),
+            initialSelectedDateMillis = state.birthDate?.let(Dates::pickerMillis)
+                ?: Dates.pickerMillis(LocalDate.now().minusYears(25)),
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { millis ->
-                        onBirthDate(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate())
+                        onBirthDate(app.duo.home.core.util.Dates.dateFromPickerMillis(millis))
                     }
                     showDatePicker = false
                 }) { Text("Готово") }

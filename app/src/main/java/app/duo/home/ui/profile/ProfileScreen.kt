@@ -262,14 +262,14 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
 
     if (showStartPicker) {
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = (s.relationshipStart ?: LocalDate.now()).let(Dates::localDateToUtcMillis),
+            initialSelectedDateMillis = (s.relationshipStart ?: LocalDate.now()).let(Dates::pickerMillis),
         )
         DatePickerDialog(
             onDismissRequest = { showStartPicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { millis ->
-                        viewModel.onRelationshipStart(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                        viewModel.onRelationshipStart(app.duo.home.core.util.Dates.dateFromPickerMillis(millis))
                     }
                     showStartPicker = false
                 }) { Text("Готово") }
