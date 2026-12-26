@@ -94,7 +94,23 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Detekt (новые нарушения; существующие закрыты baseline)
+        id: detekt-run
+        continue-on-error: true
         run: ./gradlew :app:detekt --console=plain
+
+      # TEMP (PR-A): печать находок detekt в аннотации; шаг будет удалён после починки.
+      - name: TEMP detekt findings
+        if: always()
+        run: |
+          if [ -f app/build/reports/detekt/detekt.txt ]; then
+            grep '\.kt:' app/build/reports/detekt/detekt.txt | head -60 | while IFS= read -r line; do
+              echo "::error::TEMP ${line:0:400}"
+            done
+          fi
+
+      - name: TEMP fail if detekt failed
+        if: steps.detekt-run.outcome == 'failure'
+        run: exit 1
 
 
   firestore-rules:
