@@ -2,6 +2,7 @@ package app.duo.home.core.ai
 
 import app.duo.home.data.model.SavedLink
 import app.duo.home.data.preferences.LocalStatePreferences
+import app.duo.home.core.util.TextLimits
 import app.duo.home.domain.repository.DashboardRepository
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -20,8 +21,9 @@ object LinkSorter {
 
     fun prompt(url: String, title: String): String = buildString {
         appendLine("Сортируй ссылку пары в приложение Duo. Категории: рецепт, покупка, свидание, мем, другое.")
-        appendLine("URL: $url")
-        appendLine("Заголовок: $title")
+        // B4: заголовок страницы/URL могут быть аномально длинными — единый cap.
+        appendLine("URL: ${url.take(TextLimits.INPUT_MAX)}")
+        appendLine("Заголовок: ${title.take(TextLimits.INPUT_MAX)}")
         append("Вызови функцию categorize_link ровно с одной категорией из списка, без пояснений.")
     }
 
