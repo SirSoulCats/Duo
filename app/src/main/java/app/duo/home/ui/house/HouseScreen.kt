@@ -492,7 +492,9 @@ private fun ParcelsSection(
                             DuoSkeleton(Modifier.fillMaxWidth().height(64.dp))
                         }
                     }
-                    if (!h.loading) item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent) }
+                    if (!h.loading) item(key = "parcels_h", contentType = "header") {
+                        DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent)
+                    }
                     if (parcels.isEmpty() && !h.loading) {
                         item(key = "parcels_empty", contentType = "empty") {
                             Text("Посылки приходят сами из СМС и уведомлений ПВЗ, добавляются QR-кодом плитки «QR посылки» или кнопкой «+ Посылка».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -576,7 +578,13 @@ private fun ParcelsSection(
                         }
                         }
                     }
-                    if (!h.loading) item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    if (!h.loading) item(key = "promo_h", contentType = "header") {
+                        DuoLabel(
+                            "🎟️ Промокоды · ${promoActive}",
+                            modifier = Modifier.padding(top = 8.dp),
+                            color = DuoTheme.style.accent,
+                        )
+                    }
                     if (promocodes.isEmpty() && !h.loading) {
                         item(key = "promo_empty", contentType = "empty") {
                             Text("Сохраняйте промокоды из рассылок — скопированный код Duo подхватит сам на «Главной». Или добавьте вручную кнопкой «+ Промокод».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
