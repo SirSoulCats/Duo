@@ -541,10 +541,12 @@ private fun ShoppingRow(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
             if (selecting) {
                 Checkbox(
-                checked = selected,
-                onCheckedChange = { onSelect() },
-                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.secondary),
-            )
+                    checked = selected,
+                    onCheckedChange = { onSelect() },
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                )
             } else {
                 Checkbox(checked = item.checked, onCheckedChange = { onToggle() }, modifier = if (big) Modifier.size(56.dp) else Modifier)
             }
@@ -758,10 +760,12 @@ private fun PantryRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selecting) {
                 Checkbox(
-                checked = selected,
-                onCheckedChange = { onSelect() },
-                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.secondary),
-            )
+                    checked = selected,
+                    onCheckedChange = { onSelect() },
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(
+                        checkedColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                )
             } else {
                 Text(ShoppingCatalog.emojiFor(item.name, item.category), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.width(10.dp))
