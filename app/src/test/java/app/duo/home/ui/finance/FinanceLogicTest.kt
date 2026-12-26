@@ -319,12 +319,12 @@ class FinanceLogicTest {
         )
         val s = FinanceMath.summary(expenses, month, "me", null)
         val products = s.byCategory.first { it.category == "Продукты" }
-        assertEquals(1750.0, products.total, 0.001)
-        assertEquals(products.total, products.subs.sumOf { it.total }, 0.001)
+        assertEquals(175000L, products.total)
+        assertEquals(products.total, products.subs.sumOf { it.total })
         val market = products.subs.first { it.subcategory == "Супермаркет" }
-        assertEquals(1000.0, market.total, 0.001)
+        assertEquals(100000L, market.total)
         assertEquals(1000.0 / 1750.0, market.share, 0.001)
-        assertEquals(250.0, products.subs.first { it.subcategory.isBlank() }.total, 0.001)
+        assertEquals(25000L, products.subs.first { it.subcategory.isBlank() }.total)
     }
 
     @Test
