@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.google.services)
     // Baseline Profile (PR-8): генератор живёт в :benchmark, задача — :app:generateBaselineProfile
     alias(libs.plugins.androidx.baselineprofile)
+    alias(libs.plugins.detekt)
 }
 
 // ---------------------------------------------------------------------------
@@ -231,4 +232,17 @@ dependencies {
 
     // Baseline Profile (PR-8): генератор из :benchmark, результат — src/main/generated/baselineProfiles
     baselineProfile(project(":benchmark"))
+}
+
+// Detekt (Пакет C, шаг C3): поверх встроенного дефолта — только проектные конвенции
+// в config/detekt/detekt.yml. Существующие нарушения закрыты baseline.xml:
+// CI падает только на новых (maxIssues: 0). Снятие baseline — попутно при касании файлов.
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    baseline = file("$rootDir/config/detekt/baseline.xml")
+}
+
+dependencies {
+    detektPlugins(libs.detekt.formatting)
 }

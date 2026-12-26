@@ -1,0 +1,11 @@
+# Detekt поверх встроенного дефолта (buildUponDefaultConfig = true в app/build.gradle.kts):
+# здесь только проектные конвенции репозитория, остальное — дефолт detekt 1.23.8.
+# Существующие нарушения на момент подключения закрыты baseline.xml рядом:
+# CI падает (maxIssues: 0) только на новых нарушениях вне baseline.
+# Снятие baseline — попутно при касании файлов; новые записи в baseline не добавляются.
+build:
+  maxIssues: 0
+
+formatting:
+  Indentation:
+    indentSize: 4
