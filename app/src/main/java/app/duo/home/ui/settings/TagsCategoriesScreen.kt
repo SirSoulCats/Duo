@@ -118,7 +118,7 @@ fun TagsCategoriesScreen(onBack: () -> Unit, viewModel: TagsCategoriesViewModel 
                 ) {
                     DuoSkeleton(Modifier.fillMaxWidth().height(48.dp))
                     DuoSkeleton(Modifier.height(24.dp).width(160.dp))
-                    DuoSkeletonRows(4)
+                    DuoSkeletonRows()
                 }
                 return@Scaffold
             }

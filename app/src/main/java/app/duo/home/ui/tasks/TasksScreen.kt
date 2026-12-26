@@ -86,6 +86,7 @@ import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.Dates
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.Task
+
 import java.time.LocalDate
 
 /** Раздел «Задачи»: фильтры, теги, группы по срокам, редактор, повторы, «чья очередь», «подпихнуть». */
@@ -118,7 +119,7 @@ fun TasksScreen(contentPadding: PaddingValues, viewModel: TasksViewModel = hiltV
                 DuoSkeleton(Modifier.height(30.dp).width(150.dp))
                 DuoSkeleton(Modifier.fillMaxWidth().height(48.dp))
                 DuoSkeleton(Modifier.fillMaxWidth().height(32.dp))
-                DuoSkeletonRows(4)
+                DuoSkeletonRows()
             }
             return@DuoScreenContainer
         }

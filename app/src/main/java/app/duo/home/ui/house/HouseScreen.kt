@@ -109,6 +109,7 @@ import app.duo.home.data.model.Parcel
 import app.duo.home.data.model.ShoppingCatalog
 import app.duo.home.data.model.WikiArticle
 import app.duo.home.ui.kitchen.KitchenSection
+
 import java.time.LocalDate
 
 /**
@@ -581,8 +582,8 @@ private fun ParcelsSection(
                             }
                             }
                         }
-                        if (!h.loading) {
                     }
+                    if (!h.loading) {
                         item(key = "promo_h", contentType = "header") {
                             DuoLabel(
                                 "🎟️ Промокоды · ${promoActive}",

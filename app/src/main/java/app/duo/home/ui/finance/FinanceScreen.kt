@@ -86,11 +86,12 @@ import app.duo.home.domain.usecase.RecurringStatus
 import app.duo.home.ui.home.DuoDatePickerDialog
 import app.duo.home.ui.kitchen.KitchenViewModel
 import app.duo.home.ui.pairing.QrScannerScreen
+import kotlinx.coroutines.launch
+
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
 private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
@@ -131,7 +132,7 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
                 DuoSkeleton(Modifier.height(30.dp).width(170.dp))
                 DuoSkeleton(Modifier.fillMaxWidth().height(44.dp))
                 DuoSkeleton(Modifier.fillMaxWidth().height(128.dp))
-                DuoSkeletonRows(4)
+                DuoSkeletonRows()
             }
             return@DuoScreenContainer
         }

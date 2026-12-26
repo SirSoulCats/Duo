@@ -120,9 +120,12 @@ fun HouseSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
+/** Сколько строк показывает скелетон списка по умолчанию (шапка отдельно — в композициях экранов). */
+private const val SKELETON_ROWS = 5
+
 /** Столбик строк-скелетонов (списки задач, финансов, документов): ведущий блок + две полоски текста. */
 @Composable
-fun DuoSkeletonRows(count: Int, modifier: Modifier = Modifier) {
+fun DuoSkeletonRows(count: Int = SKELETON_ROWS, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         repeat(count) {
             SkeletonListRow(Modifier.fillMaxWidth())
