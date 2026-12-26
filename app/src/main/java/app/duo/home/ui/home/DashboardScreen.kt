@@ -527,6 +527,21 @@ private fun Hint(text: String) {
 /** D2: аватар пары в hero-карточке Главной — крупнее обычной строки. */
 private const val PARTNER_AVATAR_HERO_DP = 56
 
+/** Статус партнёра крупно + подпись «когда · батарея · ETA» (hero-карточка Главной). */
+@Composable
+private fun PartnerStatusLine(st: PartnerStatus) {
+    Column {
+        Text("${st.emoji} ${st.statusText}".trim(), style = MaterialTheme.typography.bodyLarge)
+        Hint(
+            buildString {
+                append(agoLabel(st.updatedAt))
+                st.batteryLevel?.let { append(if (st.charging == true) " · 🔌 $it%" else " · 🔋 $it%") }
+                st.etaLeftMinutes?.let { left -> append(if (left > 0) " · дома через $left мин" else " · уже должен(на) быть дома") }
+            },
+        )
+    }
+}
+
 @Composable
 private fun PartnerStatusCard(
     partner: Member?,
@@ -553,20 +568,7 @@ private fun PartnerStatusCard(
                         Text(partnerHeaderName(partner.displayName, partner.customNicknameByPartner), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     AnimatedContent(targetState = partnerStatus, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "status") { st ->
-                        if (st != null) {
-                            Column {
-                                Text("${st.emoji} ${st.statusText}".trim(), style = MaterialTheme.typography.bodyLarge)
-                                Hint(
-                                    buildString {
-                                        append(agoLabel(st.updatedAt))
-                                        st.batteryLevel?.let { append(if (st.charging == true) " · 🔌 $it%" else " · 🔋 $it%") }
-                                        st.etaLeftMinutes?.let { left -> append(if (left > 0) " · дома через $left мин" else " · уже должен(на) быть дома") }
-                                    },
-                                )
-                            }
-                        } else {
-                            Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
-                        }
+                        if (st != null) PartnerStatusLine(st) else Hint("Статуса пока нет — ${partner.displayName} ещё ничего не отмечал(а)")
                     }
                 }
             }

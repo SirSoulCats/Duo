@@ -248,10 +248,17 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val clickableModifier = if (onClick != null) {
+        Modifier
+            .clip(RoundedCornerShape(SETTING_ROW_CORNER_DP.dp))
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clip(RoundedCornerShape(SETTING_ROW_CORNER_DP.dp)).clickable(onClick = onClick) else Modifier)
+            .then(clickableModifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

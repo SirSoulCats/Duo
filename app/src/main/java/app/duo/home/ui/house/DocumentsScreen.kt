@@ -498,7 +498,10 @@ private fun DocumentEditorSheet(doc: FamilyDocument, s: DocumentsUiState, viewMo
                     itemsIndexed(doc.pagesBase64Webp, key = { i, p -> "$i:${p.hashCode()}" }, contentType = { _, _ -> "page" }) { i, p ->
                         Box(Modifier.size(width = 84.dp, height = 112.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                             DuoBase64Image(base64 = p, contentDescription = "Страница ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                            IconButton(onClick = { viewModel.removePage(i) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                            IconButton(
+                                onClick = { viewModel.removePage(i) },
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            ) {
                                 Icon(DuoIcons.FilledClose, contentDescription = "Убрать страницу", tint = Color.White, modifier = Modifier.size(16.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp)))
                             }
                             Text("${i + 1}", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
