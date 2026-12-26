@@ -82,7 +82,11 @@ class DocumentsViewModel @Inject constructor(
         me.flatMapLatest { m -> if (m?.familyId.isNullOrBlank()) flowOf(empty) else block(m!!.familyId) }
 
     private val members = perFamily(emptyList<Member>()) { familyRepository.observeMembers(it) }
-    private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocuments(it) }
+    // B1: список/счётчики — lean без страниц; редактор и просмотрщик догружают полную запись.
+    private val docs = perFamily(emptyList<FamilyDocument>()) { documents.observeDocumentsLight(it) }
+
+    /** Редактируемый документ догружен полностью (со страницами)? Страховка save() от lean-подмены. */
+    @Volatile private var editingFull = false
     private val ui = MutableStateFlow(DocumentsUiState())
 
     val state: StateFlow<DocumentsUiState> = combine(me, members, docs, ui, lockEnabled) { m, list, all, u, lock ->
@@ -96,7 +100,8 @@ class DocumentsViewModel @Inject constructor(
             all = all,
             groups = group(filtered),
             counts = all.groupingBy { it.category.ifBlank { DocumentCategories.PERSONAL } }.eachCount(),
-            viewing = u.viewing?.let { v -> all.firstOrNull { it.id == v.id } ?: v },
+            // B1: просмотрщик держит полную копию из fetchDocument; lean-список её не заменяет.
+            viewing = u.viewing,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DocumentsUiState())
 
@@ -119,13 +124,40 @@ class DocumentsViewModel @Inject constructor(
     fun setQuery(q: String) = ui.update { it.copy(query = q.take(60)) }
     fun setCategory(c: String?) = ui.update { it.copy(category = if (it.category == c) null else c) }
 
-    fun edit(doc: FamilyDocument?) = ui.update {
-        it.copy(editing = doc ?: FamilyDocument(category = it.category ?: DocumentCategories.PERSONAL, createdByUid = me.value?.uid.orEmpty()), viewing = null)
+    fun edit(doc: FamilyDocument?) {
+        if (doc == null || doc.id.isBlank()) {
+            editingFull = false
+            ui.update {
+                it.copy(editing = doc ?: FamilyDocument(category = it.category ?: DocumentCategories.PERSONAL, createdByUid = me.value?.uid.orEmpty()), viewing = null)
+            }
+            return
+        }
+        val m = me.value ?: return
+        // B1: редактор стартует с полной копии (со страницами); lean из списка страницы бы стёр.
+        viewModelScope.launch {
+            val full = documents.fetchDocument(m.familyId, doc.id)
+            editingFull = full != null
+            ui.update { s -> if (s.editing?.id == doc.id || s.editing == null) s.copy(editing = full ?: doc, viewing = null) else s }
+        }
     }
     fun closeEditor() = ui.update { it.copy(editing = null, compressing = 0) }
     fun updateEditing(transform: (FamilyDocument) -> FamilyDocument) = ui.update { s -> s.copy(editing = s.editing?.let(transform)) }
 
-    fun view(doc: FamilyDocument?, page: Int = 0) = ui.update { it.copy(viewing = doc, viewingPage = page) }
+    fun view(doc: FamilyDocument?, page: Int = 0) {
+        if (doc == null || doc.id.isBlank()) {
+            ui.update { it.copy(viewing = doc, viewingPage = page) }
+            return
+        }
+        val m = me.value
+        if (m == null) {
+            ui.update { it.copy(viewing = doc, viewingPage = page) }
+            return
+        }
+        viewModelScope.launch {
+            val full = documents.fetchDocument(m.familyId, doc.id)
+            ui.update { it.copy(viewing = full ?: doc, viewingPage = page) }
+        }
+    }
     fun viewPage(page: Int) = ui.update { s -> s.copy(viewingPage = page.coerceIn(0, (s.viewing?.pagesBase64Webp?.size ?: 1) - 1)) }
 
     /** Страницы из камеры/галереи/файлов: сжатие в WebP ≤ 1024 px (q80) в фоне, добавляем к редактируемому документу. */
@@ -159,8 +191,14 @@ class DocumentsViewModel @Inject constructor(
         val m = me.value ?: return
         if (doc.title.isBlank()) { ui.update { it.copy(message = "Дайте документу название") }; return }
         viewModelScope.launch {
-            documents.save(m.familyId, doc, m.uid).fold(
-                onSuccess = { haptics.success(); ui.update { it.copy(editing = null, message = "Сохранили «${doc.title.trim()}»") } },
+            // B1-страховка: если редактор оказался на lean-копии (fetch не удался) и страниц нет,
+            // а в Firestore они есть — не затираем страницы молча.
+            val safeDoc = if (!editingFull && doc.id.isNotBlank() && doc.pagesBase64Webp.isEmpty()) {
+                val cur = documents.fetchDocument(m.familyId, doc.id)
+                if (cur != null && cur.pagesBase64Webp.isNotEmpty()) doc.copy(pagesBase64Webp = cur.pagesBase64Webp) else doc
+            } else doc
+            documents.save(m.familyId, safeDoc, m.uid).fold(
+                onSuccess = { editingFull = false; haptics.success(); ui.update { it.copy(editing = null, message = "Сохранили «${doc.title.trim()}»") } },
                 onFailure = { e -> ui.update { it.copy(message = "Не сохранилось: ${e.message}") } },
             )
         }

@@ -65,6 +65,8 @@ class ParcelCollector @Inject constructor(
     private suspend fun ingest(raw: String, fallbackShop: String) {
         val parsed = ParcelParser.parse(raw, fallbackShop) ?: return
         val familyId = userRepository.observeMe().first()?.familyId?.takeIf { it.isNotBlank() } ?: return
+        // B1: коллектор осознанно читает ПОЛНУЮ коллекцию (refresh пишет обратно — lean затёр бы
+        // скриншоты). Пакет B шаг B2 заменит это точечными запросами по треку/коду.
         val existing = dashboard.observeParcels(familyId).first()
 
         val match = existing.firstOrNull { p ->

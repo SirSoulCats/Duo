@@ -27,7 +27,19 @@ interface DashboardRepository {
     fun observeOpenTasks(familyId: String): Flow<List<Task>>
     fun observeMenuPlan(familyId: String, dateIso: String): Flow<List<MenuPlanEntry>>
     fun observeRecipes(familyId: String): Flow<List<Recipe>>
+    /**
+     * Лёгкая лента рецептов (без `photoBase64Webp`): счётчики, меню и заголовки.
+     * ⚠️ Нельзя сохранять обратно (фото сотрётся); экран рецептов читает полный [observeRecipes].
+     */
+    fun observeRecipesLight(familyId: String): Flow<List<Recipe>>
     fun observeParcels(familyId: String): Flow<List<Parcel>>
+    /**
+     * Лёгкая версия ленты посылок (Пакет B/B1): без `screenshotsBase64Webp` (самое тяжёлое),
+     * но с `qrImageBase64Webp` — превью QR в списке оставляем (решение владельца Q1).
+     * ⚠️ Объекты НЕЛЬЗЯ отдавать в [saveParcel]: скриншоты молча сотрутся. Для мутаций —
+     * сначала [fetchParcel], потом сохранение полной копии.
+     */
+    fun observeParcelsLight(familyId: String): Flow<List<Parcel>>
     fun observePromocodes(familyId: String): Flow<List<Promocode>>
     fun observeImportantDates(familyId: String): Flow<List<ImportantDate>>
     fun observeExpensesSince(familyId: String, sinceMillis: Long): Flow<List<Expense>>
@@ -61,6 +73,8 @@ interface DashboardRepository {
     suspend fun deleteParcel(familyId: String, parcelId: String): Result<Unit>
     /** Однократное чтение списка посылок (воркер напоминаний о сроке хранения). */
     suspend fun fetchParcels(familyId: String): Result<List<Parcel>>
+    /** Полная посылка по id одним чтением (лист, мутации поверх lean-ленты). null — нет/ошибка. */
+    suspend fun fetchParcel(familyId: String, parcelId: String): Parcel?
     suspend fun saveLink(familyId: String, link: SavedLink): Result<SavedLink>
     /** Обновление ссылки по id (ИИ-пересортировка категории). */
     suspend fun updateLink(familyId: String, link: SavedLink): Result<Unit>

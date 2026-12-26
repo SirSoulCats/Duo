@@ -28,6 +28,32 @@ class DocumentsRepositoryImpl @Inject constructor(
     private fun col(familyId: String): CollectionReference =
         db.collection(FirestorePaths.FAMILIES).document(familyId).collection(FirestorePaths.DOCUMENTS)
 
+    // Проекция без pagesBase64Webp (B1): метаданные расшифровываются как обычно (поля из select старше),
+    // страницы догружаются fetchDocument в просмотрщике/редакторе. Сохранять lean-объекты нельзя!
+    override fun observeDocumentsLight(familyId: String): Flow<List<FamilyDocument>> = callbackFlow {
+        val reg = col(familyId)
+            .select(
+                "title", "category", "ownerUid", "documentNumber", "issueDate",
+                "expiryDate", "notes", "createdByUid", "createdAt", "updatedAt",
+            )
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                trySend(snapshot?.documents?.mapNotNull { it.toObjectOrNull<FamilyDocument>() }.orEmpty())
+            }
+        awaitClose { reg.remove() }
+    }
+        // Номер/заметки расшифровываем вне main-потока (страниц в проекции нет — дешевле).
+        .map { list -> list.map { decrypt(familyId, it) } }
+        .flowOn(Dispatchers.Default)
+
+    override suspend fun fetchDocument(familyId: String, documentId: String): FamilyDocument? = runCatching {
+        col(familyId).document(documentId).get().await().toObjectOrNull<FamilyDocument>()
+            ?.let { decrypt(familyId, it) }
+    }.getOrNull()
+
     override fun observeDocuments(familyId: String): Flow<List<FamilyDocument>> = callbackFlow {
         val reg = col(familyId).addSnapshotListener { snapshot, error ->
             if (error != null) {
