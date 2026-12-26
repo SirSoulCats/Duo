@@ -33,11 +33,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -105,6 +100,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.aspectRatio
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Дашборд «Сегодня»: шапка пары, умный буфер обмена, карточки
@@ -401,7 +397,7 @@ private fun DashboardHeader(me: Member, partner: Member?, nickname: String, onOp
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Настройки") }
+        IconButton(onClick = onOpenSettings) { Icon(DuoIcons.FilledSettings, contentDescription = "Настройки") }
     }
 }
 
@@ -464,7 +460,7 @@ private fun ClipboardCard(insight: SmartClipboard.Insight, onSave: () -> Unit, o
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                 )
             }
-            IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Скрыть", tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+            IconButton(onClick = onDismiss) { Icon(DuoIcons.FilledClose, contentDescription = "Скрыть", tint = MaterialTheme.colorScheme.onSecondaryContainer) }
         }
         TextButton(onClick = onSave, modifier = Modifier.align(Alignment.End)) { Text("Сохранить в 1 тап") }
     }
@@ -673,7 +669,7 @@ private fun TasksCard(
             AnimatedContent(targetState = tasks.size, label = "count") { n ->
                 Text(if (n == 0) "" else "$n", style = MaterialTheme.typography.titleLarge, color = DuoTheme.style.accent)
             }
-            IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить задачу") }
+            IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить задачу") }
         }
         if (tasks.isEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -768,7 +764,7 @@ private fun ParcelsCard(count: Int, nearest: String?, modifier: Modifier = Modif
 private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUsed: (Promocode) -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth()) {
         CardTitle("🎟️", "Промокоды") {
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить промокод") }
+            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить промокод") }
         }
         if (promocodes.isEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -793,7 +789,7 @@ private fun PromocodesCard(promocodes: List<Promocode>, onAdd: () -> Unit, onUse
 private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit, onOpen: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         CardTitle("📅", "Ближайшие даты") {
-            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Add, contentDescription = "Добавить дату") }
+            IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить дату") }
         }
         if (events.isEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -825,7 +821,7 @@ private fun DatesCard(events: List<UpcomingEvent>, onAdd: () -> Unit, onOpen: ()
 @Composable
 private fun FinanceCard(monthTotal: Double, paidByMe: Double, paidByPartner: Double, partner: Member?, onClick: () -> Unit) {
     DuoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        CardTitle("💸", "Финансы") { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
+        CardTitle("💸", "Финансы") { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) }
         Spacer(Modifier.height(6.dp))
         if (monthTotal <= 0.0) {
             Hint("Расходов в этом месяце пока нет. Записать трату или отсканировать чек — во вкладке «Финансы».")

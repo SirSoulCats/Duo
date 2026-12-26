@@ -17,9 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +52,7 @@ import app.duo.home.core.designsystem.DuoHeadline
 import app.duo.home.core.designsystem.DuoPrimaryButton
 import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.theme.DuoTheme
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Шаг 1 онбординга: вход или регистрация по email/паролю. */
 @Composable
@@ -119,7 +117,7 @@ fun AuthScreen(viewModel: AuthViewModel = hiltViewModel()) {
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
-                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                imageVector = if (showPassword) DuoIcons.FilledVisibilityOff else DuoIcons.FilledVisibility,
                                 contentDescription = if (showPassword) "Скрыть пароль" else "Показать пароль",
                             )
                         }

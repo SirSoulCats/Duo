@@ -13,13 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +57,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Экран «Профиль и пара» в настройках. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,7 +85,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Профиль и пара", style = MaterialTheme.typography.titleLarge, rows = 8) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },
@@ -176,7 +170,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = { showStartPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp), tint = DuoTheme.style.accent)
+                            Icon(DuoIcons.FilledFavorite, contentDescription = null, modifier = Modifier.size(18.dp), tint = DuoTheme.style.accent)
                             Spacer(Modifier.width(8.dp))
                             Text(s.relationshipStart?.let { "Вместе с ${Dates.human(Dates.toIso(it))}" } ?: "Дата начала отношений")
                         }
@@ -219,7 +213,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = if (isPrimary) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(DuoIcons.FilledPhoneAndroid, contentDescription = null, tint = if (isPrimary) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -242,7 +236,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                             }
                             IconButton(onClick = { viewModel.makePrimary(device.deviceId) }, enabled = !isPrimary) {
                                 Icon(
-                                    imageVector = if (isPrimary) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                    imageVector = if (isPrimary) DuoIcons.FilledStar else DuoIcons.FilledStarBorder,
                                     contentDescription = if (isPrimary) "Основной телефон" else "Сделать основным",
                                     tint = if (isPrimary) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -250,7 +244,7 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                             if (!isThis) {
                                 // 🗑 в один тап: старый/неактуальный телефон исчезает из профиля (и из получателей push).
                                 IconButton(onClick = { viewModel.removeDevice(device.deviceId) }) {
-                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Удалить устройство «${device.name.ifBlank { "Смартфон" }}»", tint = MaterialTheme.colorScheme.error)
+                                    Icon(DuoIcons.FilledDeleteOutline, contentDescription = "Удалить устройство «${device.name.ifBlank { "Смартфон" }}»", tint = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }

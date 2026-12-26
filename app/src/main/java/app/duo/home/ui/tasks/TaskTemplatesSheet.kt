@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,6 +37,7 @@ import app.duo.home.core.designsystem.EmptyState
 import app.duo.home.core.theme.DuoTheme
 import app.duo.home.data.model.Member
 import app.duo.home.data.model.TaskTemplate
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Список шаблонов задач: нажатие — применить (откроется редактор со сроком и исполнителем), корзина — удалить. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +66,7 @@ fun TaskTemplatesSheet(
                     )
                 }
                 TextButton(onClick = onCreateNew) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(DuoIcons.FilledAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Новый")
                 }
@@ -136,7 +134,7 @@ fun TaskTemplatesSheet(
                                     }
                                 }
                                 IconButton(onClick = { confirmDelete = t }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Удалить шаблон", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(DuoIcons.FilledDelete, contentDescription = "Удалить шаблон", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

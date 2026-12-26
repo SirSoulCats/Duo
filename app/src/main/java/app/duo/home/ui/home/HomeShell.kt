@@ -19,26 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -68,17 +48,18 @@ import app.duo.home.core.theme.DuoTheme
 import app.duo.home.core.util.BuildInfo
 import app.duo.home.ui.finance.FinanceScreen
 import app.duo.home.ui.tasks.TasksScreen
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Вкладки нижней навигации (0.8.1): Главная · Задачи · Дом · Финансы · Ещё.
  * Кухни как отдельной вкладки больше нет — закупки, продукты, рецепты и меню живут внутри «Дома».
  */
 enum class HomeTab(val title: String, val filled: ImageVector, val outlined: ImageVector, val background: BackgroundKind, val readyPhase: Int) {
-    TODAY("Главная", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, BackgroundKind.HOME, 1),
-    TASKS("Задачи", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, BackgroundKind.TASKS, 2),
-    HOUSE("Дом", Icons.Rounded.Home, Icons.Outlined.Home, BackgroundKind.HOME, 9),
-    FINANCE("Финансы", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, BackgroundKind.FINANCE, 5),
-    MORE("Ещё", Icons.Rounded.MoreHoriz, Icons.Outlined.MoreHoriz, BackgroundKind.PLAIN, 1),
+    TODAY("Главная", DuoIcons.RoundedDashboard, DuoIcons.OutlinedDashboard, BackgroundKind.HOME, 1),
+    TASKS("Задачи", DuoIcons.RoundedTaskAlt, DuoIcons.OutlinedTaskAlt, BackgroundKind.TASKS, 2),
+    HOUSE("Дом", DuoIcons.RoundedHome, DuoIcons.OutlinedHome, BackgroundKind.HOME, 9),
+    FINANCE("Финансы", DuoIcons.RoundedAccountBalanceWallet, DuoIcons.OutlinedAccountBalanceWallet, BackgroundKind.FINANCE, 5),
+    MORE("Ещё", DuoIcons.RoundedMoreHoriz, DuoIcons.OutlinedMoreHoriz, BackgroundKind.PLAIN, 1),
 }
 
 /** Главный экран после входа: нижняя навигация + содержимое вкладки. */
@@ -232,15 +213,15 @@ fun MoreScreen(
                 SettingRow(
                     title = "Профиль и пара",
                     subtitle = "Аватарка, имя, прозвище партнёра, наш дом, смартфоны",
-                    leading = { Icon(Icons.Filled.Favorite, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledFavorite, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenProfile,
                 )
                 SettingRow(
                     title = "Управление",
                     subtitle = "Теги задач, категории трат, отделы запасов",
-                    leading = { Icon(Icons.Filled.Sell, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledSell, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenTags,
                 )
             }
@@ -250,22 +231,22 @@ fun MoreScreen(
                 SettingRow(
                     title = "Внешний вид",
                     subtitle = "Тема, палитры, зверо-темы, стиль Nothing OS, иконка",
-                    leading = { Icon(Icons.Filled.Palette, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledPalette, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenAppearance,
                 )
                 SettingRow(
                     title = "Глифы",
                     subtitle = "Световые паттерны на уведомления и прогресс (Nothing Phone)",
-                    leading = { Icon(Icons.Filled.FlashOn, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledFlashOn, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenGlyph,
                 )
                 SettingRow(
                     title = "Настройка виджета",
                     subtitle = "4 скина: Cozy, Magic Glass, Warm Paper, Nothing Dot-Matrix + прозрачность",
-                    leading = { Icon(Icons.Filled.Build, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledBuild, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = {
                         localContext.startActivity(android.content.Intent(localContext, app.duo.home.widget.DuoWidgetConfigActivity::class.java))
                     },
@@ -277,22 +258,22 @@ fun MoreScreen(
                 SettingRow(
                     title = "Уведомления и забота",
                     subtitle = "Тихие часы, заряд партнёру, «еду домой», плитки, виджет, кнопка",
-                    leading = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledNotifications, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenCare,
                 )
                 SettingRow(
                     title = "Разрешения и фон",
                     subtitle = "Уведомления, батарея, спец. возможности, ограниченный доступ, ИИ (Gemini)",
-                    leading = { Icon(Icons.Filled.Security, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledSecurity, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenPermissions,
                 )
                 SettingRow(
                     title = "Бэкап и обновления",
                     subtitle = "Экспорт/импорт JSON-бэкапа семьи, проверка новых версий",
-                    leading = { Icon(Icons.Filled.Backup, contentDescription = null, tint = accent) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { Icon(DuoIcons.FilledBackup, contentDescription = null, tint = accent) },
+                    trailing = { Icon(DuoIcons.FilledKeyboardArrowRight, contentDescription = null) },
                     onClick = onOpenBackup,
                 )
             }

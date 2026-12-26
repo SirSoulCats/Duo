@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +42,7 @@ import app.duo.home.core.designsystem.Base64BitmapCache
 import app.duo.home.core.designsystem.rememberCachedBitmap
 import app.duo.home.core.util.QrCodeGenerator
 import app.duo.home.data.model.Family
+import app.duo.home.core.designsystem.DuoIcons
 
 /** Карточка «Ждём партнёра»: QR + 4-значный код, пока дом неполный. */
 @Composable
@@ -105,7 +103,7 @@ fun InviteCard(family: Family) {
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(DuoIcons.FilledContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Копировать", maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             }
@@ -120,7 +118,7 @@ fun InviteCard(family: Family) {
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(DuoIcons.FilledShare, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Отправить", maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             }

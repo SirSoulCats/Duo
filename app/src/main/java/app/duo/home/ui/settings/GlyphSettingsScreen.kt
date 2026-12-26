@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +43,7 @@ import app.duo.home.core.designsystem.DuoScreenContainer
 import app.duo.home.core.nothing.DuoGlyphManager
 import app.duo.home.core.nothing.GlyphPattern
 import app.duo.home.core.designsystem.DuoSwitch
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * «Глифы»: световая подсветка Nothing Phone (3a) Pro — паттерны на уведомления,
@@ -80,7 +79,7 @@ fun GlyphSettingsScreen(onBack: () -> Unit, viewModel: GlyphSettingsViewModel = 
             topBar = {
                 TopAppBar(
                     title = { DuoHeadline("Глифы", style = MaterialTheme.typography.titleLarge, rows = 8) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             },

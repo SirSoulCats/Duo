@@ -20,17 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,6 +89,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.duo.home.core.designsystem.DuoIcons
 
 private val dayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru"))
 private val shortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
@@ -161,13 +154,13 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
                                 }
                             }
                         }) {
-                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(DuoIcons.FilledShare, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("CSV", maxLines = 1)
                         }
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = viewModel::startScan) {
-                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(DuoIcons.FilledQrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Чек", maxLines = 1)
                         }
@@ -204,7 +197,7 @@ fun FinanceScreen(contentPadding: PaddingValues, viewModel: FinanceViewModel = h
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
                 containerColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.primaryContainer,
                 contentColor = if (DuoTheme.style.nothingMode) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onPrimaryContainer,
-            ) { Icon(Icons.Filled.Add, contentDescription = "Добавить") }
+            ) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить") }
             SnackbarHost(snackbar, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
     }
@@ -279,7 +272,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                             selected = true,
                             onClick = { viewModel.setCategoryFilter(null) },
                             label = { Text("📂 ${s.filterCategory} — только эти траты") },
-                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр", modifier = Modifier.size(14.dp)) },
+                            trailingIcon = { Icon(DuoIcons.FilledClose, contentDescription = "Сбросить фильтр", modifier = Modifier.size(14.dp)) },
                         )
                     }
                     // Ф2: чип подкатегории — сброс только подкатегории, категория остаётся.
@@ -290,7 +283,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                             selected = true,
                             onClick = { viewModel.setSubcategoryFilter(activeCat, activeSub) },
                             label = { Text("🏷 ${activeSub.ifBlank { "Без подкатегории" }} — только эти траты") },
-                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр подкатегории", modifier = Modifier.size(14.dp)) },
+                            trailingIcon = { Icon(DuoIcons.FilledClose, contentDescription = "Сбросить фильтр подкатегории", modifier = Modifier.size(14.dp)) },
                         )
                     }
                     if (s.filterPayer != null) {
@@ -298,7 +291,7 @@ private fun ExpensesList(s: FinanceUiState, viewModel: FinanceViewModel) {
                             selected = true,
                             onClick = { viewModel.setPayerFilter(null) },
                             label = { Text("👤 ${s.name(s.filterPayer)} — только эти траты") },
-                            trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Сбросить фильтр по плательщику", modifier = Modifier.size(14.dp)) },
+                            trailingIcon = { Icon(DuoIcons.FilledClose, contentDescription = "Сбросить фильтр по плательщику", modifier = Modifier.size(14.dp)) },
                         )
                     }
                 }
@@ -500,14 +493,14 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                     if (c.subs.size > 1 || c.subs.any { it.subcategory.isNotBlank() }) {
                         IconButton(onClick = { expandedCat = if (expandedCat == c.category) null else c.category }) {
                             Icon(
-                                if (expandedCat == c.category) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                if (expandedCat == c.category) DuoIcons.FilledExpandLess else DuoIcons.FilledExpandMore,
                                 contentDescription = "Подкатегории",
                             )
                         }
                     }
                     IconButton(onClick = { viewModel.openLimit(c.category) }) {
                         Icon(
-                            Icons.Filled.Flag,
+                            DuoIcons.FilledFlag,
                             contentDescription = "Лимит категории",
                             tint = if ((s.settings.categoryLimits[c.category] ?: 0.0) > 0) {
                                 DuoTheme.style.accent
@@ -553,7 +546,7 @@ private fun MonthSummaryCard(s: FinanceUiState, summary: app.duo.home.domain.use
                             if (sub.subcategory.isNotBlank()) {
                                 IconButton(onClick = { viewModel.openSubLimit(c.category, sub.subcategory) }) {
                                     Icon(
-                                        Icons.Filled.Flag,
+                                        DuoIcons.FilledFlag,
                                         contentDescription = "Лимит подкатегории",
                                         tint = if (subLimit > 0) DuoTheme.style.accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                     )
@@ -588,7 +581,7 @@ private fun PinnedRow(s: FinanceUiState, viewModel: FinanceViewModel) {
                     },
                     trailingIcon = {
                         IconButton(onClick = { viewModel.unpin(index) }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = "Открепить", modifier = Modifier.size(14.dp))
+                            Icon(DuoIcons.FilledClose, contentDescription = "Открепить", modifier = Modifier.size(14.dp))
                         }
                     },
                 )

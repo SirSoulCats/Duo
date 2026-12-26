@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +59,7 @@ import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.duo.home.core.designsystem.DuoIcons
 
 private val dateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 
@@ -101,7 +97,7 @@ fun ExpenseViewSheet(e: Expense, s: FinanceUiState, onDismiss: () -> Unit, onEdi
                         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             FinanceViewField("Сумма", FinanceMath.moneyExact(e.amount))
@@ -128,7 +124,7 @@ fun RecurringViewSheet(r: RecurringPayment, s: FinanceUiState, onDismiss: () -> 
                         Text("Неактивен", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             FinanceViewField("Сумма", if (r.amount > 0) FinanceMath.moneyExact(r.amount) else "Разная")
@@ -255,7 +251,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 trailingIcon = {
                     IconButton(onClick = { showCalc = true }) {
-                        Icon(Icons.Filled.Calculate, contentDescription = "Калькулятор")
+                        Icon(DuoIcons.FilledCalculate, contentDescription = "Калькулятор")
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -322,7 +318,7 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                                 splitCategories = splitCategories.filterIndexed { j, _ -> j != i }
                                 splitSubcategories = splitSubcategories.filterIndexed { j, _ -> j != i }
                                 splitAmounts = splitAmounts.filterIndexed { j, _ -> j != i }
-                            }) { Icon(Icons.Filled.Close, contentDescription = "Убрать часть") }
+                            }) { Icon(DuoIcons.FilledClose, contentDescription = "Убрать часть") }
                         }
                     }
                 }
@@ -348,10 +344,10 @@ fun ExpenseEditorSheet(initial: Expense, s: FinanceUiState, viewModel: FinanceVi
                 onValueChange = { categoryQuery = it },
                 singleLine = true,
                 placeholder = { Text("Поиск категории") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(DuoIcons.FilledSearch, contentDescription = null) },
                 trailingIcon = {
                     if (categoryQuery.isNotEmpty()) {
-                        IconButton(onClick = { categoryQuery = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") }
+                        IconButton(onClick = { categoryQuery = "" }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),

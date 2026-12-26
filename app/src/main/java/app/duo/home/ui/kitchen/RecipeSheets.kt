@@ -26,14 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +74,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.duo.home.core.designsystem.DuoIcons
 
 // ---------------------------------------------------------------- Карточка рецепта
 
@@ -108,7 +101,7 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                     if (r.tags.isNotEmpty()) Text(r.tags.joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = DuoTheme.style.accent)
                 }
                 IconButton(onClick = { viewModel.toggleFavorite(r) }) {
-                    Icon(if (r.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "Любимое", tint = if (r.favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(if (r.favorite) DuoIcons.FilledFavorite else DuoIcons.FilledFavoriteBorder, contentDescription = "Любимое", tint = if (r.favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (r.description.isNotBlank()) {
@@ -209,7 +202,7 @@ fun RecipeDetailSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                 Spacer(Modifier.height(8.dp))
             }
             Row {
-                TextButton(onClick = { viewModel.edit(r) }) { Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Изменить") }
+                TextButton(onClick = { viewModel.edit(r) }) { Icon(DuoIcons.FilledEdit, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Изменить") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { confirmDelete = true }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
             }
@@ -340,7 +333,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                     value = customTag, onValueChange = { customTag = it.take(20) }, label = { Text("Свой тег") }, placeholder = { Text("Например: быстрое") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { customTag.trim().takeIf { it.isNotBlank() }?.let { tags = tags + it }; customTag = "" }),
-                    trailingIcon = { if (customTag.isNotBlank()) IconButton(onClick = { tags = tags + customTag.trim(); customTag = "" }) { Icon(Icons.Filled.Add, contentDescription = "Добавить тег") } },
+                    trailingIcon = { if (customTag.isNotBlank()) IconButton(onClick = { tags = tags + customTag.trim(); customTag = "" }) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить тег") } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -351,7 +344,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                 val ing = ingredients[i]
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Text(ing.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { ingredients = ingredients.toMutableList().also { it.removeAt(i) } }) { Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(18.dp)) }
+                    IconButton(onClick = { ingredients = ingredients.toMutableList().also { it.removeAt(i) } }) { Icon(DuoIcons.FilledClose, contentDescription = "Убрать", modifier = Modifier.size(18.dp)) }
                 }
             }
             item {
@@ -361,7 +354,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                     placeholder = { Text("200 г муки · Яйца 2 шт · Соль по вкусу") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { addIngredient() }),
-                    trailingIcon = { if (ingredientInput.isNotBlank()) IconButton(onClick = { addIngredient() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить") } },
+                    trailingIcon = { if (ingredientInput.isNotBlank()) IconButton(onClick = { addIngredient() }) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить") } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
@@ -372,7 +365,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     Text("${i + 1}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = DuoTheme.style.accent, modifier = Modifier.width(24.dp))
                     Text(steps[i], style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp), modifier = Modifier.weight(1f))
-                    IconButton(onClick = { steps = steps.toMutableList().also { it.removeAt(i) } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(20.dp)) }
+                    IconButton(onClick = { steps = steps.toMutableList().also { it.removeAt(i) } }, modifier = Modifier.size(48.dp)) { Icon(DuoIcons.FilledClose, contentDescription = "Убрать", modifier = Modifier.size(20.dp)) }
                 }
             }
             item {
@@ -381,7 +374,7 @@ fun RecipeEditorSheet(initial: Recipe, onDismiss: () -> Unit, onSave: (Recipe) -
                     label = { Text("Шаг") },
                     placeholder = { Text("Что сделать на этом шаге. «10 минут» станет таймером.") }, minLines = 1, maxLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    trailingIcon = { if (stepInput.isNotBlank()) IconButton(onClick = { addStep() }) { Icon(Icons.Filled.Add, contentDescription = "Добавить шаг") } },
+                    trailingIcon = { if (stepInput.isNotBlank()) IconButton(onClick = { addStep() }) { Icon(DuoIcons.FilledAdd, contentDescription = "Добавить шаг") } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(20.dp))
@@ -425,7 +418,7 @@ fun ImportDialog(url: String, importing: Boolean, onUrl: (String) -> Unit, onImp
                     keyboardActions = KeyboardActions(onGo = { onImport() }),
                     trailingIcon = {
                         if (url.isBlank()) TextButton(onClick = { clipboard.getText()?.text?.let(onUrl) }) { Text("Вставить") }
-                        else IconButton(onClick = { onUrl("") }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") }
+                        else IconButton(onClick = { onUrl("") }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -471,7 +464,7 @@ fun MenuPickSheet(date: LocalDate, meal: MealType, s: RecipesUiState, viewModel:
             OutlinedTextField(
                 value = query, onValueChange = { query = it.take(60) },
                 placeholder = { Text("Рецепт, ингредиент или текст: «Заказать суши»") }, singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = { Icon(DuoIcons.FilledSearch, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (query.isNotBlank()) viewModel.setMenu(date, meal, null, query) }),
                 modifier = Modifier.fillMaxWidth(),

@@ -2,9 +2,6 @@ package app.duo.home.ui.kitchen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -66,6 +63,7 @@ import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.duo.home.core.designsystem.DuoIcons
 
 // ---------------------------------------------------------------- Каталог рецептов
 
@@ -119,8 +117,8 @@ fun RecipeCatalogSheet(s: RecipesUiState, viewModel: RecipesViewModel) {
                 value = query,
                 onValueChange = { query = it.take(60) },
                 placeholder = { Text("Поиск: название, тег, ингредиент") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = "Очистить") } },
+                leadingIcon = { Icon(DuoIcons.FilledSearch, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(DuoIcons.FilledClose, contentDescription = "Очистить") } },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.fillMaxWidth(),

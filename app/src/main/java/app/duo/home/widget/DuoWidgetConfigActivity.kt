@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +49,7 @@ import app.duo.home.data.preferences.AppearancePreferences
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import javax.inject.Inject
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * Конструктор «Универсального виджета 2.0»: 4 скина + ползунок прозрачности фона 20…100 %.
@@ -90,7 +89,7 @@ fun WidgetConfigScreen(viewModel: WidgetConfigViewModel, onBack: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    Icon(DuoIcons.FilledArrowBack, contentDescription = "Назад")
                 }
                 DuoHeadline("Настройка виджета", style = MaterialTheme.typography.titleLarge, rows = 8)
             }

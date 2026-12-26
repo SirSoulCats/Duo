@@ -21,13 +21,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +66,7 @@ import app.duo.home.ui.home.DuoDatePickerDialog
 import app.duo.home.core.designsystem.DuoSwitch
 import java.time.LocalDate
 import java.time.ZoneId
+import app.duo.home.core.designsystem.DuoIcons
 
 /**
  * У12 фаза 2: снимок черновика редактора задачи — по нему редактор определяет несохранённые правки.
@@ -137,7 +131,7 @@ fun TaskViewSheet(task: Task, me: Member?, partner: Member?, onDismiss: () -> Un
                         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Редактировать") }
+                IconButton(onClick = onEdit) { Icon(DuoIcons.FilledEdit, contentDescription = "Редактировать") }
             }
             Spacer(Modifier.height(12.dp))
             if (task.done && (task.doneByUid.isNotBlank() || task.doneAt != null)) {
@@ -329,7 +323,7 @@ fun TaskEditorSheet(
                     }
                 }
                 if (!isNew) {
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
+                    IconButton(onClick = { confirmDelete = true }) { Icon(DuoIcons.FilledDelete, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.error) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -398,7 +392,7 @@ fun TaskEditorSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = { showTime = true }) { Text(if (dueTime.isBlank()) "Добавить время" else "В $dueTime", maxLines = 1) }
                     if (dueTime.isNotBlank()) {
-                        IconButton(onClick = { dueTime = "" }) { Icon(Icons.Filled.Close, contentDescription = "Убрать время") }
+                        IconButton(onClick = { dueTime = "" }) { Icon(DuoIcons.FilledClose, contentDescription = "Убрать время") }
                     }
                 }
             }
@@ -585,7 +579,7 @@ fun TaskEditorSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         IconButton(onClick = { showAllTags = true }) {
-                            Icon(Icons.Filled.MenuBook, contentDescription = "Все теги")
+                            Icon(DuoIcons.FilledMenuBook, contentDescription = "Все теги")
                         }
                     }
                 }
@@ -640,7 +634,7 @@ fun TaskEditorSheet(
                         )
                         Text(st.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2)
                         IconButton(onClick = { subtasks = subtasks.filterIndexed { j, _ -> j != i } }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
+                            Icon(DuoIcons.FilledClose, contentDescription = "Убрать", modifier = Modifier.size(16.dp))
                         }
                     }
                     // Кто делает шаг и его цикл — независимо от родительской задачи.
@@ -714,7 +708,7 @@ fun TaskEditorSheet(
                 )
                 Spacer(Modifier.width(4.dp))
                 IconButton(onClick = { if (newSubtask.isNotBlank()) { subtasks = subtasks + Subtask(newSubtask.trim()); newSubtask = "" } }) {
-                    Icon(Icons.Filled.Add, contentDescription = "Добавить подзадачу")
+                    Icon(DuoIcons.FilledAdd, contentDescription = "Добавить подзадачу")
                 }
             }
 
@@ -728,7 +722,7 @@ fun TaskEditorSheet(
             }
             if (onSaveAsTemplate != null) {
                 TextButton(onClick = { onSaveAsTemplate(build()) }, enabled = title.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(DuoIcons.FilledBookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Сохранить как шаблон")
                 }
