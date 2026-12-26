@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,6 +67,12 @@ enum class HouseSection(val id: String, val emoji: String, val title: String, va
 }
 
 /** Живые бейджи плиток. */
+/** Секция «Питомцы» (B3): статьи и запасы питомца. */
+data class HousePetsState(
+    val petsArticles: List<WikiArticle> = emptyList(),
+    val petSupplies: List<PantryItem> = emptyList(),
+)
+
 data class HouseHubState(
     val loading: Boolean = true,
     val me: Member? = null,
@@ -135,23 +142,25 @@ class HouseHubViewModel @Inject constructor(
     private val links = perFamily(emptyList<app.duo.home.data.model.SavedLink>()) { dashboard.observeSavedLinks(it) }
     private val ui = MutableStateFlow(HouseHubState())
 
+    // B3 часть 2: стейт разрезан по секциям. База (state) — только me + сообщения/undo;
+    // счётчики плиток главного грида, питомцы и посылки/промо/ссылки — отдельные потоки,
+    // upstream-слушатели которых активны только пока их собирает экран своей секции.
+    /** База: загрузка, текущий пользователь, сообщения и undo (нужны всем секциям). */
+    val state: StateFlow<HouseHubState> = combine(me, ui) { m, u ->
+        u.copy(loading = m == null, me = m)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseHubState())
+
     private val kitchen = combine(items, food, chemistry, meds) { i, f, c, m -> KitchenCounts(i, f, c, m) }
     private val cooking = combine(recipeList, todayMenu) { r, menu -> r to menu }
     private val houseFlows = combine(wiki, maintenance, dates, docs) { w, mt, d, dc -> HouseCounts(w, mt, d, dc) }
     private val extras = combine(parcels, promocodes, links) { p, pr, l -> Triple(p, pr, l) }
 
-    val state: StateFlow<HouseHubState> = combine(me, kitchen, cooking, houseFlows, extras, ui) { arr ->
-        @Suppress("UNCHECKED_CAST")
-        val m = arr[0] as Member?
-        val k = arr[1] as KitchenCounts
-        val (recipeAll, menu) = arr[2] as Pair<List<Recipe>, List<MenuPlanEntry>>
-        val h = arr[3] as HouseCounts
-        val (p, pr, ls) = arr[4] as Triple<List<Parcel>, List<Promocode>, List<app.duo.home.data.model.SavedLink>>
-        val u = arr[5] as HouseHubState
+    /** Счётчики/бейджи плиток главного экрана «Дом» (HouseHubGrid). */
+    val tilesState: StateFlow<HouseHubState> = combine(kitchen, cooking, houseFlows, extras) { k, cookingPair, h, e ->
+        val (recipeAll, menu) = cookingPair
+        val (p, pr, ls) = e
         val today = LocalDate.now()
-        u.copy(
-            loading = m == null,
-            me = m,
+        HouseHubState(
             shoppingOpen = k.items.count { !it.checked },
             foodCount = k.food.size,
             foodSoon = k.food.count { soon(it, today, 3) },
@@ -173,6 +182,25 @@ class HouseHubViewModel @Inject constructor(
             links = ls.sortedByDescending { it.createdAt },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HouseHubState())
+
+    /** Секция «Питомцы»: статьи вики + запасы химии. */
+    val petsState: StateFlow<HousePetsState> = combine(wiki, chemistry) { w, chem ->
+        HousePetsState(
+            petsArticles = w.filter { it.category == WikiCategories.PETS }.sortedByDescending { it.updatedAt },
+            petSupplies = chem.filter { it.category == PETS_DEPARTMENT || PET_WORDS.any { s -> it.name.lowercase().contains(s) } }.sortedBy { it.name.lowercase() },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HousePetsState())
+
+    /** Секция «Посылки»: посылки (lean, B1), промокоды, ссылки — каждый поток свой. */
+    val parcelsState: StateFlow<List<Parcel>> = parcels
+        .map { list -> list.sortedByDescending { it.createdAt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val promocodesState: StateFlow<List<Promocode>> = promocodes
+        .map { list -> list.sortedWith(compareBy<Promocode> { it.used }.thenBy { it.expiresAt ?: Long.MAX_VALUE }) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val linksState: StateFlow<List<app.duo.home.data.model.SavedLink>> = links
+        .map { list -> list.sortedByDescending { it.createdAt } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun consumeMessage() = ui.update { it.copy(message = null) }
 
@@ -449,7 +477,7 @@ class HouseHubViewModel @Inject constructor(
             dashboard.deleteLink(m.familyId, id).fold(
                 onSuccess = {
                     // Undo (P1-5): оптимистично удаляем, снекбар даёт откат.
-                    val deleted = state.value.links.firstOrNull { l -> l.id == id }
+                    val deleted = linksState.value.firstOrNull { l -> l.id == id }
                     ui.update {
                         it.copy(
                             undoMessage = "Ссылка удалена",

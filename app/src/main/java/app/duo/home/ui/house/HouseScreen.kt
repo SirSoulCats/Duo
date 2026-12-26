@@ -187,7 +187,8 @@ fun HouseSectionHeader(section: HouseSection, onBack: () -> Unit, onJump: (House
 
 @Composable
 private fun HouseHubGrid(contentPadding: PaddingValues, hub: HouseHubViewModel, onOpen: (HouseSection) -> Unit) {
-    val s by hub.state.collectAsStateWithLifecycle()
+    // B3: счётчики плиток — tilesState; база (сообщения) этому экрану не нужна.
+    val s by hub.tilesState.collectAsStateWithLifecycle()
     DuoScreenContainer(kind = BackgroundKind.HOME) {
         if (s.loading) {
             HouseSkeleton()
@@ -351,6 +352,7 @@ private fun PetsSection(
     viewModel: HouseViewModel,
 ) {
     val h by hub.state.collectAsStateWithLifecycle()
+    val pets by hub.petsState.collectAsStateWithLifecycle()
     val s by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
@@ -387,14 +389,14 @@ private fun PetsSection(
                         }
                     }
                     item(key = "supplies_h", contentType = "header") {
-                        DuoLabel("🧺 Корм и расходники · ${h.petSupplies.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent)
+                        DuoLabel("🧺 Корм и расходники · ${pets.petSupplies.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent)
                     }
-                    if (h.petSupplies.isEmpty()) {
+                    if (pets.petSupplies.isEmpty()) {
                         item(key = "supplies_empty", contentType = "empty") {
                             Text("Запасы питомца появятся здесь сами после «Купили ✓» (отдел «Для питомцев»).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(h.petSupplies, key = { it.id }, contentType = { "supply" }) { item ->
+                    items(pets.petSupplies, key = { it.id }, contentType = { "supply" }) { item ->
                         DuoCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(ShoppingCatalog.emojiFor(item.name, item.category), style = MaterialTheme.typography.titleMedium)
@@ -408,9 +410,9 @@ private fun PetsSection(
                         }
                     }
                     item(key = "wiki_h", contentType = "header") {
-                        DuoLabel("🐾 Уход, ветпаспорт, прививки · ${h.petsArticles.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent)
+                        DuoLabel("🐾 Уход, ветпаспорт, прививки · ${pets.petsArticles.size}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent)
                     }
-                    if (h.petsArticles.isEmpty()) {
+                    if (pets.petsArticles.isEmpty()) {
                         item(key = "wiki_empty", contentType = "empty") {
                             Column {
                                 Text("Заведите карточку питомца: кличка и порода, номер чипа и ветпаспорта, график прививок, корм и дозировка, контакты ветклиники.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -423,7 +425,7 @@ private fun PetsSection(
                             }
                         }
                     }
-                    items(h.petsArticles, key = { it.id }, contentType = { "article" }) { a -> WikiRow(a, onClick = { viewModel.openWiki(a) }) }
+                    items(pets.petsArticles, key = { it.id }, contentType = { "article" }) { a -> WikiRow(a, onClick = { viewModel.openWiki(a) }) }
                 }
             }
             FloatingActionButton(
@@ -447,6 +449,12 @@ private fun ParcelsSection(
     hub: HouseHubViewModel,
 ) {
     val h by hub.state.collectAsStateWithLifecycle()
+    // B3: списки секции — своими потоками; база h — только message/undo.
+    val parcels by hub.parcelsState.collectAsStateWithLifecycle()
+    val promocodes by hub.promocodesState.collectAsStateWithLifecycle()
+    val links by hub.linksState.collectAsStateWithLifecycle()
+    val parcelsActive = parcels.count { it.status != "забрано" && it.status != "получено" }
+    val promoActive = promocodes.count { !it.used }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(h.message) { h.message?.let { snackbar.showSnackbar(it); hub.consumeMessage() } }
     // Undo (P1-5): «Удалено · Отменить» для ссылок/посылок.
@@ -479,13 +487,13 @@ private fun ParcelsSection(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${h.parcelsActive}", color = DuoTheme.style.accent) }
-                    if (h.parcels.isEmpty()) {
+                    item(key = "parcels_h", contentType = "header") { DuoLabel("📦 Посылки · ${parcelsActive}", color = DuoTheme.style.accent) }
+                    if (parcels.isEmpty()) {
                         item(key = "parcels_empty", contentType = "empty") {
                             Text("Посылки приходят сами из СМС и уведомлений ПВЗ, добавляются QR-кодом плитки «QR посылки» или кнопкой «+ Посылка».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(h.parcels, key = { it.id }, contentType = { "parcel" }) { p ->
+                    items(parcels, key = { it.id }, contentType = { "parcel" }) { p ->
                         // Свайп влево — удалить (undo-снекбар покажет ParcelsSection).
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
@@ -563,13 +571,13 @@ private fun ParcelsSection(
                         }
                         }
                     }
-                    item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${h.promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
-                    if (h.promocodes.isEmpty()) {
+                    item(key = "promo_h", contentType = "header") { DuoLabel("🎟️ Промокоды · ${promoActive}", modifier = Modifier.padding(top = 8.dp), color = DuoTheme.style.accent) }
+                    if (promocodes.isEmpty()) {
                         item(key = "promo_empty", contentType = "empty") {
                             Text("Сохраняйте промокоды из рассылок — скопированный код Duo подхватит сам на «Главной». Или добавьте вручную кнопкой «+ Промокод».", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    items(h.promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
+                    items(promocodes, key = { it.id }, contentType = { "promo" }) { promo ->
                         val clipboard = LocalClipboardManager.current
                         DuoCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -590,18 +598,18 @@ private fun ParcelsSection(
                     item(key = "links_h", contentType = "header") {
                         // Ф11 (§3.3): ручное добавление — «+» прямо в шапке «Ссылки».
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            DuoLabel("🔗 Ссылки · ${h.links.size}", modifier = Modifier.weight(1f).padding(top = 8.dp), color = DuoTheme.style.accent)
+                            DuoLabel("🔗 Ссылки · ${links.size}", modifier = Modifier.weight(1f).padding(top = 8.dp), color = DuoTheme.style.accent)
                             TextButton(onClick = { addLink = true }) { Text("+ Ссылка") }
                         }
                     }
-                    if (h.links.isEmpty()) {
+                    if (links.isEmpty()) {
                         item(key = "links_empty", contentType = "empty") {
                             Text("Ссылки приходят из «Поделиться → Duo» или добавляются кнопкой «+ Ссылка» — тап открывает их в браузере. Удалить можно крестиком.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
                         // «Сортировщик ссылок» убран по замечанию 23.12: дублировал «Дом»/«Вики»,
                         // ручного добавления не было — категории теперь не навязываются.
-                        items(h.links, key = { it.id }, contentType = { "link" }) { l ->
+                        items(links, key = { it.id }, contentType = { "link" }) { l ->
                             val linkContext = LocalContext.current
                             DuoCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -642,7 +650,7 @@ private fun ParcelsSection(
         sheetParcelFull = sheetParcelId?.let { hub.fetchParcelFull(it) }
     }
     val sheetParcel = sheetParcelFull?.takeIf { it.id == sheetParcelId }
-        ?: sheetParcelId?.let { id -> h.parcels.firstOrNull { it.id == id } }
+        ?: sheetParcelId?.let { id -> parcels.firstOrNull { it.id == id } }
     if (sheetParcel != null) {
         ParcelSheet(
             parcel = sheetParcel,
